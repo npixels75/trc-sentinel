@@ -2,7 +2,7 @@
    Trois magasins : trails (sentiers), points, photos (Blob). */
 const DB = (() => {
   'use strict';
-  const NAME = 'jalon';
+  const NAME = 'jalon'; // identifiant interne : ne pas changer (données existantes)
   const VERSION = 1;
   const STORES = ['trails', 'points', 'photos'];
   let dbPromise = null;
@@ -26,7 +26,7 @@ const DB = (() => {
         };
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
-        req.onblocked = () => reject(new Error('Base locale bloquée par un autre onglet. Fermez les autres onglets de Jalon.'));
+        req.onblocked = () => reject(new Error('Base locale bloquée par un autre onglet. Fermez les autres onglets de TRC-SENTINEL.'));
       });
     }
     return dbPromise;

@@ -1,4 +1,4 @@
-/* Jalon — gestion locale de sentiers.
+/* TRC-SENTINEL — gestion locale de sentiers.
    Toutes les données restent dans le navigateur (IndexedDB). */
 (() => {
   'use strict';
@@ -1213,8 +1213,8 @@
   async function importJSON(text) {
     let data;
     try { data = JSON.parse(text); } catch (_) { throw new Error('Fichier JSON illisible.'); }
-    if (data?.app !== 'jalon' || !Array.isArray(data.trails) || !Array.isArray(data.points)) {
-      throw new Error('Ce fichier n\'est pas une sauvegarde Jalon.');
+    if (!['jalon', 'trc-sentinel'].includes(data?.app) || !Array.isArray(data.trails) || !Array.isArray(data.points)) {
+      throw new Error('Ce fichier n\'est pas une sauvegarde TRC-SENTINEL.');
     }
     const nPhotos = data.photos?.length || 0;
     const choice = await modal({
@@ -1245,14 +1245,14 @@
     try {
       const photos = await DB.getAll('photos');
       const out = {
-        app: 'jalon', version: 1, exportedAt: new Date().toISOString(),
+        app: 'trc-sentinel', version: 1, exportedAt: new Date().toISOString(),
         trails: [...state.trails.values()],
         points: [...state.points.values()],
         photos: await Promise.all(photos.map(async ph => ({
           id: ph.id, pointId: ph.pointId, created: ph.created, dataUrl: await blobToDataURL(ph.blob),
         }))),
       };
-      download(`jalon-sauvegarde-${today()}.json`, JSON.stringify(out), 'application/json');
+      download(`trc-sentinel-sauvegarde-${today()}.json`, JSON.stringify(out), 'application/json');
       localStorage.setItem('jalon.lastBackup', String(Date.now()));
       toast('Sauvegarde exportée');
     } catch (err) {
@@ -1262,7 +1262,7 @@
 
   function exportGPX() {
     if (!state.trails.size && !state.points.size) { toast('Rien à exporter.'); return; }
-    download(`jalon-${today()}.gpx`, Geo.buildGPX([...state.trails.values()], [...state.points.values()], 'Jalon'), 'application/gpx+xml');
+    download(`trc-sentinel-${today()}.gpx`, Geo.buildGPX([...state.trails.values()], [...state.points.values()], 'TRC-SENTINEL'), 'application/gpx+xml');
   }
 
   async function showStorage() {

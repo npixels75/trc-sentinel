@@ -1,6 +1,6 @@
 {
-  "name": "Jalon — gestion de sentiers",
-  "short_name": "Jalon",
+  "name": "TRC-SENTINEL — gestion de sentiers",
+  "short_name": "TRC-SENTINEL",
   "description": "Carte des sentiers, signalements, tâches et photos — données stockées sur l'appareil.",
   "lang": "fr",
   "start_url": "./",

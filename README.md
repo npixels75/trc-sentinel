@@ -1,4 +1,4 @@
-# Jalon — gestion de sentiers (version locale)
+# TRC-SENTINEL — gestion de sentiers (version locale)
 
 Application web pour cartographier un réseau de sentiers et suivre leur entretien.
 Les données restent **dans le navigateur, sur l'appareil**. Il n'y a ni serveur ni compte.
@@ -38,7 +38,7 @@ L'app est hébergée par GitHub Pages en https. C'est nécessaire pour que le GP
 - **Sentiers** : `✏️ Sentier`, puis toucher la carte point par point, ou « Suivre au GPS » en marchant. Chaque sentier a un nom, une difficulté (couleur), un état (ouvert, travaux, fermé), une activité et des notes. La longueur est calculée.
   Pour modifier un tracé : ouvrir le sentier, puis « Modifier le tracé ». On peut déplacer, ajouter ou supprimer des sommets, prolonger ou simplifier le tracé.
 - **Liste et filtres** : recherche, filtre par type et par statut, tri par priorité. Les compteurs du haut indiquent les tâches à faire et les critiques.
-- **Import** : GPX, KML, ou une sauvegarde Jalon (.json). **Export** : sauvegarde complète avec les photos (.json), ou GPX.
+- **Import** : GPX, KML, ou une sauvegarde TRC-SENTINEL (.json). **Export** : sauvegarde complète avec les photos (.json), ou GPX.
 
 ## Limites de cette version
 
