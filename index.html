@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#20392a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Jalon">
+  <title>Jalon — gestion de sentiers</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body class="">
+  <header class="topbar">
+    <button id="btn-list" class="icon-btn only-mobile" aria-label="Afficher la liste">☰</button>
+    <div class="brand"><span class="logo">▲</span><span>Jalon</span></div>
+    <div class="stats" id="stats"></div>
+    <div class="spacer"></div>
+    <button id="btn-menu" class="icon-btn" aria-label="Menu" aria-haspopup="true">⋯</button>
+    <div id="menu" class="menu" hidden>
+      <button data-act="import">📂 Importer (GPX, KML, sauvegarde)</button>
+      <button data-act="export-json">💾 Exporter la sauvegarde (.json)</button>
+      <button data-act="export-gpx">⤓ Exporter en GPX</button>
+      <hr>
+      <button data-act="storage">ℹ️ Stockage et sauvegarde</button>
+      <button data-act="wipe" class="danger">🗑 Tout effacer…</button>
+    </div>
+    <input type="file" id="file-import" accept=".json,.gpx,.kml,application/json,application/gpx+xml,application/vnd.google-earth.kml+xml" hidden>
+  </header>
+
+  <main class="layout">
+    <aside id="sidebar" class="sidebar" aria-label="Liste">
+      <div class="sheet-head only-mobile"><span class="grab"></span><button class="btn ghost" id="btn-list-close">Fermer</button></div>
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="points" role="tab">Points <span id="count-points">0</span></button>
+        <button class="tab" data-tab="trails" role="tab">Sentiers <span id="count-trails">0</span></button>
+      </div>
+      <div class="filters" id="filters-points">
+        <input type="search" id="q-points" placeholder="Rechercher un point…" autocomplete="off">
+        <div class="chips" id="type-chips"></div>
+        <div class="row">
+          <select id="f-status" aria-label="Filtrer par statut"></select>
+          <select id="f-sort" aria-label="Trier">
+            <option value="priority">Tri : priorité</option>
+            <option value="recent">Tri : plus récents</option>
+          </select>
+        </div>
+      </div>
+      <div class="filters" id="filters-trails" hidden>
+        <input type="search" id="q-trails" placeholder="Rechercher un sentier…" autocomplete="off">
+        <select id="f-trail-status" aria-label="Filtrer par état"></select>
+      </div>
+      <div id="list" class="list"></div>
+    </aside>
+
+    <section class="map-wrap">
+      <div id="map"></div>
+      <div id="modebar" class="modebar" hidden></div>
+      <div class="tools">
+        <button id="btn-add-point" class="tool primary">＋ Point</button>
+        <button id="btn-draw" class="tool">✏️ Sentier</button>
+        <button id="btn-locate" class="tool round" title="Ma position" aria-label="Ma position">◎</button>
+      </div>
+    </section>
+
+    <aside id="panel" class="panel" hidden></aside>
+  </main>
+
+  <div id="modal" class="modal" hidden></div>
+  <div id="lightbox" class="lightbox" hidden><img alt="Photo"></div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="js/db.js"></script>
+  <script src="js/geo.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

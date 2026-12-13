@@ -1,0 +1,1329 @@
+/* Jalon — gestion locale de sentiers.
+   Toutes les données restent dans le navigateur (IndexedDB). */
+(() => {
+  'use strict';
+
+  /* ================= Référentiels ================= */
+  const TYPES = {
+    probleme: { label: 'Problème', icon: '⚠️', color: '#dc2626' },
+    tache: { label: 'Tâche', icon: '🔧', color: '#2563eb' },
+    photo: { label: 'Photo', icon: '📷', color: '#7c3aed' },
+    poi: { label: "Point d'intérêt", icon: '📍', color: '#0f766e' },
+  };
+  const isWork = type => type === 'probleme' || type === 'tache';
+  const CATEGORIES = ['Arbre tombé', 'Érosion', 'Eau / drainage', 'Boue', 'Balisage / panneau',
+    'Passerelle / structure', 'Végétation', 'Déchets', 'Autre'];
+  const PRIORITIES = {
+    critique: { label: 'Critique', color: '#b91c1c', rank: 0 },
+    haute: { label: 'Haute', color: '#ea580c', rank: 1 },
+    moyenne: { label: 'Moyenne', color: '#ca8a04', rank: 2 },
+    basse: { label: 'Basse', color: '#65a30d', rank: 3 },
+  };
+  const STATUSES = { nouveau: 'Nouveau', en_cours: 'En cours', en_attente: 'En attente', termine: 'Terminé' };
+  const DIFFICULTIES = {
+    facile: { label: 'Facile', color: '#16a34a' },
+    moyen: { label: 'Moyen', color: '#2563eb' },
+    difficile: { label: 'Difficile', color: '#dc2626' },
+    expert: { label: 'Très difficile', color: '#111827' },
+  };
+  const TRAIL_STATUSES = {
+    ouvert: { label: 'Ouvert', color: '#16a34a' },
+    travaux: { label: 'Travaux', color: '#d97706' },
+    ferme: { label: 'Fermé', color: '#dc2626' },
+  };
+  const ACTIVITIES = {
+    rando: 'Randonnée', trail: 'Trail / course', vtt: 'VTT', raquette: 'Raquette',
+    ski: 'Ski de fond', equestre: 'Équestre', multi: 'Multi-activités',
+  };
+
+  /* ================= Utilitaires ================= */
+  const $ = (s, r = document) => r.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const uid = () => (window.crypto && crypto.randomUUID)
+    ? crypto.randomUUID()
+    : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6);
+  const fmtDate = ts => ts ? new Date(ts).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+  const fmtDateTime = ts => ts ? new Date(ts).toLocaleString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+  const today = () => new Date().toISOString().slice(0, 10);
+  const isMobile = () => window.matchMedia('(max-width: 800px)').matches;
+  const plural = (n, s, p) => `${n} ${n > 1 ? (p || s + 's') : s}`;
+  const fmtPos = (lat, lng) => `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+
+  function toast(msg, kind = '') {
+    const el = document.createElement('div');
+    el.className = 'toast ' + kind;
+    el.textContent = msg;
+    $('#toasts').appendChild(el);
+    setTimeout(() => el.remove(), kind === 'error' ? 5000 : 3000);
+  }
+
+  function modal({ title, html, buttons }) {
+    return new Promise(resolve => {
+      const m = $('#modal');
+      m.innerHTML = `<div class="modal-card" role="dialog" aria-modal="true"><h3>${esc(title)}</h3>
+        <div class="modal-body">${html || ''}</div><div class="modal-actions"></div></div>`;
+      const act = m.querySelector('.modal-actions');
+      const done = v => { m.hidden = true; m.innerHTML = ''; resolve(v); };
+      buttons.forEach(b => {
+        const el = document.createElement('button');
+        el.className = 'btn ' + (b.cls || '');
+        el.textContent = b.label;
+        el.onclick = () => done(b.value);
+        act.appendChild(el);
+      });
+      m.onclick = e => { if (e.target === m) done(null); };
+      m.hidden = false;
+      act.lastElementChild?.focus();
+    });
+  }
+  const confirmBox = (title, text, okLabel = 'Confirmer', danger = false) => modal({
+    title, html: `<p>${text}</p>`,
+    buttons: [{ label: 'Annuler', cls: 'ghost', value: false }, { label: okLabel, cls: danger ? 'danger' : 'primary', value: true }],
+  });
+
+  function download(filename, data, mime) {
+    const blob = data instanceof Blob ? data : new Blob([data], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  const blobToDataURL = blob => new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result);
+    r.onerror = () => rej(r.error);
+    r.readAsDataURL(blob);
+  });
+  function dataURLToBlob(dataUrl) {
+    const [head, b64] = dataUrl.split(',');
+    const mime = (head.match(/data:([^;]+)/) || [])[1] || 'image/jpeg';
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: mime });
+  }
+
+  // Réduit la photo (1600 px max, JPEG) pour économiser le stockage.
+  function compressImage(file, max = 1600, quality = 0.82) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+        const w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        canvas.toBlob(b => b ? resolve(b) : reject(new Error('Conversion impossible')), 'image/jpeg', quality);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error(`Format d'image non pris en charge (${file.name})`)); };
+      img.src = url;
+    });
+  }
+
+  let persistAsked = false;
+  function requestPersist() {
+    if (persistAsked || !navigator.storage?.persist) return;
+    persistAsked = true;
+    navigator.storage.persist().catch(() => {});
+  }
+
+  /* ================= État ================= */
+  const state = {
+    trails: new Map(),
+    points: new Map(),
+    mode: null,      // null | 'place' | 'draw' | 'edit'
+    draw: null,
+    edit: null,
+    form: null,
+    tab: 'points',
+    filters: { q: '', types: new Set(Object.keys(TYPES)), status: 'all', sort: 'priority', qt: '', trailStatus: 'all' },
+    gps: { watchId: null, latlng: null, acc: null, ts: 0 },
+  };
+
+  /* ================= Carte ================= */
+  const IGN = layer => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${layer}` +
+    '&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}';
+  const BASES = {
+    'Topographique (OpenTopoMap)': L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+      subdomains: 'abc', maxNativeZoom: 17, maxZoom: 19, crossOrigin: true,
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, SRTM | Style © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)',
+    }),
+    'Plan IGN (France)': L.tileLayer(IGN('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2') + '&FORMAT=image/png', {
+      maxNativeZoom: 19, maxZoom: 19, crossOrigin: true, attribution: '© <a href="https://www.ign.fr">IGN</a> – Géoplateforme',
+    }),
+    'Photo aérienne (IGN)': L.tileLayer(IGN('ORTHOIMAGERY.ORTHOPHOTOS') + '&FORMAT=image/jpeg', {
+      maxNativeZoom: 19, maxZoom: 19, crossOrigin: true, attribution: '© <a href="https://www.ign.fr">IGN</a> – Géoplateforme',
+    }),
+    'OpenStreetMap': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxNativeZoom: 19, maxZoom: 19, crossOrigin: true, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    }),
+  };
+
+  const map = L.map('map', { zoomControl: false, maxZoom: 19, worldCopyJump: true }).setView([46.6, 2.4], 6);
+  const savedBase = localStorage.getItem('jalon.base');
+  (BASES[savedBase] || BASES['Topographique (OpenTopoMap)']).addTo(map);
+  map.on('baselayerchange', e => localStorage.setItem('jalon.base', e.name));
+
+  const trailGroup = L.layerGroup().addTo(map);
+  const pointGroup = L.layerGroup().addTo(map);
+  const editGroup = L.layerGroup().addTo(map);
+  const tempGroup = L.layerGroup().addTo(map);
+  const gpsGroup = L.layerGroup().addTo(map);
+
+  L.control.layers(BASES, { 'Sentiers': trailGroup, 'Points': pointGroup }, { position: 'topright' }).addTo(map);
+  L.control.zoom({ position: 'topright', zoomInTitle: 'Zoomer', zoomOutTitle: 'Dézoomer' }).addTo(map);
+  L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
+  map.on('moveend', () => {
+    const c = map.getCenter();
+    localStorage.setItem('jalon.view', JSON.stringify({ lat: c.lat, lng: c.lng, z: map.getZoom() }));
+  });
+
+  const VTX_ICON = L.divIcon({ className: 'vtx-wrap', html: '<i></i>', iconSize: [30, 30] });
+  const VTX_SEL = L.divIcon({ className: 'vtx-wrap sel', html: '<i></i>', iconSize: [30, 30] });
+  const MID_ICON = L.divIcon({ className: 'mid-wrap', html: '<i></i>', iconSize: [26, 26] });
+
+  function panelOffset() {
+    const panel = $('#panel');
+    if (panel.hidden) return [0, 0];
+    return isMobile() ? [0, panel.offsetHeight / 2] : [panel.offsetWidth / 2, 0];
+  }
+  function focusOn(latlng, zoom) {
+    const z = zoom ?? map.getZoom();
+    const pt = map.project(latlng, z).add(panelOffset());
+    map.setView(map.unproject(pt, z), z);
+  }
+  function fitPadding() {
+    const panel = $('#panel');
+    if (panel.hidden) return { padding: [50, 50], maxZoom: 17 };
+    return isMobile()
+      ? { paddingTopLeft: [30, 30], paddingBottomRight: [30, panel.offsetHeight + 30], maxZoom: 17 }
+      : { paddingTopLeft: [50, 50], paddingBottomRight: [panel.offsetWidth + 50, 50], maxZoom: 17 };
+  }
+  function fitCoords(coords) {
+    if (!coords.length) return;
+    map.fitBounds(L.latLngBounds(coords), fitPadding());
+  }
+  function fitAll() {
+    const coords = [];
+    state.trails.forEach(t => coords.push(...t.coords));
+    state.points.forEach(p => coords.push([p.lat, p.lng]));
+    if (coords.length === 1) map.setView(coords[0], 15);
+    else if (coords.length) fitCoords(coords);
+  }
+
+  /* ================= Rendu : sentiers ================= */
+  const trailName = id => (id && state.trails.get(id)?.name) || '';
+  const trailLen = t => Geo.length(t.coords);
+
+  function trailMatches(t) {
+    const f = state.filters;
+    if (f.trailStatus !== 'all' && t.status !== f.trailStatus) return false;
+    if (f.qt && !(`${t.name} ${t.notes || ''}`).toLowerCase().includes(f.qt)) return false;
+    return true;
+  }
+
+  function renderTrails() {
+    trailGroup.clearLayers();
+    const hidden = state.draw?.trailId || state.edit?.trailId;
+    const selected = state.form?.kind === 'trail' ? state.form.id : null;
+    state.trails.forEach(t => {
+      if (t.id === hidden || !trailMatches(t)) return;
+      const sel = t.id === selected;
+      const diff = DIFFICULTIES[t.difficulty] || DIFFICULTIES.moyen;
+      const casingColor = t.status === 'travaux' ? '#f59e0b' : t.status === 'ferme' ? '#ef4444' : '#ffffff';
+      const casing = L.polyline(t.coords, { color: casingColor, weight: sel ? 12 : 8, opacity: .95, interactive: false });
+      const line = L.polyline(t.coords, {
+        color: diff.color, weight: sel ? 6 : 4, opacity: 1,
+        dashArray: t.status === 'ferme' ? '8 8' : null, lineCap: 'round',
+      });
+      line.bindTooltip(esc(t.name || 'Sentier sans nom'), { sticky: true });
+      line.on('click', e => { L.DomEvent.stopPropagation(e); onTrailClick(t.id, e.latlng); });
+      L.layerGroup([casing, line]).addTo(trailGroup);
+    });
+  }
+
+  /* ================= Rendu : points ================= */
+  function pointIcon(p, sel) {
+    const t = TYPES[p.type] || TYPES.poi;
+    const cls = ['pin'];
+    if (isWork(p.type) && p.status === 'termine') cls.push('done');
+    if (isWork(p.type) && p.priority === 'critique' && p.status !== 'termine') cls.push('crit');
+    if (sel) cls.push('sel');
+    return L.divIcon({
+      className: 'pin-wrap',
+      html: `<div class="${cls.join(' ')}" style="--c:${t.color}"><span>${t.icon}</span></div>`,
+      iconSize: [28, 28], iconAnchor: [14, 34], tooltipAnchor: [0, -32],
+    });
+  }
+
+  function pointMatches(p) {
+    const f = state.filters;
+    if (!f.types.has(p.type)) return false;
+    if (f.status === 'open' && (!isWork(p.type) || p.status === 'termine')) return false;
+    if (f.status !== 'all' && f.status !== 'open' && (!isWork(p.type) || p.status !== f.status)) return false;
+    if (f.q) {
+      const hay = [p.title, p.description, p.category, trailName(p.trailId), TYPES[p.type]?.label].join(' ').toLowerCase();
+      if (!hay.includes(f.q)) return false;
+    }
+    return true;
+  }
+
+  function renderPoints() {
+    pointGroup.clearLayers();
+    const editing = state.form?.kind === 'point' ? state.form.id : null;
+    state.points.forEach(p => {
+      if (p.id === editing || !pointMatches(p)) return;
+      const m = L.marker([p.lat, p.lng], { icon: pointIcon(p, false), keyboard: false, riseOnHover: true });
+      m.bindTooltip(esc(p.title || TYPES[p.type]?.label), { direction: 'top' });
+      m.on('click', e => {
+        L.DomEvent.stopPropagation(e);
+        if (state.mode === 'draw') { addVertex(e.latlng); return; }
+        if (state.mode) return;
+        openPoint(p.id);
+      });
+      m.addTo(pointGroup);
+    });
+  }
+
+  /* ================= Rendu : liste et stats ================= */
+  function sortPoints(a, b) {
+    if (state.filters.sort === 'recent') return (b.updated || 0) - (a.updated || 0);
+    const done = p => (isWork(p.type) && p.status === 'termine') ? 1 : 0;
+    const rank = p => isWork(p.type) ? (PRIORITIES[p.priority]?.rank ?? 4) : 5;
+    return done(a) - done(b) || rank(a) - rank(b) || (b.updated || 0) - (a.updated || 0);
+  }
+
+  function renderList() {
+    $('#count-points').textContent = state.points.size;
+    $('#count-trails').textContent = state.trails.size;
+    const list = $('#list');
+    const selId = state.form?.id;
+    if (state.tab === 'points') {
+      const arr = [...state.points.values()].filter(pointMatches).sort(sortPoints);
+      if (!arr.length) {
+        list.innerHTML = state.points.size
+          ? '<div class="empty"><b>Aucun point ne correspond aux filtres.</b></div>'
+          : '<div class="empty"><b>Aucun point pour l\'instant.</b>Touchez « ＋ Point » puis la carte pour signaler un problème, une tâche ou une photo.</div>';
+        return;
+      }
+      list.innerHTML = arr.map(p => {
+        const t = TYPES[p.type] || TYPES.poi;
+        const work = isWork(p.type);
+        const meta = [];
+        if (work) {
+          const pr = PRIORITIES[p.priority];
+          if (pr) meta.push(`<span class="dot" style="--c:${pr.color}"></span>${pr.label}`);
+          if (p.category) meta.push(esc(p.category));
+        } else meta.push(t.label);
+        if (p.trailId && trailName(p.trailId)) meta.push(esc(trailName(p.trailId)));
+        if (p.photoIds?.length) meta.push('📷 ' + p.photoIds.length);
+        meta.push(fmtDate(p.updated));
+        const done = work && p.status === 'termine';
+        return `<button class="item${done ? ' done' : ''}${p.id === selId ? ' sel' : ''}" data-kind="point" data-id="${p.id}">
+          <span class="ico" style="--c:${t.color}">${t.icon}</span>
+          <span class="txt"><b>${esc(p.title || t.label)}</b><small>${meta.join(' · ')}</small></span>
+          ${work ? `<span class="badge ${p.status}">${STATUSES[p.status] || ''}</span>` : ''}
+        </button>`;
+      }).join('');
+    } else {
+      const arr = [...state.trails.values()].filter(trailMatches)
+        .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr'));
+      if (!arr.length) {
+        list.innerHTML = state.trails.size
+          ? '<div class="empty"><b>Aucun sentier ne correspond aux filtres.</b></div>'
+          : '<div class="empty"><b>Aucun sentier pour l\'instant.</b>Touchez « ✏️ Sentier » pour tracer, ou importez un fichier GPX / KML depuis le menu ⋯.</div>';
+        return;
+      }
+      list.innerHTML = arr.map(t => {
+        const d = DIFFICULTIES[t.difficulty] || DIFFICULTIES.moyen;
+        const open = [...state.points.values()].filter(p => p.trailId === t.id && isWork(p.type) && p.status !== 'termine').length;
+        const meta = [d.label, Geo.fmtLen(trailLen(t)), ACTIVITIES[t.activity] || ''];
+        if (open) meta.push(`${open} à faire`);
+        return `<button class="item${t.id === selId ? ' sel' : ''}" data-kind="trail" data-id="${t.id}">
+          <span class="swatch" style="--c:${d.color}"></span>
+          <span class="txt"><b>${esc(t.name || 'Sentier sans nom')}</b><small>${meta.filter(Boolean).join(' · ')}</small></span>
+          <span class="badge ${t.status}">${TRAIL_STATUSES[t.status]?.label || ''}</span>
+        </button>`;
+      }).join('');
+    }
+  }
+
+  function renderStats() {
+    const work = [...state.points.values()].filter(p => isWork(p.type) && p.status !== 'termine');
+    const crit = work.filter(p => p.priority === 'critique').length;
+    let km = 0;
+    state.trails.forEach(t => { km += trailLen(t); });
+    $('#stats').innerHTML = `<b>${work.length}</b> à faire` +
+      (crit ? ` · <span class="crit"><b>${crit}</b> critique${crit > 1 ? 's' : ''}</span>` : '') +
+      ` · ${plural(state.trails.size, 'sentier')}` + (km ? ` · ${Geo.fmtLen(km)}` : '');
+  }
+
+  function renderAll() {
+    renderTrails();
+    renderPoints();
+    renderList();
+    renderStats();
+  }
+
+  /* ================= Modes (placement / tracé / édition) ================= */
+  function setMode(m) {
+    state.mode = m;
+    document.body.classList.toggle('has-mode', !!m);
+    $('#map').classList.toggle('crosshair', m === 'place' || m === 'draw');
+    if (m === 'draw') map.doubleClickZoom.disable(); else map.doubleClickZoom.enable();
+  }
+
+  function showModebar(html, buttons) {
+    const mb = $('#modebar');
+    mb.innerHTML = `<div class="mb-text">${html}</div><div class="mb-actions"></div>`;
+    const act = mb.querySelector('.mb-actions');
+    buttons.forEach(b => {
+      const el = document.createElement('button');
+      el.className = 'btn ' + (b.cls || '');
+      el.textContent = b.label;
+      el.disabled = !!b.disabled;
+      el.onclick = b.fn;
+      act.appendChild(el);
+    });
+    mb.hidden = false;
+  }
+
+  function exitMode() {
+    if (state.draw?.watchId != null) navigator.geolocation.clearWatch(state.draw.watchId);
+    state.draw = null;
+    state.edit = null;
+    editGroup.clearLayers();
+    setMode(null);
+    $('#modebar').hidden = true;
+    renderTrails();
+  }
+
+  async function guard() {
+    if (!state.form) return true;
+    return requestClosePanel();
+  }
+
+  // --- Placement d'un point ---
+  async function startPlace() {
+    if (state.mode || !(await guard())) return;
+    closeSidebar();
+    setMode('place');
+    showModebar('<b>Nouveau point</b> — touchez la carte à l\'endroit voulu.', [
+      { label: '📍 À ma position', fn: () => withGPS(ll => { exitMode(); openPointForm(null, ll); }) },
+      { label: 'Annuler', cls: 'ghost', fn: exitMode },
+    ]);
+  }
+
+  // --- Tracé d'un sentier ---
+  async function startDraw(trailId = null, coords = null) {
+    if (!trailId && (state.mode || !(await guard()))) return;
+    closeSidebar();
+    const t = trailId ? state.trails.get(trailId) : null;
+    const base = coords || (t ? t.coords : []);
+    state.draw = { trailId, coords: base.map(c => [...c]), base: base.length, watchId: null };
+    setMode('draw');
+    renderTrails();
+    renderDraw();
+  }
+
+  function renderDraw() {
+    const d = state.draw;
+    editGroup.clearLayers();
+    const n = d.coords.length;
+    if (n) {
+      L.polyline(d.coords, { color: '#fff', weight: 8, interactive: false }).addTo(editGroup);
+      L.polyline(d.coords, { color: '#e11d48', weight: 4, interactive: false }).addTo(editGroup);
+      d.coords.forEach((c, i) => {
+        const last = i === n - 1;
+        if (n > 300 && !last && i !== 0) return;
+        L.circleMarker(c, { radius: last ? 7 : 4, color: '#e11d48', weight: 2, fillColor: last ? '#e11d48' : '#fff', fillOpacity: 1, interactive: false }).addTo(editGroup);
+      });
+    }
+    const gps = d.watchId != null;
+    showModebar(
+      `<b>${d.trailId ? 'Prolonger le sentier' : 'Nouveau sentier'}</b> — touchez la carte pour ajouter des points` +
+      `${gps ? ', ou marchez : le GPS enregistre le tracé' : ''}.<br><small>${plural(n, 'point')} · ${Geo.fmtLen(Geo.length(d.coords))}` +
+      `${gps ? ' · <span class="rec">● GPS actif</span>' : ''}</small>`,
+      [
+        { label: '↶ Retirer', fn: undoVertex, disabled: n <= d.base },
+        { label: gps ? '■ Arrêter GPS' : '● Suivre au GPS', fn: toggleTrack },
+        { label: '✓ Terminer', cls: 'primary', fn: finishDraw, disabled: n < 2 },
+        { label: 'Annuler', cls: 'ghost', fn: cancelDraw },
+      ]);
+  }
+
+  function addVertex(latlng) {
+    if (state.mode !== 'draw') return;
+    state.draw.coords.push([Geo.round6(latlng.lat), Geo.round6(latlng.lng)]);
+    renderDraw();
+  }
+  function undoVertex() {
+    const d = state.draw;
+    if (d.coords.length > d.base) { d.coords.pop(); renderDraw(); }
+  }
+
+  function toggleTrack() {
+    const d = state.draw;
+    if (d.watchId != null) {
+      navigator.geolocation.clearWatch(d.watchId);
+      d.watchId = null;
+      renderDraw();
+      return;
+    }
+    if (!gpsAvailable()) return;
+    d.watchId = navigator.geolocation.watchPosition(pos => {
+      updateGpsDot(pos);
+      if (!state.draw || pos.coords.accuracy > 40) return;
+      const c = [Geo.round6(pos.coords.latitude), Geo.round6(pos.coords.longitude)];
+      const last = d.coords[d.coords.length - 1];
+      if (!last || Geo.dist(last, c) >= 5) {
+        d.coords.push(c);
+        renderDraw();
+        map.panTo(c, { animate: true });
+      }
+    }, gpsError, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
+    toast('GPS actif : gardez l\'écran allumé et l\'app ouverte.');
+    renderDraw();
+  }
+
+  async function finishDraw() {
+    const d = state.draw;
+    if (!d || d.coords.length < 2) return;
+    const coords = d.coords;
+    const trailId = d.trailId;
+    exitMode();
+    if (trailId) {
+      await updateTrailGeometry(trailId, coords);
+      openTrailForm(trailId);
+    } else {
+      openTrailForm(null, coords);
+    }
+  }
+
+  async function cancelDraw() {
+    const d = state.draw;
+    if (d && d.coords.length - d.base > 2 &&
+      !(await confirmBox('Abandonner le tracé ?', 'Les points ajoutés seront perdus.', 'Abandonner', true))) return;
+    const trailId = d?.trailId;
+    exitMode();
+    if (trailId) openTrailForm(trailId);
+  }
+
+  // --- Modification du tracé ---
+  function startEdit(trailId, coords) {
+    const t = state.trails.get(trailId);
+    closeSidebar();
+    state.edit = { trailId, coords: (coords || t.coords).map(c => [...c]), sel: null, tol: 1 };
+    setMode('edit');
+    renderTrails();
+    renderEdit();
+  }
+
+  function renderEdit() {
+    const e = state.edit;
+    editGroup.clearLayers();
+    const casing = L.polyline(e.coords, { color: '#fff', weight: 8, interactive: false }).addTo(editGroup);
+    const line = L.polyline(e.coords, { color: '#e11d48', weight: 4, interactive: false }).addTo(editGroup);
+    const n = e.coords.length;
+    const heavy = n > 600;
+    if (!heavy) {
+      for (let i = 0; i < n - 1; i++) {
+        const a = e.coords[i], b = e.coords[i + 1];
+        const idx = i + 1;
+        const m = L.marker([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], { icon: MID_ICON, draggable: true, keyboard: false }).addTo(editGroup);
+        const insert = () => {
+          const ll = m.getLatLng();
+          e.coords.splice(idx, 0, [Geo.round6(ll.lat), Geo.round6(ll.lng)]);
+          e.sel = idx;
+          renderEdit();
+        };
+        m.on('dragend', insert);
+        m.on('click', insert);
+      }
+      e.coords.forEach((c, i) => {
+        const v = L.marker(c, { icon: i === e.sel ? VTX_SEL : VTX_ICON, draggable: true, keyboard: false, zIndexOffset: 100 }).addTo(editGroup);
+        v.on('drag', ev => {
+          const ll = ev.target.getLatLng();
+          e.coords[i] = [Geo.round6(ll.lat), Geo.round6(ll.lng)];
+          line.setLatLngs(e.coords);
+          casing.setLatLngs(e.coords);
+        });
+        v.on('dragend', () => { e.sel = i; renderEdit(); });
+        v.on('click', () => { e.sel = e.sel === i ? null : i; renderEdit(); });
+      });
+    }
+    showModebar(
+      '<b>Modifier le tracé</b> — faites glisser les carrés ; touchez un carré pour le sélectionner, un rond gris pour ajouter un point.' +
+      `<br><small>${plural(n, 'sommet')} · ${Geo.fmtLen(Geo.length(e.coords))}` +
+      (heavy ? ' · <span class="warn">tracé trop détaillé pour l\'édition : utilisez « Simplifier »</span>' : '') + '</small>',
+      [
+        { label: '✕ Supprimer le sommet', fn: deleteVertex, disabled: e.sel == null || n <= 2 },
+        { label: '⇢ Prolonger', fn: () => { const ed = state.edit; exitModeKeep(); startDraw(ed.trailId, ed.coords); } },
+        { label: '≈ Simplifier', fn: simplifyEdit, disabled: n <= 2 },
+        { label: '✓ Valider', cls: 'primary', fn: validateEdit },
+        { label: 'Annuler', cls: 'ghost', fn: () => { const id = state.edit.trailId; exitMode(); openTrailForm(id); } },
+      ]);
+  }
+
+  // Quitte le mode édition sans réafficher (pour enchaîner sur un autre mode).
+  function exitModeKeep() {
+    state.edit = null;
+    editGroup.clearLayers();
+  }
+
+  function deleteVertex() {
+    const e = state.edit;
+    if (e.sel == null || e.coords.length <= 2) return;
+    e.coords.splice(e.sel, 1);
+    e.sel = null;
+    renderEdit();
+  }
+
+  function simplifyEdit() {
+    const e = state.edit;
+    const before = e.coords.length;
+    let out = e.coords;
+    while (e.tol <= 64) {
+      e.tol *= 2;
+      out = Geo.simplify(e.coords, e.tol);
+      if (out.length < before) break;
+    }
+    e.coords = out;
+    e.sel = null;
+    toast(`Tracé simplifié : ${before} → ${out.length} sommets (tolérance ${e.tol} m)`);
+    renderEdit();
+  }
+
+  async function validateEdit() {
+    const { trailId, coords } = state.edit;
+    exitMode();
+    await updateTrailGeometry(trailId, coords);
+    openTrailForm(trailId);
+  }
+
+  async function updateTrailGeometry(id, coords) {
+    const t = state.trails.get(id);
+    if (!t) return;
+    t.coords = coords;
+    t.updated = Date.now();
+    try {
+      await DB.put('trails', t);
+      toast('Tracé enregistré');
+    } catch (err) {
+      toast('Échec de l\'enregistrement : ' + err.message, 'error');
+    }
+    renderAll();
+  }
+
+  function onTrailClick(id, latlng) {
+    if (state.mode === 'draw') { addVertex(latlng); return; }
+    if (state.mode === 'place') { exitMode(); openPointForm(null, latlng); return; }
+    if (state.mode) return;
+    openTrail(id);
+  }
+
+  map.on('click', e => {
+    if (state.mode === 'place') { exitMode(); openPointForm(null, e.latlng); }
+    else if (state.mode === 'draw') addVertex(e.latlng);
+  });
+
+  /* ================= Panneau ================= */
+  function openPanel() {
+    $('#panel').hidden = false;
+    document.body.classList.add('panel-open');
+    closeSidebar();
+  }
+
+  function closePanel() {
+    const f = state.form;
+    state.form = null;
+    $('#panel').hidden = true;
+    document.body.classList.remove('panel-open');
+    $('#panel').innerHTML = '';
+    tempGroup.clearLayers();
+    if (f?.photos) f.photos.forEach(ph => URL.revokeObjectURL(ph.url));
+    renderAll();
+  }
+
+  async function requestClosePanel() {
+    if (state.form?.saving) return false;
+    if (state.form?.dirty &&
+      !(await confirmBox('Abandonner les modifications ?', 'Les changements non enregistrés seront perdus.', 'Abandonner', true))) return false;
+    closePanel();
+    return true;
+  }
+
+  function renderForm() {
+    const f = state.form;
+    if (!f) return;
+    const body = $('#panel .panel-body');
+    const scroll = body ? body.scrollTop : 0;
+    $('#panel').innerHTML = f.kind === 'point' ? pointFormHTML(f) : trailFormHTML(f);
+    const nb = $('#panel .panel-body');
+    if (nb) nb.scrollTop = scroll;
+  }
+
+  const seg = (field, options, current) => `<div class="seg" data-field="${field}">` +
+    Object.entries(options).map(([k, v]) =>
+      `<button type="button" data-v="${k}" class="${current === k ? 'on' : ''}" style="--c:${v.color || 'var(--accent)'}">${v.icon ? v.icon + ' ' : ''}${esc(v.label)}</button>`).join('') +
+    '</div>';
+
+  /* ---------- Formulaire point ---------- */
+  function nearestTrailId(lat, lng) {
+    let best = null, min = 60;
+    state.trails.forEach(t => {
+      const d = Geo.distToLine([lat, lng], t.coords);
+      if (d < min) { min = d; best = t.id; }
+    });
+    return best;
+  }
+
+  async function openPoint(id) {
+    if (!(await guard())) return;
+    await openPointForm(id);
+    const p = state.points.get(id);
+    if (p) focusOn([p.lat, p.lng], Math.max(map.getZoom(), 16));
+  }
+
+  async function openPointForm(id, latlng) {
+    let p;
+    if (id) {
+      p = { ...state.points.get(id) };
+      p.photoIds = [...(p.photoIds || [])];
+    } else {
+      const lat = Geo.round6(latlng.lat), lng = Geo.round6(latlng.lng);
+      p = {
+        id: null, type: 'probleme', title: '', category: '', priority: 'moyenne', status: 'nouveau',
+        trailId: nearestTrailId(lat, lng), description: '', lat, lng, photoIds: [],
+      };
+    }
+    const photos = [];
+    for (const pid of p.photoIds) {
+      try {
+        const ph = await DB.get('photos', pid);
+        if (ph) photos.push({ id: pid, blob: ph.blob, url: URL.createObjectURL(ph.blob), isNew: false });
+      } catch (_) { /* photo manquante */ }
+    }
+    state.form = { kind: 'point', id: id || null, data: p, photos, removed: [], dirty: !id };
+    const marker = L.marker([p.lat, p.lng], { icon: pointIcon(p, true), draggable: true, zIndexOffset: 1000, keyboard: false }).addTo(tempGroup);
+    marker.on('dragend', () => {
+      const ll = marker.getLatLng();
+      p.lat = Geo.round6(ll.lat); p.lng = Geo.round6(ll.lng);
+      state.form.dirty = true;
+      const el = $('#pos-text');
+      if (el) el.textContent = fmtPos(p.lat, p.lng);
+    });
+    state.form.marker = marker;
+    renderForm();
+    openPanel();
+    renderPoints();
+    renderList();
+    if (!id) focusOn([p.lat, p.lng]);
+  }
+
+  function pointFormHTML(f) {
+    const p = f.data;
+    const t = TYPES[p.type] || TYPES.poi;
+    const work = isWork(p.type);
+    const trails = [...state.trails.values()].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr'));
+    return `
+      <div class="panel-head"><h2>${f.id ? esc(p.title || t.label) : 'Nouveau point'}</h2>
+        <button class="icon-btn" data-act="close" aria-label="Fermer">✕</button></div>
+      <div class="panel-body">
+        <div class="field"><span class="label">Type</span>${seg('type', TYPES, p.type)}</div>
+        <div class="field"><label for="f-title">Titre</label>
+          <input type="text" id="f-title" data-field="title" value="${esc(p.title)}" placeholder="${work ? 'Ex. : arbre en travers du sentier' : 'Ex. : belvédère, source…'}"></div>
+        ${work ? `
+        <div class="field"><label for="f-cat">Catégorie</label>
+          <select id="f-cat" data-field="category"><option value="">— Choisir —</option>
+          ${CATEGORIES.map(c => `<option ${p.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+        <div class="field"><span class="label">Priorité</span>${seg('priority', PRIORITIES, p.priority)}</div>
+        <div class="field"><label for="f-status">Statut</label>
+          <select id="f-status" data-field="status">${Object.entries(STATUSES).map(([k, v]) => `<option value="${k}" ${p.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+        ` : ''}
+        <div class="field"><label for="f-trail">Sentier</label>
+          <select id="f-trail" data-field="trailId"><option value="">— Aucun —</option>
+          ${trails.map(tr => `<option value="${tr.id}" ${p.trailId === tr.id ? 'selected' : ''}>${esc(tr.name || 'Sentier sans nom')}</option>`).join('')}</select></div>
+        <div class="field"><label for="f-desc">Description</label>
+          <textarea id="f-desc" data-field="description" rows="4" placeholder="Détails, matériel nécessaire, accès…">${esc(p.description)}</textarea></div>
+        <div class="field"><span class="label">Photos</span>
+          <div class="photos">
+            ${f.photos.map(ph => `<div class="thumb"><img src="${ph.url}" alt="" data-act="view" data-pid="${ph.id}">
+              <button type="button" data-act="rm-photo" data-pid="${ph.id}" aria-label="Retirer la photo">✕</button></div>`).join('')}
+            <label class="add-photo">＋ Ajouter<br>une photo<input type="file" accept="image/*" multiple hidden data-act-file="photos"></label>
+          </div></div>
+        <div class="field"><span class="label">Position</span>
+          <div class="pos"><span id="pos-text">${fmtPos(p.lat, p.lng)}</span>
+            <button type="button" class="btn" data-act="pos-gps">📍 Ma position</button></div>
+          <span class="hint">Faites glisser le marqueur sur la carte pour ajuster.</span></div>
+        ${f.id ? `<div class="meta">Créé le ${fmtDateTime(p.created)} · modifié le ${fmtDateTime(p.updated)}${p.doneAt && p.status === 'termine' ? ` · terminé le ${fmtDate(p.doneAt)}` : ''}</div>` : ''}
+      </div>
+      <div class="panel-foot">
+        ${f.id ? '<button class="btn ghost danger-text" data-act="delete">Supprimer</button>' : ''}
+        <span class="spacer"></span>
+        <button class="btn ghost" data-act="close">Annuler</button>
+        <button class="btn primary" data-act="save">Enregistrer</button>
+      </div>`;
+  }
+
+  async function addPhotos(files) {
+    const f = state.form;
+    if (!f || f.kind !== 'point') return;
+    for (const file of files) {
+      try {
+        const blob = await compressImage(file);
+        f.photos.push({ id: uid(), blob, url: URL.createObjectURL(blob), isNew: true });
+        f.dirty = true;
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    }
+    renderForm();
+  }
+
+  async function savePoint() {
+    const f = state.form;
+    const p = f.data;
+    const now = Date.now();
+    if (!p.title.trim()) p.title = (isWork(p.type) && p.category) || TYPES[p.type].label;
+    p.title = p.title.trim();
+    if (!p.id) { p.id = uid(); p.created = now; }
+    p.updated = now;
+    if (isWork(p.type) && p.status === 'termine') p.doneAt = p.doneAt || now; else delete p.doneAt;
+    p.trailId = p.trailId || null;
+    try {
+      const added = f.photos.filter(ph => ph.isNew).map(ph => ({ id: ph.id, pointId: p.id, blob: ph.blob, created: now }));
+      await DB.bulkPut('photos', added);
+      await DB.del('photos', f.removed);
+      p.photoIds = f.photos.map(ph => ph.id);
+      await DB.put('points', p);
+    } catch (err) {
+      toast('Échec de l\'enregistrement : ' + (err.name === 'QuotaExceededError' ? 'stockage plein' : err.message), 'error');
+      return;
+    }
+    state.points.set(p.id, p);
+    f.dirty = false;
+    closePanel();
+    toast('Point enregistré');
+    requestPersist();
+  }
+
+  async function deletePoint() {
+    const p = state.form.data;
+    if (!(await confirmBox('Supprimer ce point ?', `« ${esc(p.title || 'Sans titre')} » et ses photos seront supprimés définitivement.`, 'Supprimer', true))) return;
+    await DB.del('photos', p.photoIds || []);
+    await DB.del('points', p.id);
+    state.points.delete(p.id);
+    state.form.dirty = false;
+    closePanel();
+    toast('Point supprimé');
+  }
+
+  /* ---------- Formulaire sentier ---------- */
+  async function openTrail(id) {
+    if (!(await guard())) return;
+    openTrailForm(id);
+    const t = state.trails.get(id);
+    if (t) fitCoords(t.coords);
+  }
+
+  function openTrailForm(id, coords) {
+    const t = id
+      ? { ...state.trails.get(id) }
+      : { id: null, name: '', difficulty: 'moyen', status: 'ouvert', activity: 'rando', notes: '', coords };
+    state.form = { kind: 'trail', id: id || null, data: t, dirty: !id };
+    tempGroup.clearLayers();
+    if (!id) {
+      L.polyline(coords, { color: '#fff', weight: 10, interactive: false }).addTo(tempGroup);
+      state.form.tempLine = L.polyline(coords, { color: DIFFICULTIES[t.difficulty].color, weight: 5, interactive: false }).addTo(tempGroup);
+    }
+    renderForm();
+    openPanel();
+    renderAll();
+    if (!id) fitCoords(coords);
+  }
+
+  function trailFormHTML(f) {
+    const t = f.data;
+    const linked = f.id ? [...state.points.values()].filter(p => p.trailId === f.id) : [];
+    const open = linked.filter(p => isWork(p.type) && p.status !== 'termine').length;
+    return `
+      <div class="panel-head"><h2>${f.id ? esc(t.name || 'Sentier sans nom') : 'Nouveau sentier'}</h2>
+        <button class="icon-btn" data-act="close" aria-label="Fermer">✕</button></div>
+      <div class="panel-body">
+        <div class="field"><label for="f-name">Nom</label>
+          <input type="text" id="f-name" data-field="name" value="${esc(t.name)}" placeholder="Ex. : Boucle du lac"></div>
+        <div class="field"><span class="label">Difficulté</span>${seg('difficulty', DIFFICULTIES, t.difficulty)}</div>
+        <div class="field"><span class="label">État</span>${seg('status', TRAIL_STATUSES, t.status)}</div>
+        <div class="field"><label for="f-act">Activité</label>
+          <select id="f-act" data-field="activity">${Object.entries(ACTIVITIES).map(([k, v]) => `<option value="${k}" ${t.activity === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+        <div class="field"><label for="f-notes">Notes</label>
+          <textarea id="f-notes" data-field="notes" rows="3" placeholder="Balisage, accès, période d'ouverture…">${esc(t.notes)}</textarea></div>
+        <dl class="kv">
+          <dt>Longueur</dt><dd>${Geo.fmtLen(Geo.length(t.coords))}</dd>
+          <dt>Sommets</dt><dd>${t.coords.length}</dd>
+          ${f.id ? `<dt>Points liés</dt><dd>${linked.length}${open ? ` (${open} à faire)` : ''}</dd>` : ''}
+        </dl>
+        ${f.id ? `<div class="actions-row">
+          <button class="btn" data-act="edit-geom">✏️ Modifier le tracé</button>
+          <button class="btn" data-act="extend">⇢ Prolonger</button>
+          <button class="btn" data-act="trail-gpx">⤓ GPX</button>
+          ${linked.length ? '<button class="btn" data-act="show-points">Voir les points</button>' : ''}
+        </div>` : ''}
+        ${f.id ? `<div class="meta">Créé le ${fmtDateTime(t.created)} · modifié le ${fmtDateTime(t.updated)}</div>` : ''}
+      </div>
+      <div class="panel-foot">
+        ${f.id ? '<button class="btn ghost danger-text" data-act="delete">Supprimer</button>' : ''}
+        <span class="spacer"></span>
+        <button class="btn ghost" data-act="close">Annuler</button>
+        <button class="btn primary" data-act="save">Enregistrer</button>
+      </div>`;
+  }
+
+  async function saveTrail() {
+    const f = state.form;
+    const t = f.data;
+    const now = Date.now();
+    t.name = (t.name || '').trim() || `Sentier ${state.trails.size + (t.id ? 0 : 1)}`;
+    if (!t.id) { t.id = uid(); t.created = now; }
+    t.updated = now;
+    try {
+      await DB.put('trails', t);
+    } catch (err) {
+      toast('Échec de l\'enregistrement : ' + err.message, 'error');
+      return null;
+    }
+    state.trails.set(t.id, t);
+    f.id = t.id;
+    f.dirty = false;
+    requestPersist();
+    return t.id;
+  }
+
+  async function deleteTrail() {
+    const t = state.form.data;
+    const linked = [...state.points.values()].filter(p => p.trailId === t.id);
+    const extra = linked.length ? `<br>${plural(linked.length, 'point lié')} sera conservé${linked.length > 1 ? 's' : ''}, sans sentier.` : '';
+    if (!(await confirmBox('Supprimer ce sentier ?', `« ${esc(t.name)} » sera supprimé définitivement.${extra}`, 'Supprimer', true))) return;
+    linked.forEach(p => { p.trailId = null; });
+    await DB.bulkPut('points', linked);
+    await DB.del('trails', t.id);
+    state.trails.delete(t.id);
+    state.form.dirty = false;
+    closePanel();
+    toast('Sentier supprimé');
+  }
+
+  /* ---------- Événements du panneau ---------- */
+  const panel = $('#panel');
+  panel.addEventListener('click', async e => {
+    const f = state.form;
+    if (!f) return;
+    const segBtn = e.target.closest('.seg button[data-v]');
+    if (segBtn) {
+      const field = segBtn.closest('.seg').dataset.field;
+      f.data[field] = segBtn.dataset.v;
+      f.dirty = true;
+      if (f.kind === 'point' && field === 'type') f.marker?.setIcon(pointIcon(f.data, true));
+      if (f.kind === 'point' && field === 'priority') f.marker?.setIcon(pointIcon(f.data, true));
+      if (f.kind === 'trail' && field === 'difficulty' && f.tempLine) f.tempLine.setStyle({ color: DIFFICULTIES[f.data.difficulty].color });
+      renderForm();
+      return;
+    }
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const act = b.dataset.act;
+    if (act === 'close') return requestClosePanel();
+    if (act === 'view') return showLightbox(f.photos.find(ph => ph.id === b.dataset.pid)?.url);
+    if (act === 'rm-photo') {
+      const i = f.photos.findIndex(ph => ph.id === b.dataset.pid);
+      if (i >= 0) {
+        const [ph] = f.photos.splice(i, 1);
+        URL.revokeObjectURL(ph.url);
+        if (!ph.isNew) f.removed.push(ph.id);
+        f.dirty = true;
+        renderForm();
+      }
+      return;
+    }
+    if (act === 'pos-gps') {
+      return withGPS(ll => {
+        f.data.lat = Geo.round6(ll.lat); f.data.lng = Geo.round6(ll.lng);
+        f.marker.setLatLng(ll);
+        f.dirty = true;
+        $('#pos-text').textContent = fmtPos(f.data.lat, f.data.lng);
+        focusOn(ll, Math.max(map.getZoom(), 16));
+      });
+    }
+    if (act === 'save') {
+      if (f.saving) return;
+      f.saving = true;
+      panel.querySelectorAll('.panel-foot button').forEach(btn => { btn.disabled = true; });
+      try {
+        if (f.kind === 'point') await savePoint();
+        else if (await saveTrail()) { closePanel(); toast('Sentier enregistré'); }
+      } finally {
+        f.saving = false;
+        if (state.form === f) panel.querySelectorAll('.panel-foot button').forEach(btn => { btn.disabled = false; });
+      }
+      return;
+    }
+    if (act === 'delete') return f.kind === 'point' ? deletePoint() : deleteTrail();
+    if (act === 'edit-geom' || act === 'extend') {
+      const id = await saveTrail();
+      if (!id) return;
+      closePanel();
+      return act === 'edit-geom' ? startEdit(id) : startDraw(id);
+    }
+    if (act === 'trail-gpx') {
+      const t = f.data;
+      download(`${slug(t.name)}.gpx`, Geo.buildGPX([t], [], t.name), 'application/gpx+xml');
+      return;
+    }
+    if (act === 'show-points') {
+      const name = f.data.name;
+      if (!(await requestClosePanel())) return;
+      setTab('points');
+      $('#q-points').value = name;
+      state.filters.q = name.toLowerCase();
+      renderAll();
+      openSidebar();
+    }
+  });
+
+  panel.addEventListener('input', e => {
+    const f = state.form;
+    const field = e.target.dataset.field;
+    if (!f || !field) return;
+    f.data[field] = e.target.value;
+    f.dirty = true;
+  });
+  panel.addEventListener('change', e => {
+    if (e.target.dataset.actFile === 'photos' && e.target.files?.length) addPhotos([...e.target.files]);
+  });
+
+  const slug = s => (s || 'sentier').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'sentier';
+
+  /* ================= Photos en plein écran ================= */
+  function showLightbox(url) {
+    if (!url) return;
+    const lb = $('#lightbox');
+    lb.querySelector('img').src = url;
+    lb.hidden = false;
+  }
+  $('#lightbox').addEventListener('click', () => { $('#lightbox').hidden = true; });
+
+  /* ================= GPS ================= */
+  function gpsAvailable() {
+    if (!('geolocation' in navigator)) { toast('Ce navigateur ne fournit pas la géolocalisation.', 'error'); return false; }
+    if (!window.isSecureContext) {
+      toast('GPS indisponible : ouvrez l\'app via http://localhost ou une adresse https.', 'error');
+      return false;
+    }
+    return true;
+  }
+  function gpsError(err) {
+    const msg = err.code === 1 ? 'Accès à la position refusé (autorisez-le dans le navigateur).'
+      : err.code === 3 ? 'Position introuvable (délai dépassé).' : 'Position indisponible.';
+    toast(msg, 'error');
+  }
+  function updateGpsDot(pos) {
+    const ll = L.latLng(pos.coords.latitude, pos.coords.longitude);
+    state.gps.latlng = ll;
+    state.gps.acc = pos.coords.accuracy;
+    state.gps.ts = Date.now();
+    gpsGroup.clearLayers();
+    L.circle(ll, { radius: pos.coords.accuracy, color: '#2563eb', weight: 1, fillOpacity: .1, interactive: false }).addTo(gpsGroup);
+    L.circleMarker(ll, { radius: 7, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1, interactive: false }).addTo(gpsGroup);
+    return ll;
+  }
+  function withGPS(cb) {
+    if (state.gps.latlng && Date.now() - state.gps.ts < 20000) { cb(state.gps.latlng); return; }
+    if (!gpsAvailable()) return;
+    toast('Recherche de la position…');
+    navigator.geolocation.getCurrentPosition(pos => cb(updateGpsDot(pos)), gpsError,
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 10000 });
+  }
+  function locate() {
+    if (state.gps.watchId != null) {
+      if (state.gps.latlng) map.setView(state.gps.latlng, Math.max(map.getZoom(), 16));
+      return;
+    }
+    if (!gpsAvailable()) return;
+    toast('Recherche de la position…');
+    $('#btn-locate').classList.add('on');
+    let first = true;
+    state.gps.watchId = navigator.geolocation.watchPosition(pos => {
+      const ll = updateGpsDot(pos);
+      if (first) { first = false; map.setView(ll, Math.max(map.getZoom(), 16)); }
+    }, err => {
+      gpsError(err);
+      navigator.geolocation.clearWatch(state.gps.watchId);
+      state.gps.watchId = null;
+      $('#btn-locate').classList.remove('on');
+    }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+  }
+
+  /* ================= Liste latérale ================= */
+  function openSidebar() { $('#sidebar').classList.add('open'); }
+  function closeSidebar() { $('#sidebar').classList.remove('open'); }
+
+  function setTab(tab) {
+    state.tab = tab;
+    document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    $('#filters-points').hidden = tab !== 'points';
+    $('#filters-trails').hidden = tab !== 'trails';
+    renderList();
+  }
+
+  function renderChips() {
+    $('#type-chips').innerHTML = Object.entries(TYPES).map(([k, v]) =>
+      `<button class="chip ${state.filters.types.has(k) ? 'on' : ''}" data-type="${k}" style="--c:${v.color}">${v.icon} ${v.label}</button>`).join('');
+  }
+
+  function bindUI() {
+    // Filtres
+    $('#f-status').innerHTML = '<option value="all">Tous les statuts</option><option value="open">À faire (non terminés)</option>' +
+      Object.entries(STATUSES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+    $('#f-trail-status').innerHTML = '<option value="all">Tous les états</option>' +
+      Object.entries(TRAIL_STATUSES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
+    renderChips();
+
+    $('#type-chips').addEventListener('click', e => {
+      const c = e.target.closest('.chip');
+      if (!c) return;
+      const t = c.dataset.type;
+      const types = state.filters.types;
+      if (types.has(t)) types.delete(t); else types.add(t);
+      renderChips();
+      renderPoints(); renderList();
+    });
+    $('#q-points').addEventListener('input', e => { state.filters.q = e.target.value.trim().toLowerCase(); renderPoints(); renderList(); });
+    $('#q-trails').addEventListener('input', e => { state.filters.qt = e.target.value.trim().toLowerCase(); renderTrails(); renderList(); });
+    $('#f-status').addEventListener('change', e => { state.filters.status = e.target.value; renderPoints(); renderList(); });
+    $('#f-sort').addEventListener('change', e => { state.filters.sort = e.target.value; renderList(); });
+    $('#f-trail-status').addEventListener('change', e => { state.filters.trailStatus = e.target.value; renderTrails(); renderList(); });
+
+    document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+
+    $('#list').addEventListener('click', e => {
+      const it = e.target.closest('.item');
+      if (!it || state.mode) return;
+      closeSidebar();
+      if (it.dataset.kind === 'point') openPoint(it.dataset.id);
+      else openTrail(it.dataset.id);
+    });
+
+    // Outils carte
+    $('#btn-add-point').addEventListener('click', startPlace);
+    $('#btn-draw').addEventListener('click', () => startDraw());
+    $('#btn-locate').addEventListener('click', locate);
+    $('#btn-list').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
+    $('#btn-list-close').addEventListener('click', closeSidebar);
+
+    // Menu
+    const menu = $('#menu');
+    $('#btn-menu').addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; });
+    document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target)) menu.hidden = true; });
+    menu.addEventListener('click', e => {
+      const b = e.target.closest('[data-act]');
+      if (!b) return;
+      menu.hidden = true;
+      ({
+        'import': () => $('#file-import').click(),
+        'export-json': exportJSON,
+        'export-gpx': exportGPX,
+        'storage': showStorage,
+        'wipe': wipeAll,
+      })[b.dataset.act]?.();
+    });
+    $('#file-import').addEventListener('change', async e => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (file) {
+        try { await importFile(file); } catch (err) { toast(err.message, 'error'); }
+      }
+    });
+
+    // Clavier
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      if (!$('#lightbox').hidden) { $('#lightbox').hidden = true; return; }
+      if (!$('#modal').hidden) return;
+      if (state.mode === 'draw') cancelDraw();
+      else if (state.mode === 'edit') { const id = state.edit.trailId; exitMode(); openTrailForm(id); }
+      else if (state.mode) exitMode();
+      else if (state.form) requestClosePanel();
+    });
+
+    window.addEventListener('beforeunload', e => {
+      if (state.form?.dirty || state.mode === 'draw' || state.mode === 'edit') { e.preventDefault(); e.returnValue = ''; }
+    });
+  }
+
+  /* ================= Import / export ================= */
+  async function importFile(file) {
+    const text = await file.text();
+    const name = file.name.toLowerCase();
+    if (name.endsWith('.gpx')) return importGeo(Geo.parseGPX(text), file.name);
+    if (name.endsWith('.kml')) return importGeo(Geo.parseKML(text), file.name);
+    if (name.endsWith('.json')) return importJSON(text);
+    const head = text.trimStart().slice(0, 300);
+    if (head.startsWith('{')) return importJSON(text);
+    if (head.includes('<gpx')) return importGeo(Geo.parseGPX(text), file.name);
+    if (head.includes('<kml')) return importGeo(Geo.parseKML(text), file.name);
+    throw new Error('Format non reconnu (attendu : .gpx, .kml ou sauvegarde .json).');
+  }
+
+  async function importGeo(res, fileName) {
+    if (!res.trails.length && !res.points.length) throw new Error('Aucun tracé ni point trouvé dans ce fichier.');
+    const now = Date.now();
+    const base = fileName.replace(/\.[^.]+$/, '');
+    let simplified = 0;
+    const trails = res.trails.map((t, i) => {
+      let coords = t.coords;
+      if (coords.length > 1500) { coords = Geo.simplify(coords, 2); simplified++; }
+      return {
+        id: uid(), name: t.name || (res.trails.length > 1 ? `${base} ${i + 1}` : base),
+        difficulty: 'moyen', status: 'ouvert', activity: 'rando', notes: t.notes || '', coords, created: now, updated: now,
+      };
+    });
+    const points = res.points.map(w => {
+      const type = TYPES[w.type] ? w.type : 'poi';
+      return {
+        id: uid(), type, title: w.name || TYPES[type].label, category: '', priority: 'moyenne', status: 'nouveau',
+        trailId: null, description: w.desc || '', lat: w.lat, lng: w.lng, photoIds: [], created: now, updated: now,
+      };
+    });
+    trails.forEach(t => state.trails.set(t.id, t));
+    points.forEach(p => { p.trailId = nearestTrailId(p.lat, p.lng); state.points.set(p.id, p); });
+    await DB.bulkPut('trails', trails);
+    await DB.bulkPut('points', points);
+    renderAll();
+    fitCoords([...trails.flatMap(t => t.coords), ...points.map(p => [p.lat, p.lng])]);
+    toast(`Importé : ${plural(trails.length, 'sentier')}, ${plural(points.length, 'point')}` +
+      (simplified ? ` (${simplified} tracé${simplified > 1 ? 's' : ''} allégé${simplified > 1 ? 's' : ''})` : ''));
+    requestPersist();
+  }
+
+  async function importJSON(text) {
+    let data;
+    try { data = JSON.parse(text); } catch (_) { throw new Error('Fichier JSON illisible.'); }
+    if (data?.app !== 'jalon' || !Array.isArray(data.trails) || !Array.isArray(data.points)) {
+      throw new Error('Ce fichier n\'est pas une sauvegarde Jalon.');
+    }
+    const nPhotos = data.photos?.length || 0;
+    const choice = await modal({
+      title: 'Importer la sauvegarde',
+      html: `<p>${plural(data.trails.length, 'sentier')}, ${plural(data.points.length, 'point')}, ${plural(nPhotos, 'photo')}` +
+        ` — exportée le ${fmtDateTime(Date.parse(data.exportedAt))}.</p><p>Que faire des données actuelles ?</p>`,
+      buttons: [
+        { label: 'Annuler', cls: 'ghost', value: null },
+        { label: 'Fusionner', value: 'merge' },
+        { label: 'Tout remplacer', cls: 'danger', value: 'replace' },
+      ],
+    });
+    if (!choice) return;
+    const photos = (data.photos || []).filter(ph => ph.dataUrl)
+      .map(ph => ({ id: ph.id, pointId: ph.pointId, created: ph.created, blob: dataURLToBlob(ph.dataUrl) }));
+    if (choice === 'replace') await DB.clearAll();
+    await DB.bulkPut('trails', data.trails);
+    await DB.bulkPut('points', data.points);
+    await DB.bulkPut('photos', photos);
+    await loadData();
+    renderAll();
+    fitAll();
+    toast('Sauvegarde importée');
+    requestPersist();
+  }
+
+  async function exportJSON() {
+    try {
+      const photos = await DB.getAll('photos');
+      const out = {
+        app: 'jalon', version: 1, exportedAt: new Date().toISOString(),
+        trails: [...state.trails.values()],
+        points: [...state.points.values()],
+        photos: await Promise.all(photos.map(async ph => ({
+          id: ph.id, pointId: ph.pointId, created: ph.created, dataUrl: await blobToDataURL(ph.blob),
+        }))),
+      };
+      download(`jalon-sauvegarde-${today()}.json`, JSON.stringify(out), 'application/json');
+      localStorage.setItem('jalon.lastBackup', String(Date.now()));
+      toast('Sauvegarde exportée');
+    } catch (err) {
+      toast('Échec de l\'export : ' + err.message, 'error');
+    }
+  }
+
+  function exportGPX() {
+    if (!state.trails.size && !state.points.size) { toast('Rien à exporter.'); return; }
+    download(`jalon-${today()}.gpx`, Geo.buildGPX([...state.trails.values()], [...state.points.values()], 'Jalon'), 'application/gpx+xml');
+  }
+
+  async function showStorage() {
+    let usage = '—', persisted = 'inconnu';
+    try {
+      const est = await navigator.storage?.estimate?.();
+      if (est) usage = `${(est.usage / 1048576).toFixed(1)} Mo utilisés sur ~${Math.round(est.quota / 1048576).toLocaleString('fr-FR')} Mo disponibles`;
+      const p = await navigator.storage?.persisted?.();
+      if (p !== undefined) persisted = p ? 'oui (le navigateur ne l\'effacera pas de lui-même)' : 'non (le navigateur peut l\'effacer s\'il manque de place)';
+    } catch (_) { /* non pris en charge */ }
+    const last = Number(localStorage.getItem('jalon.lastBackup'));
+    await modal({
+      title: 'Stockage et sauvegarde',
+      html: `<p>Les données sont enregistrées <b>uniquement dans ce navigateur, sur cet appareil</b>.</p>
+        <p>${esc(usage)}<br>Stockage protégé : ${esc(persisted)}<br>
+        Dernière sauvegarde exportée : <b>${last ? fmtDateTime(last) : 'jamais'}</b></p>
+        <p class="hint">Exportez régulièrement une sauvegarde (.json). Vider les données du navigateur efface tout.</p>`,
+      buttons: [{ label: 'Fermer', cls: 'primary', value: true }],
+    });
+  }
+
+  async function wipeAll() {
+    const ok = await confirmBox('Tout effacer ?',
+      `${plural(state.trails.size, 'sentier')} et ${plural(state.points.size, 'point')} (avec leurs photos) seront supprimés définitivement de ce navigateur. Exportez une sauvegarde avant si besoin.`,
+      'Tout effacer', true);
+    if (!ok) return;
+    if (state.mode) exitMode();
+    if (state.form) { state.form.dirty = false; closePanel(); }
+    await DB.clearAll();
+    await loadData();
+    renderAll();
+    toast('Toutes les données ont été effacées');
+  }
+
+  /* ================= Démarrage ================= */
+  async function loadData() {
+    const [trails, points] = await Promise.all([DB.getAll('trails'), DB.getAll('points')]);
+    state.trails = new Map(trails.map(t => [t.id, t]));
+    state.points = new Map(points.map(p => [p.id, p]));
+  }
+
+  async function init() {
+    bindUI();
+    try {
+      await loadData();
+    } catch (err) {
+      toast('Stockage local indisponible : ' + err.message, 'error');
+    }
+    let view = null;
+    try { view = JSON.parse(localStorage.getItem('jalon.view') || 'null'); } catch (_) { /* ignoré */ }
+    if (view && Number.isFinite(view.lat)) map.setView([view.lat, view.lng], view.z);
+    else fitAll();
+    renderAll();
+  }
+
+  init();
+
+  // Mode hors ligne / installation (uniquement en https ou sur localhost).
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker non enregistré :', err));
+    });
+  }
+})();

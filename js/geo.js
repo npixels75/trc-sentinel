@@ -1,0 +1,163 @@
+/* Outils géographiques : distances, simplification, GPX / KML.
+   Les coordonnées sont des tableaux [lat, lng]. */
+const Geo = (() => {
+  'use strict';
+  const R = 6371008.8;
+  const rad = d => d * Math.PI / 180;
+  const round6 = n => Math.round(n * 1e6) / 1e6;
+
+  function dist(a, b) {
+    const dLat = rad(b[0] - a[0]);
+    const dLng = rad(b[1] - a[1]);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+
+  function length(coords) {
+    let s = 0;
+    for (let i = 1; i < coords.length; i++) s += dist(coords[i - 1], coords[i]);
+    return s;
+  }
+
+  function fmtLen(m) {
+    if (m < 1000) return Math.round(m) + ' m';
+    return (m / 1000).toLocaleString('fr-FR', { maximumFractionDigits: m < 10000 ? 2 : 1 }) + ' km';
+  }
+
+  // Projection locale en mètres (suffisante à l'échelle d'un sentier).
+  function projector(lat0) {
+    const kx = Math.cos(rad(lat0)) * 111320;
+    const ky = 110574;
+    return c => [c[1] * kx, c[0] * ky];
+  }
+
+  function segDist(p, a, b) {
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const l2 = dx * dx + dy * dy;
+    let t = l2 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(a[0] + t * dx - p[0], a[1] + t * dy - p[1]);
+  }
+
+  function distToLine(pt, coords) {
+    if (!coords || !coords.length) return Infinity;
+    if (coords.length === 1) return dist(pt, coords[0]);
+    const P = projector(pt[0]);
+    const p = P(pt);
+    let min = Infinity;
+    let prev = P(coords[0]);
+    for (let i = 1; i < coords.length; i++) {
+      const cur = P(coords[i]);
+      min = Math.min(min, segDist(p, prev, cur));
+      prev = cur;
+    }
+    return min;
+  }
+
+  // Douglas-Peucker, tolérance en mètres.
+  function simplify(coords, tol) {
+    if (coords.length < 3) return coords.map(c => [...c]);
+    const P = projector(coords[0][0]);
+    const pts = coords.map(P);
+    const keep = new Uint8Array(coords.length);
+    keep[0] = keep[coords.length - 1] = 1;
+    const stack = [[0, coords.length - 1]];
+    while (stack.length) {
+      const [s, e] = stack.pop();
+      let maxD = 0, idx = -1;
+      for (let i = s + 1; i < e; i++) {
+        const d = segDist(pts[i], pts[s], pts[e]);
+        if (d > maxD) { maxD = d; idx = i; }
+      }
+      if (idx > 0 && maxD > tol) {
+        keep[idx] = 1;
+        stack.push([s, idx], [idx, e]);
+      }
+    }
+    return coords.filter((_, i) => keep[i]).map(c => [...c]);
+  }
+
+  /* ---------- XML ---------- */
+  function parseXML(text) {
+    const doc = new DOMParser().parseFromString(text, 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length) throw new Error('Fichier XML illisible.');
+    return doc;
+  }
+  const byTag = (root, tag) => Array.from(root.getElementsByTagNameNS('*', tag));
+  const childText = (el, tag) => {
+    const c = Array.from(el.children).find(n => n.localName === tag);
+    return c ? c.textContent.trim() : '';
+  };
+  const stripHtml = s => s.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const xmlEsc = s => String(s ?? '').replace(/[<>&'"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));
+
+  function readPt(el) {
+    const lat = parseFloat(el.getAttribute('lat'));
+    const lng = parseFloat(el.getAttribute('lon'));
+    return Number.isFinite(lat) && Number.isFinite(lng) ? [round6(lat), round6(lng)] : null;
+  }
+
+  function parseGPX(text) {
+    const doc = parseXML(text);
+    const trails = [], points = [];
+    byTag(doc, 'trk').forEach(trk => {
+      const coords = byTag(trk, 'trkpt').map(readPt).filter(Boolean);
+      if (coords.length > 1) trails.push({ name: childText(trk, 'name'), notes: childText(trk, 'desc'), coords });
+    });
+    byTag(doc, 'rte').forEach(rte => {
+      const coords = byTag(rte, 'rtept').map(readPt).filter(Boolean);
+      if (coords.length > 1) trails.push({ name: childText(rte, 'name'), notes: childText(rte, 'desc'), coords });
+    });
+    byTag(doc, 'wpt').forEach(w => {
+      const c = readPt(w);
+      if (c) points.push({ lat: c[0], lng: c[1], name: childText(w, 'name'), desc: childText(w, 'desc') || childText(w, 'cmt'), type: childText(w, 'type') });
+    });
+    return { trails, points };
+  }
+
+  function parseKMLCoords(s) {
+    return (s || '').trim().split(/\s+/)
+      .map(t => t.split(',').map(Number))
+      .filter(a => a.length >= 2 && Number.isFinite(a[0]) && Number.isFinite(a[1]))
+      .map(a => [round6(a[1]), round6(a[0])]);
+  }
+
+  function parseKML(text) {
+    const doc = parseXML(text);
+    const trails = [], points = [];
+    byTag(doc, 'Placemark').forEach(pm => {
+      const name = childText(pm, 'name');
+      const desc = stripHtml(childText(pm, 'description'));
+      byTag(pm, 'LineString').forEach(ls => {
+        const coords = parseKMLCoords(byTag(ls, 'coordinates')[0]?.textContent);
+        if (coords.length > 1) trails.push({ name, notes: desc, coords });
+      });
+      byTag(pm, 'Point').forEach(pt => {
+        const c = parseKMLCoords(byTag(pt, 'coordinates')[0]?.textContent)[0];
+        if (c) points.push({ lat: c[0], lng: c[1], name, desc, type: '' });
+      });
+    });
+    return { trails, points };
+  }
+
+  function buildGPX(trails, points, name) {
+    const out = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<gpx version="1.1" creator="Jalon" xmlns="http://www.topografix.com/GPX/1/1">',
+      `<metadata><name>${xmlEsc(name || 'Jalon')}</name><time>${new Date().toISOString()}</time></metadata>`,
+    ];
+    points.forEach(p => {
+      out.push(`<wpt lat="${p.lat.toFixed(6)}" lon="${p.lng.toFixed(6)}"><name>${xmlEsc(p.title)}</name>` +
+        (p.description ? `<desc>${xmlEsc(p.description)}</desc>` : '') + `<type>${xmlEsc(p.type)}</type></wpt>`);
+    });
+    trails.forEach(t => {
+      out.push(`<trk><name>${xmlEsc(t.name)}</name>` + (t.notes ? `<desc>${xmlEsc(t.notes)}</desc>` : '') + '<trkseg>');
+      t.coords.forEach(c => out.push(`<trkpt lat="${c[0].toFixed(6)}" lon="${c[1].toFixed(6)}"/>`));
+      out.push('</trkseg></trk>');
+    });
+    out.push('</gpx>');
+    return out.join('\n');
+  }
+
+  return { dist, length, fmtLen, distToLine, simplify, parseGPX, parseKML, buildGPX, round6 };
+})();

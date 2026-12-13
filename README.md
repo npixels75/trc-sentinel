@@ -1,0 +1,60 @@
+# Jalon — gestion de sentiers (version locale)
+
+Application web pour cartographier un réseau de sentiers et suivre leur entretien.
+Les données restent **dans le navigateur, sur l'appareil**. Il n'y a ni serveur ni compte.
+
+## Lancer l'app
+
+**Sur Mac :** double-cliquez sur `lancer.command`. Le navigateur s'ouvre sur http://localhost:8000.
+
+**Ou dans un terminal :**
+
+```bash
+cd trc-sentinel
+python3 -m http.server 8000
+```
+
+puis ouvrez http://localhost:8000.
+
+> On peut aussi ouvrir `index.html` directement, mais le GPS ne marche alors pas toujours.
+> Passer par `localhost` est plus fiable.
+
+## Version en ligne (https) et installation sur téléphone
+
+L'app est hébergée par GitHub Pages en https. C'est nécessaire pour que le GPS du téléphone fonctionne.
+
+- **Installer** :
+  - sur iPhone, dans Safari : Partager, puis « Sur l'écran d'accueil » ;
+  - sur Android, dans Chrome : menu ⋮, puis « Installer l'application ».
+- **Hors ligne** : une fois ouverte une première fois, l'app se lance sans réseau. Les zones de carte déjà affichées restent en cache, jusqu'à environ 3 000 tuiles.
+- **Données séparées** : celles de la version en ligne ne sont pas les mêmes que celles de `localhost`. Pour passer de l'une à l'autre, exportez la sauvegarde (.json) d'un côté et importez-la de l'autre.
+- **Mise à jour** : après un `git push`, rechargez l'app deux fois pour obtenir la nouvelle version.
+
+## Fonctions
+
+- **Fonds de carte** : topographique (OpenTopoMap), Plan IGN, photo aérienne IGN, OpenStreetMap. Choix avec le bouton des calques, en haut à droite.
+- **Points** : problème, tâche, photo ou point d'intérêt. Chacun a un titre, une catégorie, une priorité, un statut, un sentier lié, une description et des photos. Les photos sont réduites à 1600 px.
+  Pour en créer un : `＋ Point`, puis toucher la carte (ou « À ma position »). On peut déplacer le marqueur en le faisant glisser.
+- **Sentiers** : `✏️ Sentier`, puis toucher la carte point par point, ou « Suivre au GPS » en marchant. Chaque sentier a un nom, une difficulté (couleur), un état (ouvert, travaux, fermé), une activité et des notes. La longueur est calculée.
+  Pour modifier un tracé : ouvrir le sentier, puis « Modifier le tracé ». On peut déplacer, ajouter ou supprimer des sommets, prolonger ou simplifier le tracé.
+- **Liste et filtres** : recherche, filtre par type et par statut, tri par priorité. Les compteurs du haut indiquent les tâches à faire et les critiques.
+- **Import** : GPX, KML, ou une sauvegarde Jalon (.json). **Export** : sauvegarde complète avec les photos (.json), ou GPX.
+
+## Limites de cette version
+
+- Les données sont liées à **un navigateur, sur un appareil**. Il n'y a pas de synchronisation entre l'ordinateur et le téléphone : il faut passer par l'export et l'import d'une sauvegarde.
+- Vider les données du navigateur efface tout. **Exportez une sauvegarde régulièrement** (menu ⋯).
+- Le fond de carte demande une connexion Internet. Les données saisies restent disponibles sans réseau.
+- **GPS sur téléphone** : le navigateur n'autorise la position que sur `localhost` ou en `https`. Depuis un téléphone qui ouvre `http://IP-du-Mac:8000`, l'app fonctionne mais sans GPS. Pour avoir le GPS, il faut héberger les fichiers en https (GitHub Pages, Netlify…). Les données restent locales au téléphone.
+- L'enregistrement GPS ne fonctionne que si l'écran reste allumé et l'app ouverte.
+
+## Fichiers
+
+```
+index.html      page principale
+css/app.css     styles (ordinateur et smartphone)
+js/db.js        stockage local (IndexedDB)
+js/geo.js       distances, simplification, lecture et écriture GPX / KML
+js/app.js       carte, points, sentiers, formulaires, import / export
+lancer.command  lanceur pour macOS
+```
