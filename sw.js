@@ -1,5 +1,5 @@
 /* Service worker de TRC-SENTINEL : l'app s'ouvre sans réseau, et les tuiles de carte déjà vues restent en cache. */
-const VERSION = 'jalon-v2'; // identifiant interne conservé
+const VERSION = 'jalon-v3'; // identifiant interne conservé
 const TILE_CACHE = 'jalon-tiles';
 const MAX_TILES = 3000;
 const LEAFLET = 'https://unpkg.com/leaflet@1.9.4/dist/';
@@ -50,7 +50,7 @@ async function networkFirst(request) {
   const cache = await caches.open(VERSION);
   try {
     const res = await Promise.race([
-      fetch(request),
+      fetch(request, { cache: 'no-cache' }), // toujours revalider : les mises à jour arrivent tout de suite
       new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 4000)),
     ]);
     if (res.ok) cache.put(request, res.clone());

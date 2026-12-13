@@ -1026,10 +1026,27 @@
     }
     return true;
   }
+  const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
   function gpsError(err) {
-    const msg = err.code === 1 ? 'Accès à la position refusé (autorisez-le dans le navigateur).'
-      : err.code === 3 ? 'Position introuvable (délai dépassé).' : 'Position indisponible.';
-    toast(msg, 'error');
+    if (err.code === 1) { showLocationHelp(); return; }
+    toast(err.code === 3 ? 'Position introuvable (délai dépassé). Réessayez à découvert.' : 'Position indisponible.', 'error');
+  }
+
+  function showLocationHelp() {
+    const html = isIOS()
+      ? `<p>L'iPhone bloque la localisation pour ce site. Pour l'autoriser :</p>
+        <ol>
+          <li><b>Réglages</b> › <b>Confidentialité et sécurité</b> › <b>Service de localisation</b> : activé.</li>
+          <li>Dans la même liste, tout en bas : <b>Sites web Safari</b> › <b>Lorsque l'app est active</b>, et activez <b>Position exacte</b>.</li>
+          <li><b>Réglages</b> › <b>Apps</b> › <b>Safari</b> › <b>Localisation</b> › <b>Demander</b> ou <b>Autoriser</b>.</li>
+          <li>Dans Safari, sur cette page : bouton <b>aA</b> (ou ☰) à gauche de l'adresse › <b>Réglages du site web</b> › <b>Localisation</b> › <b>Autoriser</b>.</li>
+          <li>Rechargez la page, puis touchez à nouveau ◎.</li>
+        </ol>
+        <p class="hint">Si « Service de localisation » est grisé, il est verrouillé par <b>Temps d'écran</b> › Contenu et confidentialité.</p>`
+      : `<p>Le navigateur bloque la localisation pour ce site. Autorisez-la dans les réglages du site (icône à gauche de l'adresse), et vérifiez que la localisation de l'appareil est activée, puis rechargez la page.</p>`;
+    modal({ title: 'Localisation refusée', html, buttons: [{ label: 'Compris', cls: 'primary', value: true }] });
   }
   function updateGpsDot(pos) {
     const ll = L.latLng(pos.coords.latitude, pos.coords.longitude);
