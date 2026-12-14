@@ -25,9 +25,19 @@ const DB = (() => {
           }
           if (!db.objectStoreNames.contains('shapes')) db.createObjectStore('shapes', { keyPath: 'id' });
         };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-        req.onblocked = () => reject(new Error('Base locale bloquée par un autre onglet. Fermez les autres onglets de TRC-SENTINEL.'));
+        req.onsuccess = () => {
+          const db = req.result;
+          // Une version plus récente s'ouvre ailleurs (Safari ou app) : on libère la base pour ne pas la bloquer.
+          db.onversionchange = () => {
+            db.close();
+            dbPromise = null;
+            window.dispatchEvent(new CustomEvent('db-outdated'));
+          };
+          resolve(db);
+        };
+        req.onerror = () => { dbPromise = null; reject(req.error); };
+        // Une ancienne version reste ouverte ailleurs : on attend qu'elle se ferme au lieu d'échouer.
+        req.onblocked = () => window.dispatchEvent(new CustomEvent('db-blocked'));
       });
     }
     return dbPromise;

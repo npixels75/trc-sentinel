@@ -940,7 +940,10 @@
   }
 
   // Clic sur la carte ou un objet pendant un mode : renvoie true si le mode l'a consommé.
-  function modeClick(latlng) {
+  function modeClick(latlng, fromTouch = false) {
+    // Le « click » qui suit un toucher déjà traité ne doit rien faire de plus.
+    if (!fromTouch && touchTap.last && Date.now() - touchTap.last.t < 800 &&
+      map.latLngToContainerPoint(latlng).distanceTo(touchTap.last.pt) < 30) return true;
     if (state.mode === 'draw') { addVertex(latlng); return true; }
     if (state.mode === 'shape') { addShapeVertex(latlng); return true; }
     if (state.mode === 'place') { exitMode(); openPointForm(null, latlng); return true; }
@@ -953,6 +956,28 @@
   }
 
   map.on('click', e => modeClick(e.latlng));
+
+  // Écran tactile : iOS ne déclenche pas le « click » d'un toucher qui suit de près le précédent.
+  // En tracé et en dessin, on pose donc le point dès que le doigt se lève (toucher court, sans glisser).
+  const touchTap = { pts: new Map(), last: null };
+  const mapEl = map.getContainer();
+  mapEl.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse') return;
+    touchTap.pts.set(e.pointerId, { x: e.clientX, y: e.clientY, t: Date.now(), multi: false });
+    if (touchTap.pts.size > 1) touchTap.pts.forEach(p => { p.multi = true; }); // pincement : pas un toucher
+  });
+  const endTouch = e => {
+    const p = touchTap.pts.get(e.pointerId);
+    touchTap.pts.delete(e.pointerId);
+    if (!p || e.type !== 'pointerup' || p.multi) return;
+    if (state.mode !== 'draw' && state.mode !== 'shape') return;
+    if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10 || Date.now() - p.t > 600) return;
+    if (e.target.closest('.leaflet-control')) return;
+    touchTap.last = { t: Date.now(), pt: map.mouseEventToContainerPoint(e) };
+    modeClick(map.mouseEventToLatLng(e), true);
+  };
+  mapEl.addEventListener('pointerup', endTouch);
+  mapEl.addEventListener('pointercancel', endTouch);
 
   /* ================= Panneau ================= */
   function openPanel() {
@@ -1801,6 +1826,10 @@
   }
 
   async function init() {
+    window.addEventListener('db-blocked', () =>
+      toast('TRC-SENTINEL est ouvert ailleurs (Safari ou app) avec une ancienne version : fermez-le pour finir la mise à jour.', 'error'));
+    window.addEventListener('db-outdated', () =>
+      toast('Une version plus récente est ouverte ailleurs : rechargez cette page.', 'error'));
     bindUI();
     try {
       await loadData();
