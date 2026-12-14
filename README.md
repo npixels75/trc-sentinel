@@ -32,7 +32,7 @@ L'app est hébergée par GitHub Pages en https. C'est nécessaire pour que le GP
 
 ## Fonctions
 
-- **Fonds de carte** : topographique (OpenTopoMap), Plan IGN, photo aérienne IGN, OpenStreetMap. Choix avec le bouton des calques, en haut à droite.
+- **Fonds de carte** : topographique (OpenTopoMap) ou OpenStreetMap. Choix avec le bouton des calques, en haut à droite.
 - **Points** : problème, tâche, photo ou point d'intérêt. Chacun a un titre, une catégorie, une priorité, un statut, un sentier lié, une description et des photos. Les photos sont réduites à 1600 px.
   Pour en créer un : `＋ Point`, puis toucher la carte (ou « À ma position »). On peut déplacer le marqueur en le faisant glisser.
 - **Sentiers** : `✏️ Sentier`, puis toucher la carte point par point, ou « Suivre au GPS » en marchant. Chaque sentier a un nom, une difficulté (couleur), un état (ouvert, travaux, fermé), une activité et des notes. La longueur est calculée.

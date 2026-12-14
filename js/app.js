@@ -160,18 +160,10 @@
   };
 
   /* ================= Carte ================= */
-  const IGN = layer => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${layer}` +
-    '&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}';
   const BASES = {
     'Topographique (OpenTopoMap)': L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
       subdomains: 'abc', maxNativeZoom: 17, maxZoom: 19, crossOrigin: true,
       attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, SRTM | Style © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)',
-    }),
-    'Plan IGN (France)': L.tileLayer(IGN('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2') + '&FORMAT=image/png', {
-      maxNativeZoom: 19, maxZoom: 19, crossOrigin: true, attribution: '© <a href="https://www.ign.fr">IGN</a> – Géoplateforme',
-    }),
-    'Photo aérienne (IGN)': L.tileLayer(IGN('ORTHOIMAGERY.ORTHOPHOTOS') + '&FORMAT=image/jpeg', {
-      maxNativeZoom: 19, maxZoom: 19, crossOrigin: true, attribution: '© <a href="https://www.ign.fr">IGN</a> – Géoplateforme',
     }),
     'OpenStreetMap': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxNativeZoom: 19, maxZoom: 19, crossOrigin: true, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
@@ -182,9 +174,7 @@
   const savedBase = localStorage.getItem('jalon.base');
   const startBase = BASES[savedBase] ? savedBase : 'Topographique (OpenTopoMap)';
   BASES[startBase].addTo(map);
-  const setSoft = name => document.body.classList.toggle('map-soft', !/aérienne/i.test(name));
-  setSoft(startBase);
-  map.on('baselayerchange', e => { localStorage.setItem('jalon.base', e.name); setSoft(e.name); });
+  map.on('baselayerchange', e => localStorage.setItem('jalon.base', e.name));
 
   const trailGroup = L.layerGroup().addTo(map);
   const pointGroup = L.layerGroup().addTo(map);

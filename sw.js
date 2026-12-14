@@ -1,5 +1,5 @@
 /* Service worker de TRC-SENTINEL : l'app s'ouvre sans réseau, et les tuiles de carte déjà vues restent en cache. */
-const VERSION = 'jalon-v5'; // identifiant interne conservé
+const VERSION = 'jalon-v6'; // identifiant interne conservé
 const TILE_CACHE = 'jalon-tiles';
 const MAX_TILES = 3000;
 const LEAFLET = 'https://unpkg.com/leaflet@1.9.4/dist/';
@@ -9,7 +9,7 @@ const SHELL = [
   './icons/apple-touch-icon.png', './icons/logo.png', './icons/favicon-64.png',
   LEAFLET + 'leaflet.css', LEAFLET + 'leaflet.js', LEAFLET + 'images/layers.png', LEAFLET + 'images/layers-2x.png',
 ];
-const TILE_HOSTS = ['tile.opentopomap.org', 'tile.openstreetmap.org', 'data.geopf.fr'];
+const TILE_HOSTS = ['tile.opentopomap.org', 'tile.openstreetmap.org'];
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
