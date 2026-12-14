@@ -414,7 +414,8 @@
     const max = Math.max(1, ...counts);
     const shade = i => {
       const t = i / (n - 1);
-      const a = [176, 224, 166], z = [31, 77, 54];
+      const sauge = document.body.classList.contains('theme-sauge');
+      const a = sauge ? [216, 202, 178] : [176, 224, 166], z = sauge ? [69, 67, 47] : [31, 77, 54];
       return `rgb(${a.map((v, k) => Math.round(v + (z[k] - v) * t)).join(',')})`;
     };
     const cur = counts[n - 1], prev = counts[n - 2];
@@ -1233,6 +1234,7 @@
         'import': () => $('#file-import').click(),
         'export-json': exportJSON,
         'export-gpx': exportGPX,
+        'theme': toggleTheme,
         'storage': showStorage,
         'wipe': wipeAll,
       })[b.dataset.act]?.();
@@ -1259,6 +1261,20 @@
     window.addEventListener('beforeunload', e => {
       if (state.form?.dirty || state.mode === 'draw' || state.mode === 'edit') { e.preventDefault(); e.returnValue = ''; }
     });
+  }
+
+  /* ================= Thème ================= */
+  const THEMES = { foret: { label: 'Forêt', color: '#1f4d36' }, sauge: { label: 'Sauge', color: '#45432f' } };
+  function applyTheme(name) {
+    const t = THEMES[name] ? name : 'foret';
+    document.body.classList.toggle('theme-sauge', t === 'sauge');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEMES[t].color);
+    $('#menu-theme').textContent = `Thème : ${THEMES[t].label} (changer)`;
+    localStorage.setItem('jalon.theme', t);
+    renderChart();
+  }
+  function toggleTheme() {
+    applyTheme(document.body.classList.contains('theme-sauge') ? 'foret' : 'sauge');
   }
 
   /* ================= Import / export ================= */
@@ -1412,6 +1428,7 @@
     if (view && Number.isFinite(view.lat)) map.setView([view.lat, view.lng], view.z);
     else fitAll();
     renderAll();
+    applyTheme(localStorage.getItem('jalon.theme'));
   }
 
   init();

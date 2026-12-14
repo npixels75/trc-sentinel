@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body class="map-soft">
+  <script>if (localStorage.getItem('jalon.theme') === 'sauge') document.body.classList.add('theme-sauge');</script>
   <div id="map"></div>
 
   <header class="brandbar">
@@ -32,6 +33,7 @@
     <button data-act="export-json">Exporter la sauvegarde (.json)</button>
     <button data-act="export-gpx">Exporter en GPX</button>
     <hr>
+    <button data-act="theme" id="menu-theme">Thème : Forêt</button>
     <button data-act="storage">Stockage et sauvegarde</button>
     <button data-act="wipe" class="danger">Tout effacer…</button>
   </div>
