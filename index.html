@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body class="map-soft">
-  <script>if (localStorage.getItem('jalon.theme') === 'sauge') document.body.classList.add('theme-sauge');</script>
+  <script>(function () { var t = localStorage.getItem('jalon.theme'); if (t === 'sauge' || t === 'blason') document.body.classList.add('theme-' + t); })();</script>
   <div id="map"></div>
 
   <header class="brandbar">
@@ -33,7 +33,13 @@
     <button data-act="export-json">Exporter la sauvegarde (.json)</button>
     <button data-act="export-gpx">Exporter en GPX</button>
     <hr>
-    <button data-act="theme" id="menu-theme">Thème : Forêt</button>
+    <div class="menu-label">Thème</div>
+    <div class="theme-row" id="theme-row">
+      <button data-theme="foret"><span class="sw"><i style="background:#1f4d36"></i><i style="background:#d6eed2"></i></span>Forêt</button>
+      <button data-theme="sauge"><span class="sw"><i style="background:#45432f"></i><i style="background:#d8cab2"></i></span>Sauge</button>
+      <button data-theme="blason"><span class="sw"><i style="background:#163a22"></i><i style="background:#f2a71b"></i></span>Blason</button>
+    </div>
+    <hr>
     <button data-act="storage">Stockage et sauvegarde</button>
     <button data-act="wipe" class="danger">Tout effacer…</button>
   </div>

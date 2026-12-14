@@ -30,7 +30,7 @@
     'Passerelle / structure', 'Végétation', 'Déchets', 'Autre'];
   const PRIORITIES = {
     critique: { label: 'Critique', color: '#b91c1c', rank: 0 },
-    haute: { label: 'Haute', color: '#ea580c', rank: 1 },
+    haute: { label: 'Haute', color: '#c2410c', rank: 1 },
     moyenne: { label: 'Moyenne', color: '#ca8a04', rank: 2 },
     basse: { label: 'Basse', color: '#65a30d', rank: 3 },
   };
@@ -43,7 +43,7 @@
   };
   const TRAIL_STATUSES = {
     ouvert: { label: 'Ouvert', color: '#16a34a' },
-    travaux: { label: 'Travaux', color: '#d97706' },
+    travaux: { label: 'Travaux', color: '#c2410c' },
     ferme: { label: 'Fermé', color: '#dc2626' },
   };
   const ACTIVITIES = {
@@ -255,7 +255,7 @@
       if (t.id === hidden || !trailMatches(t)) return;
       const sel = t.id === selected;
       const diff = DIFFICULTIES[t.difficulty] || DIFFICULTIES.moyen;
-      const casingColor = t.status === 'travaux' ? '#f59e0b' : t.status === 'ferme' ? '#ef4444' : '#ffffff';
+      const casingColor = t.status === 'travaux' ? '#c2410c' : t.status === 'ferme' ? '#ef4444' : '#ffffff';
       const casing = L.polyline(t.coords, { color: casingColor, weight: sel ? 12 : 8, opacity: .95, interactive: false });
       const line = L.polyline(t.coords, {
         color: diff.color, weight: sel ? 6 : 4, opacity: 1,
@@ -414,8 +414,11 @@
     const max = Math.max(1, ...counts);
     const shade = i => {
       const t = i / (n - 1);
-      const sauge = document.body.classList.contains('theme-sauge');
-      const a = sauge ? [216, 202, 178] : [176, 224, 166], z = sauge ? [69, 67, 47] : [31, 77, 54];
+      const cls = document.body.classList;
+      if (cls.contains('theme-blason') && i === n - 1) return '#f2a71b'; // période en cours en orange balise
+      const [a, z] = cls.contains('theme-sauge') ? [[216, 202, 178], [69, 67, 47]]
+        : cls.contains('theme-blason') ? [[196, 216, 196], [22, 58, 34]]
+        : [[176, 224, 166], [31, 77, 54]];
       return `rgb(${a.map((v, k) => Math.round(v + (z[k] - v) * t)).join(',')})`;
     };
     const cur = counts[n - 1], prev = counts[n - 2];
@@ -1227,6 +1230,8 @@
     $('#btn-menu').addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; });
     document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target)) menu.hidden = true; });
     menu.addEventListener('click', e => {
+      const th = e.target.closest('[data-theme]');
+      if (th) { applyTheme(th.dataset.theme); return; }
       const b = e.target.closest('[data-act]');
       if (!b) return;
       menu.hidden = true;
@@ -1234,7 +1239,6 @@
         'import': () => $('#file-import').click(),
         'export-json': exportJSON,
         'export-gpx': exportGPX,
-        'theme': toggleTheme,
         'storage': showStorage,
         'wipe': wipeAll,
       })[b.dataset.act]?.();
@@ -1264,17 +1268,18 @@
   }
 
   /* ================= Thème ================= */
-  const THEMES = { foret: { label: 'Forêt', color: '#1f4d36' }, sauge: { label: 'Sauge', color: '#45432f' } };
+  const THEMES = {
+    foret: { label: 'Forêt', color: '#1f4d36' },
+    sauge: { label: 'Sauge', color: '#45432f' },
+    blason: { label: 'Blason', color: '#163a22' },
+  };
   function applyTheme(name) {
     const t = THEMES[name] ? name : 'foret';
-    document.body.classList.toggle('theme-sauge', t === 'sauge');
+    Object.keys(THEMES).forEach(k => document.body.classList.toggle('theme-' + k, k === t && k !== 'foret'));
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEMES[t].color);
-    $('#menu-theme').textContent = `Thème : ${THEMES[t].label} (changer)`;
+    document.querySelectorAll('#theme-row [data-theme]').forEach(b => b.classList.toggle('on', b.dataset.theme === t));
     localStorage.setItem('jalon.theme', t);
     renderChart();
-  }
-  function toggleTheme() {
-    applyTheme(document.body.classList.contains('theme-sauge') ? 'foret' : 'sauge');
   }
 
   /* ================= Import / export ================= */

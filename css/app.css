@@ -13,6 +13,9 @@
   --mint: #d6eed2;
   --mint-2: #bfe3b8;
   --soft: #eaf4e7;
+  --primary-bg: var(--mint);
+  --primary-fg: var(--brand);
+  --period-on: #111;
   --danger: #b42318;
   --r-xl: 28px;
   --r-lg: 22px;
@@ -128,7 +131,7 @@ body.map-soft .leaflet-tile-pane { filter: saturate(.8) sepia(.06) hue-rotate(20
 .trend.down { color: var(--danger); }
 .period { display: flex; gap: 4px; }
 .period button { width: 30px; height: 30px; border-radius: 50%; border: 0; background: #eef2ed; font-size: 12px; font-weight: 700; color: var(--muted); }
-.period button.on { background: #111; color: #fff; }
+.period button.on { background: var(--period-on); color: #fff; }
 .bars { display: flex; align-items: flex-end; gap: 4px; height: 80px; margin-top: 12px; }
 .bars i { flex: 1; border-radius: 6px; background: var(--c); min-height: 5px; }
 .chart-foot { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); margin-top: 6px; font-weight: 600; }
@@ -198,8 +201,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand-2); backgr
   display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 16px; font-weight: 600; font-size: 15px;
 }
 .dock button:hover { background: rgba(255, 255, 255, .1); }
-.dock button.primary { background: var(--mint); color: var(--brand); }
-.dock button.primary:hover { background: var(--mint-2); }
+.dock button.primary { background: var(--primary-bg); color: var(--primary-fg); }
+.dock button.primary:hover { filter: brightness(1.06); }
 .dock #btn-locate { padding: 0; width: 50px; }
 .dock #btn-locate.on { color: #9fe3b5; }
 body.has-mode .dock { display: none; }
@@ -363,5 +366,43 @@ body.theme-sauge.map-soft .leaflet-tile-pane { filter: saturate(.6) sepia(.25) c
 body.theme-sauge .brand-txt b { font-family: ui-serif, "New York", Georgia, serif; font-weight: 600; text-transform: uppercase; letter-spacing: .14em; }
 body.theme-sauge .panel-head h2, body.theme-sauge .modal-card h3, body.theme-sauge .chart-head h3 { font-family: ui-serif, "New York", Georgia, serif; font-weight: 600; letter-spacing: .03em; }
 body.theme-sauge .section-title { letter-spacing: .14em; }
-body.theme-sauge .period button.on { background: var(--brand); }
 body.theme-sauge input:focus, body.theme-sauge select:focus, body.theme-sauge textarea:focus { box-shadow: 0 0 0 3px var(--mint); }
+body.theme-sauge { --period-on: #45432f; }
+
+/* ---------- Thème « Blason » : couleurs du logo (vert sapin, orange balise, blanc) ---------- */
+body.theme-blason {
+  --ink: #15241b;
+  --brand: #163a22;
+  --brand-2: #2f6b4b;
+  --soft: #eef3ea;
+  --mint-2: #f2c66b;
+  --card: #ffffff;
+  --panel-bg: #f7f8f3;
+  --panel-border: 1.5px solid rgba(22, 58, 34, .6);
+  --primary-bg: #f2a71b;
+  --primary-fg: #163a22;
+  --period-on: #163a22;
+}
+body.theme-blason .tab.active { box-shadow: inset 0 -3px 0 #f2a71b; }
+body.theme-blason .item.sel { background: #fdf5e3; border-color: #f2a71b; }
+body.theme-blason .chip.on { background: #fdf5e3; border-color: #f2c66b; }
+body.theme-blason .stat .ic { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px #f2a71b; }
+body.theme-blason .stat.alert .ic { box-shadow: none; }
+body.theme-blason .brand-txt b { color: #163a22; }
+body.theme-blason .dock #btn-locate.on { color: #f2a71b; }
+body.theme-blason .leaflet-control-zoom a, body.theme-blason .leaflet-control-layers-toggle { border-color: #f2a71b !important; }
+body.theme-blason .round-btn { border-color: #f2a71b; }
+body.theme-blason .panel .round-btn, body.theme-blason .sidebar .round-btn { border-color: transparent; }
+body.theme-blason .dock { border-color: #f2a71b; }
+
+/* Sélecteur de thème dans le menu */
+.theme-row { display: flex; gap: 6px; padding: 6px 8px 8px; }
+.theme-row button {
+  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px !important;
+  border: 1.5px solid var(--line) !important; border-radius: 14px !important; font-size: 12.5px; text-align: center !important;
+}
+.theme-row button.on { border-color: var(--brand) !important; background: var(--card) !important; font-weight: 700; }
+.theme-row .sw { display: flex; }
+.theme-row .sw i { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #fff; margin-left: -4px; box-shadow: 0 0 0 1px rgba(0,0,0,.12); }
+.theme-row .sw i:first-child { margin-left: 0; }
+.menu-label { font-size: 12px; font-weight: 600; color: var(--muted); padding: 8px 14px 0; text-transform: uppercase; letter-spacing: .06em; }
