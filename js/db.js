@@ -1,10 +1,10 @@
 /* Stockage local dans le navigateur (IndexedDB).
-   Trois magasins : trails (sentiers), points, photos (Blob). */
+   Magasins : trails (sentiers), points, photos (Blob), shapes (dessins). */
 const DB = (() => {
   'use strict';
   const NAME = 'jalon'; // identifiant interne : ne pas changer (données existantes)
-  const VERSION = 1;
-  const STORES = ['trails', 'points', 'photos'];
+  const VERSION = 2;
+  const STORES = ['trails', 'points', 'photos', 'shapes'];
   let dbPromise = null;
 
   function open() {
@@ -23,6 +23,7 @@ const DB = (() => {
             const s = db.createObjectStore('photos', { keyPath: 'id' });
             s.createIndex('pointId', 'pointId');
           }
+          if (!db.objectStoreNames.contains('shapes')) db.createObjectStore('shapes', { keyPath: 'id' });
         };
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);

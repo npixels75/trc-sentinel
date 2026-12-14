@@ -37,6 +37,7 @@ L'app est hébergée par GitHub Pages en https. C'est nécessaire pour que le GP
   Pour en créer un : `＋ Point`, puis toucher la carte (ou « À ma position »). On peut déplacer le marqueur en le faisant glisser.
 - **Sentiers** : `✏️ Sentier`, puis toucher la carte point par point, ou « Suivre au GPS » en marchant. Chaque sentier a un nom, une difficulté (couleur), un état (ouvert, travaux, fermé), une activité et des notes. La longueur est calculée.
   Pour modifier un tracé : ouvrir le sentier, puis « Modifier le tracé ». On peut déplacer, ajouter ou supprimer des sommets, prolonger ou simplifier le tracé.
+- **Dessins** : `Dessin`, puis choisir zone, ligne, flèche ou texte et une couleur. Les zones ont une catégorie (chantier, fermeture, coupe de bois, danger, stationnement, autre) et une surface calculée. Les dessins ont leur onglet dans la liste, un calque « Dessins » et sont inclus dans la sauvegarde .json (pas dans l'export GPX).
 - **Liste et filtres** : recherche, filtre par type et par statut, tri par priorité. Les compteurs du haut indiquent les tâches à faire et les critiques.
 - **Import** : GPX, KML, ou une sauvegarde TRC-SENTINEL (.json). **Export** : sauvegarde complète avec les photos (.json), ou GPX.
 

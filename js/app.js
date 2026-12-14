@@ -16,6 +16,11 @@
     dots: svg('<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>'),
     close: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
     back: svg('<path d="M15 5l-7 7 7 7"/>'),
+    zone: svg('<path d="M4 7.5 11 4l9 4-2 11-12 1z"/>'),
+    line: svg('<path d="M4 18c4-1 5-11 9-11 3 0 4 4 7 3"/>'),
+    arrow: svg('<path d="M5 19 19 5M10 5h9v9"/>'),
+    text: svg('<path d="M5 7V4.5h14V7M12 4.5V20M9 20h6"/>'),
+    pencil: svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'),
   };
 
   /* ================= Référentiels ================= */
@@ -50,6 +55,18 @@
     rando: 'Randonnée', trail: 'Trail / course', vtt: 'VTT', raquette: 'Raquette',
     ski: 'Ski de fond', equestre: 'Équestre', multi: 'Multi-activités',
   };
+
+  const SHAPE_KINDS = {
+    zone: { label: 'Zone', icon: ICON.zone, min: 3 },
+    ligne: { label: 'Ligne', icon: ICON.line, min: 2 },
+    fleche: { label: 'Flèche', icon: ICON.arrow, min: 2 },
+    texte: { label: 'Texte', icon: ICON.text, min: 1 },
+  };
+  const ZONE_CATS = {
+    chantier: { label: 'Chantier' }, fermeture: { label: 'Fermeture' }, coupe: { label: 'Coupe de bois' },
+    danger: { label: 'Danger' }, parking: { label: 'Stationnement' }, autre: { label: 'Autre' },
+  };
+  const SHAPE_COLORS = ['#dc2626', '#f97316', '#eab308', '#16a34a', '#2563eb', '#7c3aed', '#111827'];
 
   /* ================= Utilitaires ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -150,12 +167,14 @@
   const state = {
     trails: new Map(),
     points: new Map(),
-    mode: null,      // null | 'place' | 'draw' | 'edit'
+    shapes: new Map(),
+    mode: null,      // null | 'place' | 'draw' | 'edit' | 'shape'
     draw: null,
+    shape: null,
     edit: null,
     form: null,
     tab: 'points',
-    filters: { q: '', types: new Set(Object.keys(TYPES)), status: 'all', sort: 'priority', qt: '', trailStatus: 'all' },
+    filters: { q: '', types: new Set(Object.keys(TYPES)), status: 'all', sort: 'priority', qt: '', trailStatus: 'all', qs: '' },
     gps: { watchId: null, latlng: null, acc: null, ts: 0 },
   };
 
@@ -176,13 +195,16 @@
   BASES[startBase].addTo(map);
   map.on('baselayerchange', e => localStorage.setItem('jalon.base', e.name));
 
+  // Les dessins (zones, lignes) passent sous les sentiers pour ne pas gêner les clics.
+  map.createPane('shapes').style.zIndex = 350;
+  const shapeGroup = L.layerGroup().addTo(map);
   const trailGroup = L.layerGroup().addTo(map);
   const pointGroup = L.layerGroup().addTo(map);
   const editGroup = L.layerGroup().addTo(map);
   const tempGroup = L.layerGroup().addTo(map);
   const gpsGroup = L.layerGroup().addTo(map);
 
-  L.control.layers(BASES, { 'Sentiers': trailGroup, 'Points': pointGroup }, { position: 'topright' }).addTo(map);
+  L.control.layers(BASES, { 'Sentiers': trailGroup, 'Points': pointGroup, 'Dessins': shapeGroup }, { position: 'topright' }).addTo(map);
   L.control.zoom({ position: 'topright', zoomInTitle: 'Zoomer', zoomOutTitle: 'Dézoomer' }).addTo(map);
   L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
   map.on('moveend', () => {
@@ -232,6 +254,7 @@
     const coords = [];
     state.trails.forEach(t => coords.push(...t.coords));
     state.points.forEach(p => coords.push([p.lat, p.lng]));
+    state.shapes.forEach(s => coords.push(...s.coords));
     if (coords.length === 1) map.setView(coords[0], 15);
     else if (coords.length) fitCoords(coords);
   }
@@ -264,6 +287,88 @@
       line.bindTooltip(esc(t.name || 'Sentier sans nom'), { sticky: true });
       line.on('click', e => { L.DomEvent.stopPropagation(e); onTrailClick(t.id, e.latlng); });
       L.layerGroup([casing, line]).addTo(trailGroup);
+    });
+  }
+
+  /* ================= Rendu : dessins ================= */
+  const shapeTitle = s => s.label || (s.kind === 'zone' && ZONE_CATS[s.category]?.label) || SHAPE_KINDS[s.kind]?.label || 'Dessin';
+
+  function shapeMatches(s) {
+    const q = state.filters.qs;
+    if (!q) return true;
+    return [s.label, s.notes, ZONE_CATS[s.category]?.label, SHAPE_KINDS[s.kind]?.label].join(' ').toLowerCase().includes(q);
+  }
+
+  // Pointe de flèche : l'angle en projection Mercator ne dépend pas du zoom.
+  function arrowHead(coords, color, sel) {
+    const n = coords.length;
+    const a = map.project(coords[n - 2], 0), b = map.project(coords[n - 1], 0);
+    const ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+    const size = sel ? 30 : 24;
+    return L.marker(coords[n - 1], {
+      pane: 'shapes', interactive: false, keyboard: false,
+      icon: L.divIcon({
+        className: 'arrow-head', iconSize: [size, size], iconAnchor: [size / 2, size / 2],
+        html: `<svg viewBox="0 0 20 20" style="transform:rotate(${ang}deg)"><path d="M0 3 10 10 0 17 3 10z" fill="${color}" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>`,
+      }),
+    });
+  }
+
+  function shapeLayers(s, sel) {
+    const color = s.color || SHAPE_COLORS[0];
+    const out = [];
+    if (s.kind === 'texte') {
+      out.push(L.marker(s.coords[0], {
+        keyboard: false, draggable: sel, zIndexOffset: sel ? 500 : 0,
+        icon: L.divIcon({
+          className: 'map-text-wrap', iconSize: [0, 0],
+          html: `<span class="map-text${sel ? ' sel' : ''}" style="--c:${color}">${esc(s.label || 'Texte')}</span>`,
+        }),
+      }));
+      return out;
+    }
+    if (s.kind === 'zone') {
+      const poly = L.polygon(s.coords, {
+        pane: 'shapes', color, weight: sel ? 4 : 2.5, fillColor: color, fillOpacity: sel ? .3 : .18,
+        dashArray: s.category === 'fermeture' ? '7 6' : null,
+      });
+      if (s.label) poly.bindTooltip(esc(s.label), { permanent: true, direction: 'center', className: 'shape-label' });
+      else poly.bindTooltip(esc(shapeTitle(s)), { sticky: true });
+      out.push(poly);
+      return out;
+    }
+    out.push(L.polyline(s.coords, { pane: 'shapes', color: '#fff', weight: sel ? 11 : 8, opacity: .9, interactive: false, lineCap: 'round' }));
+    const line = L.polyline(s.coords, { pane: 'shapes', color, weight: sel ? 6 : 4, lineCap: 'round', lineJoin: 'round' });
+    line.bindTooltip(esc(shapeTitle(s)), { sticky: true });
+    out.push(line);
+    if (s.kind === 'fleche' && s.coords.length >= 2) out.push(arrowHead(s.coords, color, sel));
+    return out;
+  }
+
+  function renderShapes() {
+    shapeGroup.clearLayers();
+    const f = state.form?.kind === 'shape' ? state.form : null;
+    const items = new Map(state.shapes);
+    if (f) items.set(f.id || '__new', f.data);
+    items.forEach((s, key) => {
+      if (key === state.edit?.shapeId || !s.coords?.length) return;
+      const sel = !!f && (f.id || '__new') === key;
+      if (!sel && !shapeMatches(s)) return;
+      shapeLayers(s, sel).forEach(l => {
+        if (sel && s.kind === 'texte') {
+          l.on('dragend', ev => {
+            const ll = ev.target.getLatLng();
+            f.data.coords = [[Geo.round6(ll.lat), Geo.round6(ll.lng)]];
+            f.dirty = true;
+          });
+        }
+        l.on('click', e => {
+          L.DomEvent.stopPropagation(e);
+          if (modeClick(e.latlng) || sel || !s.id) return;
+          openShape(s.id);
+        });
+        l.addTo(shapeGroup);
+      });
     });
   }
 
@@ -302,7 +407,7 @@
       m.bindTooltip(esc(p.title || TYPES[p.type]?.label), { direction: 'top' });
       m.on('click', e => {
         L.DomEvent.stopPropagation(e);
-        if (state.mode === 'draw') { addVertex(e.latlng); return; }
+        if (state.mode === 'draw' || state.mode === 'shape') { modeClick(e.latlng); return; }
         if (state.mode) return;
         openPoint(p.id);
       });
@@ -321,8 +426,32 @@
   function renderList() {
     $('#count-points').textContent = state.points.size;
     $('#count-trails').textContent = state.trails.size;
+    $('#count-shapes').textContent = state.shapes.size;
     const list = $('#list');
     const selId = state.form?.id;
+    if (state.tab === 'shapes') {
+      const arr = [...state.shapes.values()].filter(shapeMatches).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+      if (!arr.length) {
+        list.innerHTML = state.shapes.size
+          ? '<div class="empty"><b>Aucun dessin ne correspond à la recherche.</b></div>'
+          : '<div class="empty"><b>Aucun dessin pour l\'instant.</b>Touchez « Dessin » pour tracer une zone, une ligne, une flèche ou poser un texte sur la carte.</div>';
+        return;
+      }
+      list.innerHTML = arr.map(s => {
+        const k = SHAPE_KINDS[s.kind] || SHAPE_KINDS.ligne;
+        const meta = [k.label];
+        if (s.kind === 'zone') {
+          if (ZONE_CATS[s.category]) meta.push(ZONE_CATS[s.category].label);
+          meta.push(Geo.fmtArea(Geo.area(s.coords)));
+        } else if (s.kind !== 'texte') meta.push(Geo.fmtLen(Geo.length(s.coords)));
+        meta.push(fmtDate(s.updated));
+        return `<button class="item${s.id === selId ? ' sel' : ''}" data-kind="shape" data-id="${s.id}">
+          <span class="swatch" style="--c:${s.color}">${k.icon}</span>
+          <span class="txt"><b>${esc(shapeTitle(s))}</b><small>${meta.join(' · ')}</small></span>
+        </button>`;
+      }).join('');
+      return;
+    }
     if (state.tab === 'points') {
       const arr = [...state.points.values()].filter(pointMatches).sort(sortPoints);
       if (!arr.length) {
@@ -438,6 +567,7 @@
   }
 
   function renderAll() {
+    renderShapes();
     renderTrails();
     renderPoints();
     renderList();
@@ -448,8 +578,8 @@
   function setMode(m) {
     state.mode = m;
     document.body.classList.toggle('has-mode', !!m);
-    $('#map').classList.toggle('crosshair', m === 'place' || m === 'draw');
-    if (m === 'draw') map.doubleClickZoom.disable(); else map.doubleClickZoom.enable();
+    $('#map').classList.toggle('crosshair', m === 'place' || m === 'draw' || m === 'shape');
+    if (m === 'draw' || m === 'shape') map.doubleClickZoom.disable(); else map.doubleClickZoom.enable();
   }
 
   function showModebar(html, buttons) {
@@ -471,10 +601,12 @@
     if (state.draw?.watchId != null) navigator.geolocation.clearWatch(state.draw.watchId);
     state.draw = null;
     state.edit = null;
+    state.shape = null;
     editGroup.clearLayers();
     setMode(null);
     $('#modebar').hidden = true;
     renderTrails();
+    renderShapes();
   }
 
   async function guard() {
@@ -588,26 +720,126 @@
     if (trailId) openTrailForm(trailId);
   }
 
+  // --- Dessin libre (zone, ligne, flèche, texte) ---
+  function shapeTool() {
+    try {
+      const t = JSON.parse(localStorage.getItem('jalon.shapeTool') || '{}');
+      return { kind: SHAPE_KINDS[t.kind] ? t.kind : 'zone', color: SHAPE_COLORS.includes(t.color) ? t.color : SHAPE_COLORS[0] };
+    } catch (_) { return { kind: 'zone', color: SHAPE_COLORS[0] }; }
+  }
+
+  async function startShape() {
+    if (state.mode || !(await guard())) return;
+    closeSidebar();
+    state.shape = { ...shapeTool(), coords: [] };
+    setMode('shape');
+    renderShapeDraw();
+  }
+
+  function renderShapeDraw() {
+    const d = state.shape;
+    editGroup.clearLayers();
+    const n = d.coords.length;
+    if (n) {
+      if (d.kind === 'zone' && n >= 3) L.polygon(d.coords, { color: d.color, weight: 3, fillColor: d.color, fillOpacity: .2, interactive: false }).addTo(editGroup);
+      else {
+        L.polyline(d.coords, { color: '#fff', weight: 8, interactive: false }).addTo(editGroup);
+        L.polyline(d.coords, { color: d.color, weight: 4, dashArray: d.kind === 'zone' ? '6 6' : null, interactive: false }).addTo(editGroup);
+      }
+      if (d.kind === 'fleche' && n >= 2) arrowHead(d.coords, d.color).addTo(editGroup);
+      d.coords.forEach((c, i) => {
+        const last = i === n - 1;
+        L.circleMarker(c, { radius: last ? 7 : 4.5, color: d.color, weight: 2, fillColor: last ? d.color : '#fff', fillOpacity: 1, interactive: false }).addTo(editGroup);
+      });
+    }
+    const k = SHAPE_KINDS[d.kind];
+    const hint = d.kind === 'texte' ? 'touchez la carte à l\'endroit du texte.'
+      : d.kind === 'zone' ? 'touchez la carte pour poser les coins de la zone.'
+        : 'touchez la carte pour ajouter des points.';
+    const size = d.kind === 'zone' ? (n >= 3 ? ' · ' + Geo.fmtArea(Geo.area(d.coords)) : '')
+      : d.kind !== 'texte' && n >= 2 ? ' · ' + Geo.fmtLen(Geo.length(d.coords)) : '';
+    showModebar(
+      `<div class="tool-row">${Object.entries(SHAPE_KINDS).map(([key, v]) =>
+        `<button type="button" data-shape-kind="${key}" class="${key === d.kind ? 'on' : ''}" ${n && key !== d.kind ? 'disabled' : ''}>${v.icon}<span>${v.label}</span></button>`).join('')}</div>` +
+      `<div class="color-row">${SHAPE_COLORS.map(c =>
+        `<button type="button" data-shape-color="${c}" class="${c === d.color ? 'on' : ''}" style="--c:${c}" aria-label="Couleur ${c}"></button>`).join('')}</div>` +
+      `<b>${k.label}</b> — ${hint}` + (d.kind !== 'texte' ? `<br><small>${plural(n, 'point')}${size}</small>` : ''),
+      d.kind === 'texte'
+        ? [{ label: 'Annuler', cls: 'ghost', fn: cancelShape }]
+        : [
+          { label: '↶ Retirer', fn: undoShapeVertex, disabled: !n },
+          { label: '✓ Terminer', cls: 'primary', fn: finishShape, disabled: n < k.min },
+          { label: 'Annuler', cls: 'ghost', fn: cancelShape },
+        ]);
+  }
+
+  function setShapeTool(kind, color) {
+    const d = state.shape;
+    if (!d) return;
+    if (kind && !d.coords.length) d.kind = kind;
+    if (color) d.color = color;
+    localStorage.setItem('jalon.shapeTool', JSON.stringify({ kind: d.kind, color: d.color }));
+    renderShapeDraw();
+  }
+
+  function addShapeVertex(latlng) {
+    const d = state.shape;
+    if (!d) return;
+    d.coords.push([Geo.round6(latlng.lat), Geo.round6(latlng.lng)]);
+    if (d.kind === 'texte') { finishShape(); return; }
+    renderShapeDraw();
+  }
+  function undoShapeVertex() {
+    if (state.shape?.coords.length) { state.shape.coords.pop(); renderShapeDraw(); }
+  }
+
+  function finishShape() {
+    const d = state.shape;
+    if (!d || d.coords.length < SHAPE_KINDS[d.kind].min) return;
+    const { kind, color, coords } = d;
+    exitMode();
+    openShapeForm(null, { kind, color, coords });
+  }
+
+  async function cancelShape() {
+    const d = state.shape;
+    if (d && d.coords.length > 2 &&
+      !(await confirmBox('Abandonner le dessin ?', 'Les points posés seront perdus.', 'Abandonner', true))) return;
+    exitMode();
+  }
+
   // --- Modification du tracé ---
   function startEdit(trailId, coords) {
     const t = state.trails.get(trailId);
     closeSidebar();
-    state.edit = { trailId, coords: (coords || t.coords).map(c => [...c]), sel: null, tol: 1 };
+    state.edit = { trailId, shapeId: null, closed: false, coords: (coords || t.coords).map(c => [...c]), sel: null, tol: 1 };
     setMode('edit');
     renderTrails();
+    renderEdit();
+  }
+
+  function startShapeEdit(shapeId) {
+    const s = state.shapes.get(shapeId);
+    if (!s) return;
+    closeSidebar();
+    state.edit = { trailId: null, shapeId, closed: s.kind === 'zone', coords: s.coords.map(c => [...c]), sel: null, tol: 1 };
+    setMode('edit');
+    renderShapes();
     renderEdit();
   }
 
   function renderEdit() {
     const e = state.edit;
     editGroup.clearLayers();
-    const casing = L.polyline(e.coords, { color: '#fff', weight: 8, interactive: false }).addTo(editGroup);
-    const line = L.polyline(e.coords, { color: '#e11d48', weight: 4, interactive: false }).addTo(editGroup);
+    const Shape = e.closed ? L.polygon : L.polyline;
+    const casing = Shape(e.coords, { color: '#fff', weight: 8, fill: false, interactive: false }).addTo(editGroup);
+    const line = Shape(e.coords, { color: '#e11d48', weight: 4, fillOpacity: .12, interactive: false }).addTo(editGroup);
     const n = e.coords.length;
     const heavy = n > 600;
+    const minV = e.closed ? 3 : 2;
     if (!heavy) {
-      for (let i = 0; i < n - 1; i++) {
-        const a = e.coords[i], b = e.coords[i + 1];
+      for (let i = 0; i < (e.closed ? n : n - 1); i++) {
+        const a = e.coords[i], b = e.coords[(i + 1) % n];
         const idx = i + 1;
         const m = L.marker([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], { icon: MID_ICON, draggable: true, keyboard: false }).addTo(editGroup);
         const insert = () => {
@@ -631,16 +863,17 @@
         v.on('click', () => { e.sel = e.sel === i ? null : i; renderEdit(); });
       });
     }
+    const size = e.closed ? Geo.fmtArea(Geo.area(e.coords)) : Geo.fmtLen(Geo.length(e.coords));
     showModebar(
-      '<b>Modifier le tracé</b> — faites glisser les carrés ; touchez un carré pour le sélectionner, un rond gris pour ajouter un point.' +
-      `<br><small>${plural(n, 'sommet')} · ${Geo.fmtLen(Geo.length(e.coords))}` +
+      `<b>${e.shapeId ? 'Modifier la forme' : 'Modifier le tracé'}</b> — faites glisser les carrés ; touchez un carré pour le sélectionner, un rond gris pour ajouter un point.` +
+      `<br><small>${plural(n, 'sommet')} · ${size}` +
       (heavy ? ' · <span class="warn">tracé trop détaillé pour l\'édition : utilisez « Simplifier »</span>' : '') + '</small>',
       [
-        { label: '✕ Supprimer le sommet', fn: deleteVertex, disabled: e.sel == null || n <= 2 },
-        { label: '⇢ Prolonger', fn: () => { const ed = state.edit; exitModeKeep(); startDraw(ed.trailId, ed.coords); } },
-        { label: '≈ Simplifier', fn: simplifyEdit, disabled: n <= 2 },
+        { label: '✕ Supprimer le sommet', fn: deleteVertex, disabled: e.sel == null || n <= minV },
+        ...(e.trailId ? [{ label: '⇢ Prolonger', fn: () => { const ed = state.edit; exitModeKeep(); startDraw(ed.trailId, ed.coords); } }] : []),
+        { label: '≈ Simplifier', fn: simplifyEdit, disabled: n <= minV },
         { label: '✓ Valider', cls: 'primary', fn: validateEdit },
-        { label: 'Annuler', cls: 'ghost', fn: () => { const id = state.edit.trailId; exitMode(); openTrailForm(id); } },
+        { label: 'Annuler', cls: 'ghost', fn: cancelEdit },
       ]);
   }
 
@@ -652,7 +885,7 @@
 
   function deleteVertex() {
     const e = state.edit;
-    if (e.sel == null || e.coords.length <= 2) return;
+    if (e.sel == null || e.coords.length <= (e.closed ? 3 : 2)) return;
     e.coords.splice(e.sel, 1);
     e.sel = null;
     renderEdit();
@@ -665,6 +898,7 @@
     while (e.tol <= 64) {
       e.tol *= 2;
       out = Geo.simplify(e.coords, e.tol);
+      if (e.closed && out.length < 3) { out = e.coords; break; }
       if (out.length < before) break;
     }
     e.coords = out;
@@ -674,10 +908,21 @@
   }
 
   async function validateEdit() {
-    const { trailId, coords } = state.edit;
+    const { trailId, shapeId, coords } = state.edit;
     exitMode();
-    await updateTrailGeometry(trailId, coords);
-    openTrailForm(trailId);
+    if (shapeId) {
+      await updateShapeGeometry(shapeId, coords);
+      openShapeForm(shapeId);
+    } else {
+      await updateTrailGeometry(trailId, coords);
+      openTrailForm(trailId);
+    }
+  }
+
+  function cancelEdit() {
+    const { trailId, shapeId } = state.edit;
+    exitMode();
+    if (shapeId) openShapeForm(shapeId); else openTrailForm(trailId);
   }
 
   async function updateTrailGeometry(id, coords) {
@@ -694,17 +939,20 @@
     renderAll();
   }
 
+  // Clic sur la carte ou un objet pendant un mode : renvoie true si le mode l'a consommé.
+  function modeClick(latlng) {
+    if (state.mode === 'draw') { addVertex(latlng); return true; }
+    if (state.mode === 'shape') { addShapeVertex(latlng); return true; }
+    if (state.mode === 'place') { exitMode(); openPointForm(null, latlng); return true; }
+    return !!state.mode;
+  }
+
   function onTrailClick(id, latlng) {
-    if (state.mode === 'draw') { addVertex(latlng); return; }
-    if (state.mode === 'place') { exitMode(); openPointForm(null, latlng); return; }
-    if (state.mode) return;
+    if (modeClick(latlng)) return;
     openTrail(id);
   }
 
-  map.on('click', e => {
-    if (state.mode === 'place') { exitMode(); openPointForm(null, e.latlng); }
-    else if (state.mode === 'draw') addVertex(e.latlng);
-  });
+  map.on('click', e => modeClick(e.latlng));
 
   /* ================= Panneau ================= */
   function openPanel() {
@@ -737,7 +985,7 @@
     if (!f) return;
     const body = $('#panel .panel-body');
     const scroll = body ? body.scrollTop : 0;
-    $('#panel').innerHTML = f.kind === 'point' ? pointFormHTML(f) : trailFormHTML(f);
+    $('#panel').innerHTML = f.kind === 'point' ? pointFormHTML(f) : f.kind === 'shape' ? shapeFormHTML(f) : trailFormHTML(f);
     const nb = $('#panel .panel-body');
     if (nb) nb.scrollTop = scroll;
   }
@@ -995,6 +1243,104 @@
     toast('Sentier supprimé');
   }
 
+  /* ---------- Formulaire dessin ---------- */
+  async function openShape(id) {
+    if (!(await guard())) return;
+    openShapeForm(id);
+    const s = state.shapes.get(id);
+    if (s) {
+      if (s.coords.length === 1) focusOn(s.coords[0], Math.max(map.getZoom(), 15));
+      else fitCoords(s.coords);
+    }
+  }
+
+  function openShapeForm(id, init) {
+    const s = id
+      ? { ...state.shapes.get(id), coords: state.shapes.get(id).coords.map(c => [...c]) }
+      : { id: null, kind: init.kind, color: init.color, coords: init.coords, label: '', category: init.kind === 'zone' ? 'chantier' : '', notes: '' };
+    state.form = { kind: 'shape', id: id || null, data: s, dirty: !id };
+    renderForm();
+    openPanel();
+    renderAll();
+  }
+
+  function shapeFormHTML(f) {
+    const s = f.data;
+    const k = SHAPE_KINDS[s.kind] || SHAPE_KINDS.ligne;
+    const stats = s.kind === 'zone'
+      ? statCard(ICON.zone, 'Surface', Geo.fmtArea(Geo.area(s.coords))) + statCard(ICON.ruler, 'Périmètre', shortKm(Geo.length([...s.coords, s.coords[0]])))
+      : s.kind === 'texte' ? '' : statCard(ICON.ruler, 'Longueur', shortKm(Geo.length(s.coords))) + statCard(ICON.route, 'Sommets', s.coords.length);
+    return `
+      <div class="panel-head"><button class="round-btn" data-act="close" aria-label="Fermer">${ICON.back}</button>
+        <h2>${f.id ? esc(shapeTitle(s)) : `Nouveau dessin : ${k.label.toLowerCase()}`}</h2></div>
+      <div class="panel-body">
+        <div class="field"><label for="f-label">${s.kind === 'texte' ? 'Texte affiché' : 'Nom (affiché sur la carte)'}</label>
+          <input type="text" id="f-label" data-field="label" value="${esc(s.label)}" maxlength="80"
+            placeholder="${s.kind === 'texte' ? 'Ex. : Parking conseillé' : s.kind === 'zone' ? 'Ex. : Coupe ONF jusqu\'au 30 mars' : 'Ex. : Déviation'}"></div>
+        ${s.kind === 'zone' ? `<div class="field"><span class="label">Catégorie</span>${seg('category', ZONE_CATS, s.category)}</div>` : ''}
+        <div class="field"><span class="label">Couleur</span><div class="color-row big">${SHAPE_COLORS.map(c =>
+          `<button type="button" data-color="${c}" class="${c === s.color ? 'on' : ''}" style="--c:${c}" aria-label="Couleur ${c}"></button>`).join('')}</div></div>
+        <div class="field"><label for="f-snotes">Notes</label>
+          <textarea id="f-snotes" data-field="notes" rows="3" placeholder="Dates, consignes, contact…">${esc(s.notes)}</textarea></div>
+        ${stats ? `<div class="stats-grid">${stats}</div>` : ''}
+        ${s.kind === 'texte'
+          ? '<p class="hint">Faites glisser le texte sur la carte pour le déplacer.</p>'
+          : `<div class="actions-row"><button class="btn" data-act="edit-geom">✏️ Modifier la forme</button></div>`}
+        ${f.id ? `<div class="meta">Créé le ${fmtDateTime(s.created)} · modifié le ${fmtDateTime(s.updated)}</div>` : ''}
+      </div>
+      <div class="panel-foot">
+        ${f.id ? '<button class="btn ghost danger-text" data-act="delete">Supprimer</button>' : ''}
+        <span class="spacer"></span>
+        <button class="btn ghost" data-act="close">Annuler</button>
+        <button class="btn primary" data-act="save">Enregistrer</button>
+      </div>`;
+  }
+
+  async function saveShape() {
+    const f = state.form;
+    const s = f.data;
+    const now = Date.now();
+    s.label = (s.label || '').trim();
+    if (s.kind === 'texte' && !s.label) { toast('Saisissez le texte à afficher.', 'error'); return null; }
+    if (!s.id) { s.id = uid(); s.created = now; }
+    s.updated = now;
+    try {
+      await DB.put('shapes', s);
+    } catch (err) {
+      toast('Échec de l\'enregistrement : ' + err.message, 'error');
+      return null;
+    }
+    state.shapes.set(s.id, s);
+    f.id = s.id;
+    f.dirty = false;
+    requestPersist();
+    return s.id;
+  }
+
+  async function deleteShape() {
+    const s = state.form.data;
+    if (!(await confirmBox('Supprimer ce dessin ?', `« ${esc(shapeTitle(s))} » sera supprimé définitivement.`, 'Supprimer', true))) return;
+    await DB.del('shapes', s.id);
+    state.shapes.delete(s.id);
+    state.form.dirty = false;
+    closePanel();
+    toast('Dessin supprimé');
+  }
+
+  async function updateShapeGeometry(id, coords) {
+    const s = state.shapes.get(id);
+    if (!s) return;
+    s.coords = coords;
+    s.updated = Date.now();
+    try {
+      await DB.put('shapes', s);
+      toast('Forme enregistrée');
+    } catch (err) {
+      toast('Échec de l\'enregistrement : ' + err.message, 'error');
+    }
+    renderAll();
+  }
+
   /* ---------- Événements du panneau ---------- */
   const panel = $('#panel');
   panel.addEventListener('click', async e => {
@@ -1009,6 +1355,15 @@
       if (f.kind === 'point' && field === 'priority') f.marker?.setIcon(pointIcon(f.data, true));
       if (f.kind === 'trail' && field === 'difficulty' && f.tempLine) f.tempLine.setStyle({ color: DIFFICULTIES[f.data.difficulty].color });
       renderForm();
+      if (f.kind === 'shape') renderShapes();
+      return;
+    }
+    const colorBtn = e.target.closest('[data-color]');
+    if (colorBtn && f.kind === 'shape') {
+      f.data.color = colorBtn.dataset.color;
+      f.dirty = true;
+      renderForm();
+      renderShapes();
       return;
     }
     const b = e.target.closest('[data-act]');
@@ -1042,6 +1397,7 @@
       panel.querySelectorAll('.panel-foot button').forEach(btn => { btn.disabled = true; });
       try {
         if (f.kind === 'point') await savePoint();
+        else if (f.kind === 'shape') { if (await saveShape()) { closePanel(); toast('Dessin enregistré'); } }
         else if (await saveTrail()) { closePanel(); toast('Sentier enregistré'); }
       } finally {
         f.saving = false;
@@ -1049,7 +1405,13 @@
       }
       return;
     }
-    if (act === 'delete') return f.kind === 'point' ? deletePoint() : deleteTrail();
+    if (act === 'delete') return f.kind === 'point' ? deletePoint() : f.kind === 'shape' ? deleteShape() : deleteTrail();
+    if (act === 'edit-geom' && f.kind === 'shape') {
+      const id = await saveShape();
+      if (!id) return;
+      closePanel();
+      return startShapeEdit(id);
+    }
     if (act === 'edit-geom' || act === 'extend') {
       const id = await saveTrail();
       if (!id) return;
@@ -1078,6 +1440,7 @@
     if (!f || !field) return;
     f.data[field] = e.target.value;
     f.dirty = true;
+    if (f.kind === 'shape' && field === 'label') renderShapes();
   });
   panel.addEventListener('change', e => {
     if (e.target.dataset.actFile === 'photos' && e.target.files?.length) addPhotos([...e.target.files]);
@@ -1171,6 +1534,7 @@
     document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
     $('#filters-points').hidden = tab !== 'points';
     $('#filters-trails').hidden = tab !== 'trails';
+    $('#filters-shapes').hidden = tab !== 'shapes';
     renderList();
   }
 
@@ -1198,6 +1562,7 @@
     });
     $('#q-points').addEventListener('input', e => { state.filters.q = e.target.value.trim().toLowerCase(); renderPoints(); renderList(); });
     $('#q-trails').addEventListener('input', e => { state.filters.qt = e.target.value.trim().toLowerCase(); renderTrails(); renderList(); });
+    $('#q-shapes').addEventListener('input', e => { state.filters.qs = e.target.value.trim().toLowerCase(); renderShapes(); renderList(); });
     $('#f-status').addEventListener('change', e => { state.filters.status = e.target.value; renderPoints(); renderList(); });
     $('#f-sort').addEventListener('change', e => { state.filters.sort = e.target.value; renderList(); });
     $('#f-trail-status').addEventListener('change', e => { state.filters.trailStatus = e.target.value; renderTrails(); renderList(); });
@@ -1215,12 +1580,21 @@
       if (!it || state.mode) return;
       closeSidebar();
       if (it.dataset.kind === 'point') openPoint(it.dataset.id);
+      else if (it.dataset.kind === 'shape') openShape(it.dataset.id);
       else openTrail(it.dataset.id);
     });
 
     // Outils carte
     $('#btn-add-point').addEventListener('click', startPlace);
     $('#btn-draw').addEventListener('click', () => startDraw());
+    $('#btn-shape').addEventListener('click', startShape);
+    $('#modebar').addEventListener('click', e => {
+      if (state.mode !== 'shape') return;
+      const k = e.target.closest('[data-shape-kind]');
+      const c = e.target.closest('[data-shape-color]');
+      if (k && !k.disabled) setShapeTool(k.dataset.shapeKind, null);
+      else if (c) setShapeTool(null, c.dataset.shapeColor);
+    });
     $('#btn-locate').addEventListener('click', locate);
     $('#btn-list').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
     $('#btn-list-close').addEventListener('click', closeSidebar);
@@ -1257,13 +1631,14 @@
       if (!$('#lightbox').hidden) { $('#lightbox').hidden = true; return; }
       if (!$('#modal').hidden) return;
       if (state.mode === 'draw') cancelDraw();
-      else if (state.mode === 'edit') { const id = state.edit.trailId; exitMode(); openTrailForm(id); }
+      else if (state.mode === 'edit') cancelEdit();
+      else if (state.mode === 'shape') cancelShape();
       else if (state.mode) exitMode();
       else if (state.form) requestClosePanel();
     });
 
     window.addEventListener('beforeunload', e => {
-      if (state.form?.dirty || state.mode === 'draw' || state.mode === 'edit') { e.preventDefault(); e.returnValue = ''; }
+      if (state.form?.dirty || state.mode === 'draw' || state.mode === 'edit' || (state.mode === 'shape' && state.shape?.coords.length)) { e.preventDefault(); e.returnValue = ''; }
     });
   }
 
@@ -1333,10 +1708,11 @@
     if (!['jalon', 'trc-sentinel'].includes(data?.app) || !Array.isArray(data.trails) || !Array.isArray(data.points)) {
       throw new Error('Ce fichier n\'est pas une sauvegarde TRC-SENTINEL.');
     }
+    const shapes = Array.isArray(data.shapes) ? data.shapes.filter(s => s?.id && SHAPE_KINDS[s.kind] && Array.isArray(s.coords)) : [];
     const nPhotos = data.photos?.length || 0;
     const choice = await modal({
       title: 'Importer la sauvegarde',
-      html: `<p>${plural(data.trails.length, 'sentier')}, ${plural(data.points.length, 'point')}, ${plural(nPhotos, 'photo')}` +
+      html: `<p>${plural(data.trails.length, 'sentier')}, ${plural(data.points.length, 'point')}, ${plural(nPhotos, 'photo')}, ${plural(shapes.length, 'dessin')}` +
         ` — exportée le ${fmtDateTime(Date.parse(data.exportedAt))}.</p><p>Que faire des données actuelles ?</p>`,
       buttons: [
         { label: 'Annuler', cls: 'ghost', value: null },
@@ -1351,6 +1727,7 @@
     await DB.bulkPut('trails', data.trails);
     await DB.bulkPut('points', data.points);
     await DB.bulkPut('photos', photos);
+    await DB.bulkPut('shapes', shapes);
     await loadData();
     renderAll();
     fitAll();
@@ -1365,6 +1742,7 @@
         app: 'trc-sentinel', version: 1, exportedAt: new Date().toISOString(),
         trails: [...state.trails.values()],
         points: [...state.points.values()],
+        shapes: [...state.shapes.values()],
         photos: await Promise.all(photos.map(async ph => ({
           id: ph.id, pointId: ph.pointId, created: ph.created, dataUrl: await blobToDataURL(ph.blob),
         }))),
@@ -1403,7 +1781,7 @@
 
   async function wipeAll() {
     const ok = await confirmBox('Tout effacer ?',
-      `${plural(state.trails.size, 'sentier')} et ${plural(state.points.size, 'point')} (avec leurs photos) seront supprimés définitivement de ce navigateur. Exportez une sauvegarde avant si besoin.`,
+      `${plural(state.trails.size, 'sentier')}, ${plural(state.points.size, 'point')} (avec leurs photos) et ${plural(state.shapes.size, 'dessin')} seront supprimés définitivement de ce navigateur. Exportez une sauvegarde avant si besoin.`,
       'Tout effacer', true);
     if (!ok) return;
     if (state.mode) exitMode();
@@ -1416,9 +1794,10 @@
 
   /* ================= Démarrage ================= */
   async function loadData() {
-    const [trails, points] = await Promise.all([DB.getAll('trails'), DB.getAll('points')]);
+    const [trails, points, shapes] = await Promise.all([DB.getAll('trails'), DB.getAll('points'), DB.getAll('shapes')]);
     state.trails = new Map(trails.map(t => [t.id, t]));
     state.points = new Map(points.map(p => [p.id, p]));
+    state.shapes = new Map(shapes.map(s => [s.id, s]));
   }
 
   async function init() {

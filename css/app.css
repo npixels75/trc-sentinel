@@ -406,3 +406,39 @@ body.theme-blason .dock { border-color: #f2a71b; }
 .theme-row .sw i { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #fff; margin-left: -4px; box-shadow: 0 0 0 1px rgba(0,0,0,.12); }
 .theme-row .sw i:first-child { margin-left: 0; }
 .menu-label { font-size: 12px; font-weight: 600; color: var(--muted); padding: 8px 14px 0; text-transform: uppercase; letter-spacing: .06em; }
+
+/* ---------- Dessins : zones, lignes, flèches, textes ---------- */
+.map-text-wrap { background: none; border: 0; }
+.map-text {
+  position: absolute; transform: translate(-50%, -50%); white-space: nowrap; cursor: pointer;
+  font-weight: 800; font-size: 15px; letter-spacing: .01em; color: var(--c);
+  text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 6px #fff, 0 0 8px #fff;
+}
+.map-text.sel { outline: 2px dashed var(--c); outline-offset: 4px; border-radius: 6px; cursor: grab; }
+.arrow-head { background: none; border: 0; }
+.arrow-head svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.leaflet-tooltip.shape-label {
+  background: rgba(255, 255, 255, .88); border: 0; box-shadow: var(--shadow-sm);
+  font-weight: 700; font-size: 12.5px; padding: 3px 9px; border-radius: 999px;
+}
+.leaflet-tooltip.shape-label::before { display: none; }
+.tool-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.tool-row button {
+  display: inline-flex; align-items: center; gap: 5px; border: 1.5px solid var(--line); background: var(--card);
+  border-radius: 999px; padding: 6px 12px; font-weight: 600; font-size: 13.5px; color: var(--ink);
+}
+.tool-row button .i { width: 17px; height: 17px; }
+.tool-row button.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+.tool-row button:disabled { opacity: .4; }
+.color-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.color-row button {
+  width: 28px; height: 28px; border-radius: 50%; background: var(--c); padding: 0;
+  border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .18);
+}
+.color-row button.on { box-shadow: 0 0 0 2.5px var(--ink); }
+.color-row.big button { width: 34px; height: 34px; }
+@media (max-width: 430px) {
+  .dock button span { display: none; }
+  .dock button { width: 50px; padding: 0; }
+  .dock button.primary { width: 58px; }
+}

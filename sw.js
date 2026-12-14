@@ -1,5 +1,5 @@
 /* Service worker de TRC-SENTINEL : l'app s'ouvre sans réseau, et les tuiles de carte déjà vues restent en cache. */
-const VERSION = 'jalon-v9'; // identifiant interne conservé
+const VERSION = 'jalon-v10'; // identifiant interne conservé
 const TILE_CACHE = 'jalon-tiles';
 const MAX_TILES = 3000;
 const LEAFLET = 'https://unpkg.com/leaflet@1.9.4/dist/';

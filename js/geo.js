@@ -19,6 +19,24 @@ const Geo = (() => {
     return s;
   }
 
+  // Surface approximative (m²) d'un polygone [[lat, lng], …] — projection locale, suffisante à l'échelle d'un site.
+  function area(coords) {
+    if (!coords || coords.length < 3) return 0;
+    const lat0 = coords.reduce((s, c) => s + c[0], 0) / coords.length * Math.PI / 180;
+    const kx = 111320 * Math.cos(lat0), ky = 110540;
+    let sum = 0;
+    for (let i = 0; i < coords.length; i++) {
+      const a = coords[i], b = coords[(i + 1) % coords.length];
+      sum += (a[1] * kx) * (b[0] * ky) - (b[1] * kx) * (a[0] * ky);
+    }
+    return Math.abs(sum) / 2;
+  }
+
+  function fmtArea(m2) {
+    if (m2 < 10000) return Math.round(m2).toLocaleString('fr-FR') + ' m²';
+    return (m2 / 10000).toLocaleString('fr-FR', { maximumFractionDigits: m2 < 1e6 ? 2 : 1 }) + ' ha';
+  }
+
   function fmtLen(m) {
     if (m < 1000) return Math.round(m) + ' m';
     return (m / 1000).toLocaleString('fr-FR', { maximumFractionDigits: m < 10000 ? 2 : 1 }) + ' km';
@@ -159,5 +177,5 @@ const Geo = (() => {
     return out.join('\n');
   }
 
-  return { dist, length, fmtLen, distToLine, simplify, parseGPX, parseKML, buildGPX, round6 };
+  return { dist, length, area, fmtArea, fmtLen, distToLine, simplify, parseGPX, parseKML, buildGPX, round6 };
 })();
