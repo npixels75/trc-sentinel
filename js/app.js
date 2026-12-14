@@ -3,12 +3,27 @@
 (() => {
   'use strict';
 
+  /* ================= Icônes (traits) ================= */
+  const svg = d => `<svg viewBox="0 0 24 24" class="i">${d}</svg>`;
+  const ICON = {
+    alert: svg('<path d="M12 3.5 2.5 20h19L12 3.5z"/><path d="M12 10v4.5M12 17.2v.3"/>'),
+    wrench: svg('<path d="M14.7 6.3a4 4 0 0 0-5.3 5.3L3.5 17.5l3 3 5.9-5.9a4 4 0 0 0 5.3-5.3l-2.4 2.4-2.6-.5-.5-2.6 2.5-2.3z"/>'),
+    camera: svg('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
+    pin: svg('<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>'),
+    route: svg('<circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h6a3.5 3.5 0 0 0 0-7h-4a3.5 3.5 0 0 1 0-7h6"/>'),
+    tasks: svg('<rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 4V3h6v1M9 12.5l2 2 4-4"/>'),
+    ruler: svg('<path d="M3.5 16.5 16.5 3.5l4 4-13 13z"/><path d="M7.5 12.5l2 2M10.5 9.5l2 2M13.5 6.5l2 2"/>'),
+    dots: svg('<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>'),
+    close: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
+    back: svg('<path d="M15 5l-7 7 7 7"/>'),
+  };
+
   /* ================= Référentiels ================= */
   const TYPES = {
-    probleme: { label: 'Problème', icon: '⚠️', color: '#dc2626' },
-    tache: { label: 'Tâche', icon: '🔧', color: '#2563eb' },
-    photo: { label: 'Photo', icon: '📷', color: '#7c3aed' },
-    poi: { label: "Point d'intérêt", icon: '📍', color: '#0f766e' },
+    probleme: { label: 'Problème', icon: ICON.alert, color: '#c0392b' },
+    tache: { label: 'Tâche', icon: ICON.wrench, color: '#2f6fb0' },
+    photo: { label: 'Photo', icon: ICON.camera, color: '#7a5bb5' },
+    poi: { label: "Point d'intérêt", icon: ICON.pin, color: '#1f4d36' },
   };
   const isWork = type => type === 'probleme' || type === 'tache';
   const CATEGORIES = ['Arbre tombé', 'Érosion', 'Eau / drainage', 'Boue', 'Balisage / panneau',
@@ -165,8 +180,11 @@
 
   const map = L.map('map', { zoomControl: false, maxZoom: 19, worldCopyJump: true }).setView([46.6, 2.4], 6);
   const savedBase = localStorage.getItem('jalon.base');
-  (BASES[savedBase] || BASES['Topographique (OpenTopoMap)']).addTo(map);
-  map.on('baselayerchange', e => localStorage.setItem('jalon.base', e.name));
+  const startBase = BASES[savedBase] ? savedBase : 'Topographique (OpenTopoMap)';
+  BASES[startBase].addTo(map);
+  const setSoft = name => document.body.classList.toggle('map-soft', !/aérienne/i.test(name));
+  setSoft(startBase);
+  map.on('baselayerchange', e => { localStorage.setItem('jalon.base', e.name); setSoft(e.name); });
 
   const trailGroup = L.layerGroup().addTo(map);
   const pointGroup = L.layerGroup().addTo(map);
@@ -176,7 +194,7 @@
 
   L.control.layers(BASES, { 'Sentiers': trailGroup, 'Points': pointGroup }, { position: 'topright' }).addTo(map);
   L.control.zoom({ position: 'topright', zoomInTitle: 'Zoomer', zoomOutTitle: 'Dézoomer' }).addTo(map);
-  L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
+  L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
   map.on('moveend', () => {
     const c = map.getCenter();
     localStorage.setItem('jalon.view', JSON.stringify({ lat: c.lat, lng: c.lng, z: map.getZoom() }));
@@ -186,22 +204,35 @@
   const VTX_SEL = L.divIcon({ className: 'vtx-wrap sel', html: '<i></i>', iconSize: [30, 30] });
   const MID_ICON = L.divIcon({ className: 'mid-wrap', html: '<i></i>', iconSize: [26, 26] });
 
-  function panelOffset() {
-    const panel = $('#panel');
-    if (panel.hidden) return [0, 0];
-    return isMobile() ? [0, panel.offsetHeight / 2] : [panel.offsetWidth / 2, 0];
+  // Zone de carte réellement visible (hors panneaux flottants).
+  function visibleBox() {
+    const W = window.innerWidth, H = window.innerHeight;
+    const box = { l: 0, t: 0, r: W, b: H };
+    const panel = $('#panel'), side = $('#sidebar'), brand = $('.brandbar');
+    box.t = brand.getBoundingClientRect().bottom;
+    if (isMobile()) {
+      if (!panel.hidden) box.b = Math.min(box.b, panel.getBoundingClientRect().top);
+      else if (side.classList.contains('open')) box.b = Math.min(box.b, side.getBoundingClientRect().top);
+    } else {
+      box.l = side.getBoundingClientRect().right;
+      if (!panel.hidden) box.r = panel.getBoundingClientRect().left;
+    }
+    return box;
   }
   function focusOn(latlng, zoom) {
     const z = zoom ?? map.getZoom();
-    const pt = map.project(latlng, z).add(panelOffset());
+    const v = visibleBox();
+    const off = [window.innerWidth / 2 - (v.l + v.r) / 2, window.innerHeight / 2 - (v.t + v.b) / 2];
+    const pt = map.project(latlng, z).add(off);
     map.setView(map.unproject(pt, z), z);
   }
   function fitPadding() {
-    const panel = $('#panel');
-    if (panel.hidden) return { padding: [50, 50], maxZoom: 17 };
-    return isMobile()
-      ? { paddingTopLeft: [30, 30], paddingBottomRight: [30, panel.offsetHeight + 30], maxZoom: 17 }
-      : { paddingTopLeft: [50, 50], paddingBottomRight: [panel.offsetWidth + 50, 50], maxZoom: 17 };
+    const v = visibleBox();
+    return {
+      paddingTopLeft: [v.l + 40, v.t + 30],
+      paddingBottomRight: [window.innerWidth - v.r + 40, window.innerHeight - v.b + 90],
+      maxZoom: 17,
+    };
   }
   function fitCoords(coords) {
     if (!coords.length) return;
@@ -256,7 +287,7 @@
     return L.divIcon({
       className: 'pin-wrap',
       html: `<div class="${cls.join(' ')}" style="--c:${t.color}"><span>${t.icon}</span></div>`,
-      iconSize: [28, 28], iconAnchor: [14, 34], tooltipAnchor: [0, -32],
+      iconSize: [36, 36], iconAnchor: [18, 18], tooltipAnchor: [0, -20],
     });
   }
 
@@ -344,7 +375,7 @@
         const meta = [d.label, Geo.fmtLen(trailLen(t)), ACTIVITIES[t.activity] || ''];
         if (open) meta.push(`${open} à faire`);
         return `<button class="item${t.id === selId ? ' sel' : ''}" data-kind="trail" data-id="${t.id}">
-          <span class="swatch" style="--c:${d.color}"></span>
+          <span class="swatch" style="--c:${d.color}">${ICON.route}</span>
           <span class="txt"><b>${esc(t.name || 'Sentier sans nom')}</b><small>${meta.filter(Boolean).join(' · ')}</small></span>
           <span class="badge ${t.status}">${TRAIL_STATUSES[t.status]?.label || ''}</span>
         </button>`;
@@ -352,14 +383,64 @@
     }
   }
 
+  const statCard = (icon, label, value, cls = '') =>
+    `<div class="stat ${cls}"><span class="ic">${icon}</span><small>${label}</small><b>${value}</b></div>`;
+  const shortKm = m => m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toLocaleString('fr-FR', { maximumFractionDigits: m < 100000 ? 1 : 0 })} km`;
+
   function renderStats() {
     const work = [...state.points.values()].filter(p => isWork(p.type) && p.status !== 'termine');
     const crit = work.filter(p => p.priority === 'critique').length;
     let km = 0;
     state.trails.forEach(t => { km += trailLen(t); });
-    $('#stats').innerHTML = `<b>${work.length}</b> à faire` +
-      (crit ? ` · <span class="crit"><b>${crit}</b> critique${crit > 1 ? 's' : ''}</span>` : '') +
-      ` · ${plural(state.trails.size, 'sentier')}` + (km ? ` · ${Geo.fmtLen(km)}` : '');
+    $('#stat-cards').innerHTML =
+      statCard(ICON.tasks, 'À faire', work.length) +
+      statCard(ICON.alert, 'Critiques', crit, crit ? 'alert' : '') +
+      statCard(ICON.route, 'Sentiers', state.trails.size) +
+      statCard(ICON.ruler, 'Réseau', shortKm(km));
+    renderChart();
+  }
+
+  // Histogramme des signalements créés (12 dernières semaines ou 12 derniers mois).
+  function renderChart() {
+    const weeks = state.chartPeriod !== 'M';
+    const n = 12;
+    const now = new Date();
+    const buckets = [];
+    if (weeks) {
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+      for (let i = n - 1; i >= 0; i--) {
+        const from = new Date(start); from.setDate(start.getDate() - 7 * i);
+        const to = new Date(from); to.setDate(from.getDate() + 7);
+        buckets.push({ from: +from, to: +to });
+      }
+    } else {
+      for (let i = n - 1; i >= 0; i--) {
+        const from = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        buckets.push({ from: +from, to: +new Date(from.getFullYear(), from.getMonth() + 1, 1) });
+      }
+    }
+    const pts = [...state.points.values()];
+    const counts = buckets.map(b => pts.filter(p => p.created >= b.from && p.created < b.to).length);
+    const max = Math.max(1, ...counts);
+    const shade = i => {
+      const t = i / (n - 1);
+      const a = [176, 224, 166], z = [31, 77, 54];
+      return `rgb(${a.map((v, k) => Math.round(v + (z[k] - v) * t)).join(',')})`;
+    };
+    const cur = counts[n - 1], prev = counts[n - 2];
+    const trend = cur === prev ? '' : `<span class="trend ${cur < prev ? 'down' : ''}">${cur > prev ? '↑' : '↓'}</span>`;
+    const fmt = ts => new Date(ts).toLocaleDateString('fr-FR', weeks ? { day: 'numeric', month: 'short' } : { month: 'short', year: '2-digit' });
+    $('#chart').innerHTML = `
+      <div class="chart-head">
+        <div><h3>Signalements</h3>
+          <div class="big">${cur}<small>${weeks ? 'cette semaine' : 'ce mois'}</small>${trend}</div></div>
+        <div class="period">
+          <button data-period="S" class="${weeks ? 'on' : ''}" title="Par semaine">S</button>
+          <button data-period="M" class="${weeks ? '' : 'on'}" title="Par mois">M</button>
+        </div>
+      </div>
+      <div class="bars">${counts.map((c, i) => `<i style="height:${Math.max(6, c / max * 100)}%;--c:${shade(i)}" title="${c}"></i>`).join('')}</div>
+      <div class="chart-foot"><span>${fmt(buckets[0].from)}</span><span>${fmt(buckets[n - 1].from)}</span></div>`;
   }
 
   function renderAll() {
@@ -413,7 +494,7 @@
     closeSidebar();
     setMode('place');
     showModebar('<b>Nouveau point</b> — touchez la carte à l\'endroit voulu.', [
-      { label: '📍 À ma position', fn: () => withGPS(ll => { exitMode(); openPointForm(null, ll); }) },
+      { label: 'Ma position', fn: () => withGPS(ll => { exitMode(); openPointForm(null, ll); }) },
       { label: 'Annuler', cls: 'ghost', fn: exitMode },
     ]);
   }
@@ -731,9 +812,10 @@
     const work = isWork(p.type);
     const trails = [...state.trails.values()].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr'));
     return `
-      <div class="panel-head"><h2>${f.id ? esc(p.title || t.label) : 'Nouveau point'}</h2>
-        <button class="icon-btn" data-act="close" aria-label="Fermer">✕</button></div>
+      <div class="panel-head"><button class="round-btn" data-act="close" aria-label="Fermer">${ICON.back}</button>
+        <h2>${f.id ? esc(p.title || t.label) : 'Nouveau point'}</h2></div>
       <div class="panel-body">
+        ${f.photos.length ? `<div class="hero"><img src="${f.photos[0].url}" alt="" data-act="view" data-pid="${f.photos[0].id}"></div>` : ''}
         <div class="field"><span class="label">Type</span>${seg('type', TYPES, p.type)}</div>
         <div class="field"><label for="f-title">Titre</label>
           <input type="text" id="f-title" data-field="title" value="${esc(p.title)}" placeholder="${work ? 'Ex. : arbre en travers du sentier' : 'Ex. : belvédère, source…'}"></div>
@@ -758,7 +840,7 @@
           </div></div>
         <div class="field"><span class="label">Position</span>
           <div class="pos"><span id="pos-text">${fmtPos(p.lat, p.lng)}</span>
-            <button type="button" class="btn" data-act="pos-gps">📍 Ma position</button></div>
+            <button type="button" class="btn" data-act="pos-gps">Ma position</button></div>
           <span class="hint">Faites glisser le marqueur sur la carte pour ajuster.</span></div>
         ${f.id ? `<div class="meta">Créé le ${fmtDateTime(p.created)} · modifié le ${fmtDateTime(p.updated)}${p.doneAt && p.status === 'termine' ? ` · terminé le ${fmtDate(p.doneAt)}` : ''}</div>` : ''}
       </div>
@@ -852,8 +934,8 @@
     const linked = f.id ? [...state.points.values()].filter(p => p.trailId === f.id) : [];
     const open = linked.filter(p => isWork(p.type) && p.status !== 'termine').length;
     return `
-      <div class="panel-head"><h2>${f.id ? esc(t.name || 'Sentier sans nom') : 'Nouveau sentier'}</h2>
-        <button class="icon-btn" data-act="close" aria-label="Fermer">✕</button></div>
+      <div class="panel-head"><button class="round-btn" data-act="close" aria-label="Fermer">${ICON.back}</button>
+        <h2>${f.id ? esc(t.name || 'Sentier sans nom') : 'Nouveau sentier'}</h2></div>
       <div class="panel-body">
         <div class="field"><label for="f-name">Nom</label>
           <input type="text" id="f-name" data-field="name" value="${esc(t.name)}" placeholder="Ex. : Boucle du lac"></div>
@@ -863,11 +945,12 @@
           <select id="f-act" data-field="activity">${Object.entries(ACTIVITIES).map(([k, v]) => `<option value="${k}" ${t.activity === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
         <div class="field"><label for="f-notes">Notes</label>
           <textarea id="f-notes" data-field="notes" rows="3" placeholder="Balisage, accès, période d'ouverture…">${esc(t.notes)}</textarea></div>
-        <dl class="kv">
-          <dt>Longueur</dt><dd>${Geo.fmtLen(Geo.length(t.coords))}</dd>
-          <dt>Sommets</dt><dd>${t.coords.length}</dd>
-          ${f.id ? `<dt>Points liés</dt><dd>${linked.length}${open ? ` (${open} à faire)` : ''}</dd>` : ''}
-        </dl>
+        <div class="stats-grid">
+          ${statCard(ICON.ruler, 'Longueur', shortKm(Geo.length(t.coords)))}
+          ${statCard(ICON.route, 'Sommets', t.coords.length)}
+          ${statCard(ICON.pin, 'Points', linked.length)}
+          ${statCard(ICON.tasks, 'À faire', open, open ? 'alert' : '')}
+        </div>
         ${f.id ? `<div class="actions-row">
           <button class="btn" data-act="edit-geom">✏️ Modifier le tracé</button>
           <button class="btn" data-act="extend">⇢ Prolonger</button>
@@ -1099,7 +1182,7 @@
 
   function renderChips() {
     $('#type-chips').innerHTML = Object.entries(TYPES).map(([k, v]) =>
-      `<button class="chip ${state.filters.types.has(k) ? 'on' : ''}" data-type="${k}" style="--c:${v.color}">${v.icon} ${v.label}</button>`).join('');
+      `<button class="chip ${state.filters.types.has(k) ? 'on' : ''}" data-type="${k}" style="--c:${v.color}">${v.icon}${v.label}</button>`).join('');
   }
 
   function bindUI() {
@@ -1126,6 +1209,12 @@
     $('#f-trail-status').addEventListener('change', e => { state.filters.trailStatus = e.target.value; renderTrails(); renderList(); });
 
     document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+    $('#chart').addEventListener('click', e => {
+      const b = e.target.closest('[data-period]');
+      if (!b) return;
+      state.chartPeriod = b.dataset.period;
+      renderChart();
+    });
 
     $('#list').addEventListener('click', e => {
       const it = e.target.closest('.item');
