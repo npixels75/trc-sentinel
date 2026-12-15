@@ -1,4 +1,4 @@
-/* TRC-SENTINEL — gestion locale de sentiers.
+/* VigiTrail — gestion locale de sentiers.
    Toutes les données restent dans le navigateur (IndexedDB). */
 (() => {
   'use strict';
@@ -2871,8 +2871,8 @@
   async function importJSON(text) {
     let data;
     try { data = JSON.parse(text); } catch (_) { throw new Error('Fichier JSON illisible.'); }
-    if (!['jalon', 'trc-sentinel'].includes(data?.app) || !Array.isArray(data.trails) || !Array.isArray(data.points)) {
-      throw new Error('Ce fichier n\'est pas une sauvegarde TRC-SENTINEL.');
+    if (!['jalon', 'trc-sentinel', 'vigitrail'].includes(data?.app) || !Array.isArray(data.trails) || !Array.isArray(data.points)) {
+      throw new Error('Ce fichier n\'est pas une sauvegarde VigiTrail.');
     }
     const structures = Array.isArray(data.structures) ? data.structures.filter(x => x?.id && Number.isFinite(x.lat) && Number.isFinite(x.lng)) : [];
     const shapes = Array.isArray(data.shapes) ? data.shapes.filter(s => s?.id && SHAPE_KINDS[s.kind] && Array.isArray(s.coords)) : [];
@@ -2928,7 +2928,7 @@
     try {
       const photos = await DB.getAll('photos');
       const out = {
-        app: 'trc-sentinel', version: 1, exportedAt: new Date().toISOString(),
+        app: 'vigitrail', version: 1, exportedAt: new Date().toISOString(),
         trails: [...state.trails.values()],
         points: [...state.points.values()],
         shapes: [...state.shapes.values()],
@@ -2940,7 +2940,7 @@
           id: ph.id, pointId: ph.pointId, created: ph.created, updated: ph.updated || ph.created, dataUrl: await blobToDataURL(ph.blob),
         }))),
       };
-      download(`trc-sentinel-sauvegarde-${today()}.json`, JSON.stringify(out), 'application/json');
+      download(`vigitrail-sauvegarde-${today()}.json`, JSON.stringify(out), 'application/json');
       localStorage.setItem('jalon.lastBackup', String(Date.now()));
       toast('Sauvegarde exportée');
     } catch (err) {
@@ -2974,7 +2974,7 @@
     const ev = ({ uid, day, summary, desc, ll, cats, prio, done, updated }) => {
       const lines = [
         'BEGIN:VEVENT',
-        `UID:${uid}@trc-sentinel`,
+        `UID:${uid}@trc-sentinel`, // ancien nom conservé : sinon un nouvel import créerait des doublons
         `DTSTAMP:${stamp}`,
         `LAST-MODIFIED:${icsStamp(updated || Date.now())}`,
         `DTSTART;VALUE=DATE:${icsDate(day)}`,
@@ -3006,7 +3006,7 @@
           trailName(p.trailId) && `Sentier : ${trailName(p.trailId)}`,
           p.description,
         ].filter(Boolean).join('\n'),
-        ll: [p.lat, p.lng], cats: ['TRC-SENTINEL', p.category].filter(Boolean), prio: ICS_PRIO[p.priority],
+        ll: [p.lat, p.lng], cats: ['VigiTrail', p.category].filter(Boolean), prio: ICS_PRIO[p.priority],
       });
     });
     state.structures.forEach(s => {
@@ -3022,7 +3022,7 @@
           due.state === 'retard' && 'Inspection en retard',
           trailName(s.trailId) && `Sentier : ${trailName(s.trailId)}`,
         ].filter(Boolean).join('\n'),
-        ll: [s.lat, s.lng], cats: ['TRC-SENTINEL', 'Inspection'],
+        ll: [s.lat, s.lng], cats: ['VigiTrail', 'Inspection'],
       });
     });
     state.checklists.forEach(c => checkTargets(c).forEach(t => {
@@ -3030,12 +3030,12 @@
       if (!st.next) return;
       ev({
         uid: `checklist-${c.id}-${t}-${st.next}`, day: st.next, updated: c.updated,
-        summary: `${c.name} : ${targetName(t)}`, desc: c.items.map(i => '- ' + i).join('\n'), cats: ['TRC-SENTINEL', 'Checklist'],
+        summary: `${c.name} : ${targetName(t)}`, desc: c.items.map(i => '- ' + i).join('\n'), cats: ['VigiTrail', 'Checklist'],
       });
     }));
     const ics = [
-      'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//TRC-SENTINEL//Calendrier des travaux//FR',
-      'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:TRC-SENTINEL — travaux',
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//VigiTrail//Calendrier des travaux//FR',
+      'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:VigiTrail — travaux',
       ...events, 'END:VCALENDAR',
     ].join('\r\n') + '\r\n';
     return { ics, count: events.length };
@@ -3047,7 +3047,7 @@
       toast('Rien à exporter : ajoutez une « date prévue » à une tâche, ou une fréquence d\'inspection à un ouvrage.');
       return;
     }
-    const name = `trc-sentinel-travaux-${today()}.ics`;
+    const name = `vigitrail-travaux-${today()}.ics`;
     const file = new File([ics], name, { type: 'text/calendar' });
     // Dans l'app installée sur iPhone, le téléchargement direct est peu fiable : on passe par le partage.
     const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
@@ -3239,7 +3239,7 @@
       }))) : ''}
       ${!trail && byTrail.size ? section('Heures par sentier', table(['Sentier', 'Heures'], [...byTrail].sort((a, b) => b[1] - a[1]).map(([k, v]) => [esc(k), fmtHours(v)]))) : ''}
       ${pics.length ? section('Photos', pics.join('')) : ''}
-      <footer>Rapport TRC-SENTINEL créé le ${fmtDateTime(Date.now())}</footer>`;
+      <footer>Rapport VigiTrail créé le ${fmtDateTime(Date.now())}</footer>`;
 
     closeReport();
     const el = $('#report');
@@ -3266,7 +3266,7 @@
 
   function exportGPX() {
     if (!state.trails.size && !state.points.size) { toast('Rien à exporter.'); return; }
-    download(`trc-sentinel-${today()}.gpx`, Geo.buildGPX([...state.trails.values()], [...state.points.values()], 'TRC-SENTINEL'), 'application/gpx+xml');
+    download(`vigitrail-${today()}.gpx`, Geo.buildGPX([...state.trails.values()], [...state.points.values()], 'VigiTrail'), 'application/gpx+xml');
   }
 
   async function showStorage() {
@@ -3323,7 +3323,7 @@
     }
     sessionStorage.removeItem('jalon.reload');
     window.addEventListener('db-blocked', () =>
-      toast('TRC-SENTINEL est ouvert ailleurs (Safari ou app) avec une ancienne version : fermez-le pour finir la mise à jour.', 'error'));
+      toast('VigiTrail est ouvert ailleurs (Safari ou app) avec une ancienne version : fermez-le pour finir la mise à jour.', 'error'));
     window.addEventListener('db-outdated', () =>
       toast('Une version plus récente est ouverte ailleurs : rechargez cette page.', 'error'));
     bindUI();

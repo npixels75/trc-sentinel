@@ -161,8 +161,8 @@ const Geo = (() => {
   function buildGPX(trails, points, name) {
     const out = [
       '<?xml version="1.0" encoding="UTF-8"?>',
-      '<gpx version="1.1" creator="TRC-SENTINEL" xmlns="http://www.topografix.com/GPX/1/1">',
-      `<metadata><name>${xmlEsc(name || 'TRC-SENTINEL')}</name><time>${new Date().toISOString()}</time></metadata>`,
+      '<gpx version="1.1" creator="VigiTrail" xmlns="http://www.topografix.com/GPX/1/1">',
+      `<metadata><name>${xmlEsc(name || 'VigiTrail')}</name><time>${new Date().toISOString()}</time></metadata>`,
     ];
     points.forEach(p => {
       out.push(`<wpt lat="${p.lat.toFixed(6)}" lon="${p.lng.toFixed(6)}"><name>${xmlEsc(p.title)}</name>` +

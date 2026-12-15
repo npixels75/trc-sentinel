@@ -1,4 +1,4 @@
-/* TRC-SENTINEL — style « nature douce » : vert forêt, menthe, cartes très arrondies. */
+/* VigiTrail — style « nature douce » : vert forêt, menthe, cartes très arrondies. */
 :root {
   --ink: #15241b;
   --muted: #6b786f;
@@ -365,7 +365,7 @@ body.theme-sauge {
   --shadow-sm: 0 4px 14px rgba(45, 38, 20, .28);
 }
 body.theme-sauge.map-soft .leaflet-tile-pane { filter: saturate(.6) sepia(.25) contrast(.97); }
-body.theme-sauge .brand-txt b { font-family: ui-serif, "New York", Georgia, serif; font-weight: 600; text-transform: uppercase; letter-spacing: .14em; }
+body.theme-sauge .brand-txt b { font-family: ui-serif, "New York", Georgia, serif; font-weight: 600; letter-spacing: .06em; }
 body.theme-sauge .panel-head h2, body.theme-sauge .modal-card h3, body.theme-sauge .chart-head h3 { font-family: ui-serif, "New York", Georgia, serif; font-weight: 600; letter-spacing: .03em; }
 body.theme-sauge .section-title { letter-spacing: .14em; }
 body.theme-sauge input:focus, body.theme-sauge select:focus, body.theme-sauge textarea:focus { box-shadow: 0 0 0 3px var(--mint); }

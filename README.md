@@ -1,4 +1,4 @@
-# TRC-SENTINEL — gestion de sentiers (version locale)
+# VigiTrail — gestion de sentiers (version locale)
 
 Application web pour cartographier un réseau de sentiers et suivre leur entretien.
 Les données restent **dans le navigateur, sur l'appareil**. Il n'y a ni serveur ni compte.
@@ -46,7 +46,7 @@ L'app est hébergée par GitHub Pages en https. C'est nécessaire pour que le GP
 - **Rapport** (⋯ ou fiche d'un sentier) : tout le réseau ou un sentier, sur la période choisie, avec carte, tableaux et photos. « Imprimer ou enregistrer en PDF » ouvre l'impression du navigateur. La carte demande du réseau si la zone n'est pas en cache.
 - **Dessins** : `Dessin`, puis choisir zone, ligne, flèche ou texte et une couleur. Les zones ont une catégorie (chantier, fermeture, coupe de bois, danger, stationnement, autre) et une surface calculée. Les dessins ont leur onglet dans la liste, un calque « Dessins » et sont inclus dans la sauvegarde .json (pas dans l'export GPX).
 - **Liste et filtres** : recherche, filtre par type et par statut, tri par priorité. Les compteurs du haut indiquent les tâches à faire et les critiques.
-- **Import** : GPX, KML, ou une sauvegarde TRC-SENTINEL (.json). « Fusionner » garde, pour chaque fiche, la version modifiée le plus récemment. **Export** : sauvegarde complète avec les photos (.json), ou GPX.
+- **Import** : GPX, KML, ou une sauvegarde VigiTrail (.json). « Fusionner » garde, pour chaque fiche, la version modifiée le plus récemment. **Export** : sauvegarde complète avec les photos (.json), ou GPX.
 
 ## Préparation de la synchronisation
 
