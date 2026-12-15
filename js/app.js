@@ -273,6 +273,9 @@
   }
   function fitPadding() {
     const v = visibleBox();
+    // Smartphone : la fiche ne laisse qu'une bande de carte. Cadrer dedans dézoomerait
+    // beaucoup trop, donc on cadre sur toute la carte, visible une fois la fiche fermée.
+    if (isMobile() && v.b - v.t < 300) v.b = window.innerHeight;
     return {
       paddingTopLeft: [v.l + 40, v.t + 30],
       paddingBottomRight: [window.innerWidth - v.r + 40, window.innerHeight - v.b + 90],
@@ -399,7 +402,7 @@
         l.on('click', e => {
           L.DomEvent.stopPropagation(e);
           if (modeClick(e.latlng) || sel || !s.id) return;
-          openShape(s.id);
+          openShape(s.id, isMobile());
         });
         l.addTo(shapeGroup);
       });
@@ -1404,7 +1407,7 @@
 
   function onTrailClick(id, latlng) {
     if (modeClick(latlng)) return;
-    openTrail(id);
+    openTrail(id, isMobile());
   }
 
   map.on('click', e => modeClick(e.latlng));
@@ -2000,11 +2003,12 @@
   })[kind]?.(id);
 
   /* ---------- Formulaire sentier ---------- */
-  async function openTrail(id) {
+  // keepView : ouvert en touchant la carte, l'élément est déjà à l'écran, on ne la déplace pas.
+  async function openTrail(id, keepView = false) {
     if (!(await guard())) return;
     openTrailForm(id);
     const t = state.trails.get(id);
-    if (t) fitCoords(t.coords);
+    if (t && !keepView) fitCoords(t.coords);
   }
 
   function openTrailForm(id, coords) {
@@ -2020,7 +2024,7 @@
     renderForm();
     openPanel();
     renderAll();
-    if (!id) fitCoords(coords);
+    if (!id && !isMobile()) fitCoords(coords);
   }
 
   function trailFormHTML(f) {
@@ -2106,11 +2110,11 @@
   }
 
   /* ---------- Formulaire dessin ---------- */
-  async function openShape(id) {
+  async function openShape(id, keepView = false) {
     if (!(await guard())) return;
     openShapeForm(id);
     const s = state.shapes.get(id);
-    if (s) {
+    if (s && !keepView) {
       if (s.coords.length === 1) focusOn(s.coords[0], Math.max(map.getZoom(), 15));
       else fitCoords(s.coords);
     }
@@ -3328,7 +3332,8 @@
 
   async function init() {
     // Sur un réseau lent, l'ancienne page peut être servie avec le nouveau script : on recharge une seule fois.
-    if (!$('#report')) {
+    // À chaque version, tester ici l'élément le plus récent d'index.html.
+    if (!$('#btn-add')) {
       if (!sessionStorage.getItem('jalon.reload')) { sessionStorage.setItem('jalon.reload', '1'); location.reload(); return; }
       toast('Mise à jour incomplète : rechargez la page avec un meilleur réseau.', 'error');
       return;
