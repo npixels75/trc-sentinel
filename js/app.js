@@ -756,8 +756,8 @@
         <div><h3>Calendrier des travaux</h3>
           ${lateCount ? `<div class="cal-late">${plural(lateCount, 'tâche')} en retard</div>` : ''}</div>
         <div class="period">
-          <button data-cal-color="priority" class="${c.color === 'priority' ? 'on' : ''}" title="Couleur selon la priorité">P</button>
-          <button data-cal-color="category" class="${c.color === 'category' ? 'on' : ''}" title="Couleur selon la catégorie">C</button>
+          <button data-cal-color="priority" class="${c.color === 'priority' ? 'on' : ''}" aria-label="Couleur selon la priorité" data-tip="Priorité : pastilles colorées selon l'urgence (critique, haute, moyenne, basse)">P</button>
+          <button data-cal-color="category" class="${c.color === 'category' ? 'on' : ''}" aria-label="Couleur selon la catégorie" data-tip="Catégorie : pastilles colorées selon le type de travaux (arbre tombé, érosion, balisage…)">C</button>
         </div>
       </div>
       <div class="cal-nav">
@@ -770,7 +770,8 @@
       <div class="cal-legend">${c.color === 'priority'
         ? Object.values(PRIORITIES).map(p => `<span><i style="--c:${p.color}"></i>${p.label}</span>`).join('')
         : Object.entries(CAT_COLORS).map(([k, v]) => `<span><i style="--c:${v}"></i>${esc(k)}</span>`).join('')}
-        <span><i class="sq" style="--c:#64748b"></i>Inspection</span></div>
+        <span><i class="sq" style="--c:#64748b"></i>Inspection</span>
+        <button type="button" class="link-btn cal-ics" data-cal-ics>Exporter vers un agenda (.ics)</button></div>
       ${c.sel ? `<div class="cal-day">
         <div class="cal-day-head"><b>${esc(selDate)}</b>
           <button type="button" class="btn" data-cal-add="${c.sel}">＋ Tâche ce jour</button></div>
@@ -793,8 +794,13 @@
         }
         return renderCalendar();
       }
+      if (e.target.closest('[data-cal-ics]')) return exportICS();
       const col = e.target.closest('[data-cal-color]');
-      if (col) { c.color = col.dataset.calColor; localStorage.setItem('jalon.calColor', c.color); return renderCalendar(); }
+      if (col) {
+        c.color = col.dataset.calColor; localStorage.setItem('jalon.calColor', c.color);
+        if (matchMedia('(hover: none)').matches) toast(col.dataset.tip); // pas de survol au doigt : on affiche l'explication
+        return renderCalendar();
+      }
       const day = e.target.closest('[data-cal-day]');
       if (day) { c.sel = c.sel === day.dataset.calDay ? null : day.dataset.calDay; return renderCalendar(); }
       const addBtn = e.target.closest('[data-cal-add]');
@@ -2142,6 +2148,7 @@
         'import': () => $('#file-import').click(),
         'export-json': exportJSON,
         'export-gpx': exportGPX,
+        'export-ics': exportICS,
         'storage': showStorage,
         'wipe': wipeAll,
       })[b.dataset.act]?.();
@@ -2285,6 +2292,109 @@
     } catch (err) {
       toast('Échec de l\'export : ' + err.message, 'error');
     }
+  }
+
+  /* ---------- Export iCalendar (.ics) ---------- */
+  // Échappement et pliage des lignes selon RFC 5545 (75 octets max par ligne).
+  const icsText = s => String(s ?? '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+  function icsFold(line) {
+    const enc = new TextEncoder();
+    if (enc.encode(line).length <= 75) return line;
+    const out = [];
+    let cur = '', size = 0, limit = 75;
+    for (const ch of line) {
+      const n = enc.encode(ch).length;
+      if (size + n > limit) { out.push(cur); cur = ' '; size = 1; limit = 75; }
+      cur += ch; size += n;
+    }
+    out.push(cur);
+    return out.join('\r\n');
+  }
+  const icsDate = day => day.replace(/-/g, '');
+  const icsNextDay = day => { const d = new Date(day + 'T12:00:00'); d.setDate(d.getDate() + 1); return ymd(d.getFullYear(), d.getMonth(), d.getDate()).replace(/-/g, ''); };
+  const icsStamp = ts => new Date(ts).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+
+  function buildICS() {
+    const stamp = icsStamp(Date.now());
+    const events = [];
+    const ev = ({ uid, day, summary, desc, ll, cats, prio, done, updated }) => {
+      const lines = [
+        'BEGIN:VEVENT',
+        `UID:${uid}@trc-sentinel`,
+        `DTSTAMP:${stamp}`,
+        `LAST-MODIFIED:${icsStamp(updated || Date.now())}`,
+        `DTSTART;VALUE=DATE:${icsDate(day)}`,
+        `DTEND;VALUE=DATE:${icsNextDay(day)}`,
+        `SUMMARY:${icsText(summary)}`,
+        'TRANSP:TRANSPARENT',
+      ];
+      if (desc) lines.push(`DESCRIPTION:${icsText(desc)}`);
+      if (ll) {
+        lines.push(`GEO:${ll[0].toFixed(6)};${ll[1].toFixed(6)}`);
+        lines.push(`LOCATION:${icsText(`${ll[0].toFixed(5)}, ${ll[1].toFixed(5)}`)}`);
+      }
+      if (cats?.length) lines.push(`CATEGORIES:${cats.map(icsText).join(',')}`);
+      if (prio) lines.push(`PRIORITY:${prio}`);
+      if (done) lines.push('STATUS:CANCELLED');
+      lines.push('END:VEVENT');
+      events.push(lines.map(icsFold).join('\r\n'));
+    };
+    const ICS_PRIO = { critique: 1, haute: 3, moyenne: 5, basse: 9 };
+    state.points.forEach(p => {
+      if (!isWork(p.type) || !p.due || p.status === 'termine') return;
+      ev({
+        uid: 'tache-' + p.id, day: p.due, updated: p.updated,
+        summary: (t => t ? `${TYPES[p.type].label} : ${t}` : TYPES[p.type].label)(p.title && p.title !== TYPES[p.type].label ? p.title : p.category),
+        desc: [
+          `Priorité : ${PRIORITIES[p.priority]?.label || '—'}`,
+          `Statut : ${STATUSES[p.status] || '—'}`,
+          p.category && `Catégorie : ${p.category}`,
+          trailName(p.trailId) && `Sentier : ${trailName(p.trailId)}`,
+          p.description,
+        ].filter(Boolean).join('\n'),
+        ll: [p.lat, p.lng], cats: ['TRC-SENTINEL', p.category].filter(Boolean), prio: ICS_PRIO[p.priority],
+      });
+    });
+    state.structures.forEach(s => {
+      const due = inspectionDue(s);
+      if (!due.next) return;
+      ev({
+        uid: `inspection-${s.id}-${due.next}`, day: due.next, updated: s.updated,
+        summary: `Inspection : ${structTitle(s)}`,
+        desc: [
+          `Ouvrage : ${STRUCT_TYPES[s.kind]?.label || '—'}`,
+          `État actuel : ${CONDITIONS[s.condition]?.label || '—'}`,
+          due.last ? `Dernière inspection : ${fmtDate(Date.parse(due.last + 'T12:00:00'))}` : 'Jamais inspecté',
+          due.state === 'retard' && 'Inspection en retard',
+          trailName(s.trailId) && `Sentier : ${trailName(s.trailId)}`,
+        ].filter(Boolean).join('\n'),
+        ll: [s.lat, s.lng], cats: ['TRC-SENTINEL', 'Inspection'],
+      });
+    });
+    const ics = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//TRC-SENTINEL//Calendrier des travaux//FR',
+      'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:TRC-SENTINEL — travaux',
+      ...events, 'END:VCALENDAR',
+    ].join('\r\n') + '\r\n';
+    return { ics, count: events.length };
+  }
+
+  async function exportICS() {
+    const { ics, count } = buildICS();
+    if (!count) {
+      toast('Rien à exporter : ajoutez une « date prévue » à une tâche, ou une fréquence d\'inspection à un ouvrage.');
+      return;
+    }
+    const name = `trc-sentinel-travaux-${today()}.ics`;
+    const file = new File([ics], name, { type: 'text/calendar' });
+    // Dans l'app installée sur iPhone, le téléchargement direct est peu fiable : on passe par le partage.
+    const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+    if (standalone && navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: 'Calendrier des travaux' }); return; }
+      catch (err) { if (err.name === 'AbortError') return; }
+    }
+    download(name, file);
+    toast(`${plural(count, 'échéance')} exportée${count > 1 ? 's' : ''} (.ics)`);
   }
 
   function exportGPX() {
