@@ -59,6 +59,7 @@
       <div class="tabs" role="tablist">
         <button class="tab active" data-tab="points" role="tab">Points <span id="count-points">0</span></button>
         <button class="tab" data-tab="trails" role="tab">Sentiers <span id="count-trails">0</span></button>
+        <button class="tab" data-tab="structures" role="tab">Ouvrages <span id="count-structures">0</span></button>
         <button class="tab" data-tab="shapes" role="tab">Dessins <span id="count-shapes">0</span></button>
       </div>
       <div class="filters" id="filters-points">
@@ -75,6 +76,17 @@
       <div class="filters" id="filters-trails" hidden>
         <input type="search" id="q-trails" placeholder="Rechercher un sentier…" autocomplete="off">
         <select id="f-trail-status" aria-label="Filtrer par état"></select>
+      </div>
+      <div class="filters" id="filters-structures" hidden>
+        <input type="search" id="q-structures" placeholder="Rechercher un ouvrage…" autocomplete="off">
+        <div class="filter-row">
+          <select id="f-struct-state" aria-label="Filtrer les ouvrages">
+            <option value="all">Tous les ouvrages</option>
+            <option value="inspect">À inspecter</option>
+            <option value="risk">Dégradés ou dangereux</option>
+          </select>
+          <button type="button" class="btn primary" id="btn-add-structure">＋ Ouvrage</button>
+        </div>
       </div>
       <div class="filters" id="filters-shapes" hidden>
         <input type="search" id="q-shapes" placeholder="Rechercher un dessin…" autocomplete="off">

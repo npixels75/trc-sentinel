@@ -20,6 +20,7 @@
     line: svg('<path d="M4 18c4-1 5-11 9-11 3 0 4 4 7 3"/>'),
     arrow: svg('<path d="M5 19 19 5M10 5h9v9"/>'),
     text: svg('<path d="M5 7V4.5h14V7M12 4.5V20M9 20h6"/>'),
+    bridge: svg('<path d="M2.5 15.5h19M5 15.5v-2.5a7 7 0 0 1 14 0v2.5M9 15.5V11M15 15.5V11M12 15.5v-5"/><path d="M4 19h16"/>'),
     pencil: svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'),
   };
 
@@ -66,6 +67,19 @@
     chantier: { label: 'Chantier' }, fermeture: { label: 'Fermeture' }, coupe: { label: 'Coupe de bois' },
     danger: { label: 'Danger' }, parking: { label: 'Stationnement' }, autre: { label: 'Autre' },
   };
+  const STRUCT_TYPES = {
+    passerelle: { label: 'Passerelle / pont' }, panneau: { label: 'Panneau / balisage' },
+    escalier: { label: 'Escalier / marches' }, barriere: { label: 'Barrière / garde-corps' },
+    caillebotis: { label: 'Caillebotis / platelage' }, drainage: { label: 'Buse / drainage' },
+    mobilier: { label: 'Banc / table' }, abri: { label: 'Abri / refuge' }, autre: { label: 'Autre ouvrage' },
+  };
+  const CONDITIONS = {
+    bon: { label: 'Bon', color: '#16a34a' },
+    surveiller: { label: 'À surveiller', color: '#ca8a04' },
+    degrade: { label: 'Dégradé', color: '#ea580c' },
+    dangereux: { label: 'Dangereux', color: '#b91c1c' },
+  };
+  const INTERVALS = { 0: 'Aucune', 3: 'Tous les 3 mois', 6: 'Tous les 6 mois', 12: 'Tous les ans', 24: 'Tous les 2 ans' };
   const SHAPE_COLORS = ['#dc2626', '#f97316', '#eab308', '#16a34a', '#2563eb', '#7c3aed', '#111827'];
 
   /* ================= Utilitaires ================= */
@@ -168,13 +182,15 @@
     trails: new Map(),
     points: new Map(),
     shapes: new Map(),
+    structures: new Map(),
+    placeKind: 'point',
     mode: null,      // null | 'place' | 'draw' | 'edit' | 'shape'
     draw: null,
     shape: null,
     edit: null,
     form: null,
     tab: 'points',
-    filters: { q: '', types: new Set(Object.keys(TYPES)), status: 'all', sort: 'priority', qt: '', trailStatus: 'all', qs: '' },
+    filters: { q: '', types: new Set(Object.keys(TYPES)), status: 'all', sort: 'priority', qt: '', trailStatus: 'all', qs: '', qo: '', structState: 'all' },
     gps: { watchId: null, latlng: null, acc: null, ts: 0 },
   };
 
@@ -199,12 +215,13 @@
   map.createPane('shapes').style.zIndex = 350;
   const shapeGroup = L.layerGroup().addTo(map);
   const trailGroup = L.layerGroup().addTo(map);
+  const structGroup = L.layerGroup().addTo(map);
   const pointGroup = L.layerGroup().addTo(map);
   const editGroup = L.layerGroup().addTo(map);
   const tempGroup = L.layerGroup().addTo(map);
   const gpsGroup = L.layerGroup().addTo(map);
 
-  L.control.layers(BASES, { 'Sentiers': trailGroup, 'Points': pointGroup, 'Dessins': shapeGroup }, { position: 'topright' }).addTo(map);
+  L.control.layers(BASES, { 'Sentiers': trailGroup, 'Points': pointGroup, 'Ouvrages': structGroup, 'Dessins': shapeGroup }, { position: 'topright' }).addTo(map);
   L.control.zoom({ position: 'topright', zoomInTitle: 'Zoomer', zoomOutTitle: 'Dézoomer' }).addTo(map);
   L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
   map.on('moveend', () => {
@@ -255,6 +272,7 @@
     state.trails.forEach(t => coords.push(...t.coords));
     state.points.forEach(p => coords.push([p.lat, p.lng]));
     state.shapes.forEach(s => coords.push(...s.coords));
+    state.structures.forEach(s => coords.push([s.lat, s.lng]));
     if (coords.length === 1) map.setView(coords[0], 15);
     else if (coords.length) fitCoords(coords);
   }
@@ -372,6 +390,72 @@
     });
   }
 
+  /* ================= Rendu : ouvrages ================= */
+  const structTitle = s => s.name || STRUCT_TYPES[s.kind]?.label || 'Ouvrage';
+  const isoDay = d => d.toISOString().slice(0, 10);
+
+  // Échéance d'inspection : { state: 'none' | 'jamais' | 'retard' | 'bientot' | 'ok', next, last }
+  function inspectionDue(s) {
+    const months = Number(s.interval) || 0;
+    const dates = (s.inspections || []).map(i => i.date).filter(Boolean).sort();
+    const last = dates[dates.length - 1] || null;
+    if (!months) return { state: 'none', next: null, last };
+    if (!last) return { state: 'jamais', next: null, last };
+    const d = new Date(last + 'T12:00:00');
+    d.setMonth(d.getMonth() + months);
+    const next = isoDay(d);
+    const t = today();
+    const soon = new Date(); soon.setDate(soon.getDate() + 30);
+    return { state: next < t ? 'retard' : next <= isoDay(soon) ? 'bientot' : 'ok', next, last };
+  }
+  const needsInspection = s => ['retard', 'jamais'].includes(inspectionDue(s).state);
+  const dueLabel = due => ({
+    none: 'Pas d\'inspection périodique', jamais: 'Jamais inspecté',
+    retard: `Inspection en retard (prévue le ${fmtDate(Date.parse(due.next))})`,
+    bientot: `Inspection à faire avant le ${fmtDate(Date.parse(due.next))}`,
+    ok: `Prochaine inspection : ${fmtDate(Date.parse(due.next))}`,
+  })[due.state];
+
+  function structIcon(s, sel) {
+    const c = (CONDITIONS[s.condition] || CONDITIONS.bon).color;
+    const cls = ['pin', 'square'];
+    if (needsInspection(s)) cls.push('late');
+    if (s.condition === 'dangereux') cls.push('crit');
+    if (sel) cls.push('sel');
+    return L.divIcon({
+      className: 'pin-wrap',
+      html: `<div class="${cls.join(' ')}" style="--c:${c}"><span>${ICON.bridge}</span></div>`,
+      iconSize: [36, 36], iconAnchor: [18, 18], tooltipAnchor: [0, -20],
+    });
+  }
+
+  function structMatches(s) {
+    const f = state.filters;
+    if (f.structState === 'inspect' && !['retard', 'jamais', 'bientot'].includes(inspectionDue(s).state)) return false;
+    if (f.structState === 'risk' && !['degrade', 'dangereux'].includes(s.condition)) return false;
+    if (f.qo) {
+      const hay = [s.name, s.notes, s.material, STRUCT_TYPES[s.kind]?.label, CONDITIONS[s.condition]?.label, trailName(s.trailId)].join(' ').toLowerCase();
+      if (!hay.includes(f.qo)) return false;
+    }
+    return true;
+  }
+
+  function renderStructures() {
+    structGroup.clearLayers();
+    const editing = state.form?.kind === 'structure' ? state.form.id : null;
+    state.structures.forEach(s => {
+      if (s.id === editing || !structMatches(s)) return;
+      const m = L.marker([s.lat, s.lng], { icon: structIcon(s, false), keyboard: false, riseOnHover: true });
+      m.bindTooltip(esc(structTitle(s)), { direction: 'top' });
+      m.on('click', e => {
+        L.DomEvent.stopPropagation(e);
+        if (modeClick(e.latlng)) return;
+        openStructure(s.id);
+      });
+      m.addTo(structGroup);
+    });
+  }
+
   /* ================= Rendu : points ================= */
   function pointIcon(p, sel) {
     const t = TYPES[p.type] || TYPES.poi;
@@ -427,8 +511,36 @@
     $('#count-points').textContent = state.points.size;
     $('#count-trails').textContent = state.trails.size;
     $('#count-shapes').textContent = state.shapes.size;
+    $('#count-structures').textContent = state.structures.size;
     const list = $('#list');
     const selId = state.form?.id;
+    if (state.tab === 'structures') {
+      const order = { retard: 0, jamais: 1, bientot: 2, ok: 3, none: 4 };
+      const risk = { dangereux: 0, degrade: 1, surveiller: 2, bon: 3 };
+      const arr = [...state.structures.values()].filter(structMatches).map(s => ({ s, due: inspectionDue(s) }))
+        .sort((a, b) => (risk[a.s.condition] ?? 4) - (risk[b.s.condition] ?? 4) || order[a.due.state] - order[b.due.state]
+          || structTitle(a.s).localeCompare(structTitle(b.s), 'fr'));
+      if (!arr.length) {
+        list.innerHTML = state.structures.size
+          ? '<div class="empty"><b>Aucun ouvrage ne correspond aux filtres.</b></div>'
+          : '<div class="empty"><b>Aucun ouvrage pour l\'instant.</b>Touchez « ＋ », choisissez « Ouvrage », puis la carte pour recenser une passerelle, un panneau, un escalier…</div>';
+        return;
+      }
+      list.innerHTML = arr.map(({ s, due }) => {
+        const c = CONDITIONS[s.condition] || CONDITIONS.bon;
+        const meta = [STRUCT_TYPES[s.kind]?.label || 'Ouvrage'];
+        if (s.trailId && trailName(s.trailId)) meta.push(esc(trailName(s.trailId)));
+        if (due.last) meta.push('inspecté le ' + fmtDate(Date.parse(due.last + 'T12:00:00')));
+        const flag = { retard: '<span class="badge late">En retard</span>', jamais: '<span class="badge late">À inspecter</span>',
+          bientot: '<span class="badge soon">Bientôt</span>' }[due.state] || '';
+        return `<button class="item${s.id === selId ? ' sel' : ''}" data-kind="structure" data-id="${s.id}">
+          <span class="ico sq" style="--c:${c.color}">${ICON.bridge}</span>
+          <span class="txt"><b>${esc(structTitle(s))}</b><small><span class="dot" style="--c:${c.color}"></span>${c.label} · ${meta.join(' · ')}</small></span>
+          ${flag}
+        </button>`;
+      }).join('');
+      return;
+    }
     if (state.tab === 'shapes') {
       const arr = [...state.shapes.values()].filter(shapeMatches).sort((a, b) => (b.updated || 0) - (a.updated || 0));
       if (!arr.length) {
@@ -509,12 +621,13 @@
   function renderStats() {
     const work = [...state.points.values()].filter(p => isWork(p.type) && p.status !== 'termine');
     const crit = work.filter(p => p.priority === 'critique').length;
+    const late = [...state.structures.values()].filter(needsInspection).length;
     let km = 0;
     state.trails.forEach(t => { km += trailLen(t); });
     $('#stat-cards').innerHTML =
       statCard(ICON.tasks, 'À faire', work.length) +
       statCard(ICON.alert, 'Critiques', crit, crit ? 'alert' : '') +
-      statCard(ICON.route, 'Sentiers', state.trails.size) +
+      statCard(ICON.bridge, 'À inspecter', late, late ? 'alert' : '') +
       statCard(ICON.ruler, 'Réseau', shortKm(km));
     renderChart();
   }
@@ -569,6 +682,7 @@
   function renderAll() {
     renderShapes();
     renderTrails();
+    renderStructures();
     renderPoints();
     renderList();
     renderStats();
@@ -615,14 +729,29 @@
   }
 
   // --- Placement d'un point ---
-  async function startPlace() {
+  async function startPlace(kind) {
     if (state.mode || !(await guard())) return;
     closeSidebar();
+    if (kind) state.placeKind = kind;
     setMode('place');
-    showModebar('<b>Nouveau point</b> — touchez la carte à l\'endroit voulu.', [
-      { label: 'Ma position', fn: () => withGPS(ll => { exitMode(); openPointForm(null, ll); }) },
-      { label: 'Annuler', cls: 'ghost', fn: exitMode },
-    ]);
+    renderPlaceBar();
+  }
+
+  function renderPlaceBar() {
+    const k = state.placeKind;
+    showModebar(
+      `<div class="tool-row"><button type="button" data-place-kind="point" class="${k === 'point' ? 'on' : ''}">${ICON.pin}<span>Point</span></button>` +
+      `<button type="button" data-place-kind="structure" class="${k === 'structure' ? 'on' : ''}">${ICON.bridge}<span>Ouvrage</span></button></div>` +
+      `<b>${k === 'structure' ? 'Nouvel ouvrage' : 'Nouveau point'}</b> — touchez la carte à l'endroit voulu.`, [
+        { label: 'Ma position', fn: () => withGPS(ll => placeAt(ll)) },
+        { label: 'Annuler', cls: 'ghost', fn: exitMode },
+      ]);
+  }
+
+  function placeAt(latlng) {
+    const kind = state.placeKind;
+    exitMode();
+    if (kind === 'structure') openStructureForm(null, latlng); else openPointForm(null, latlng);
   }
 
   // --- Tracé d'un sentier ---
@@ -946,7 +1075,7 @@
       map.latLngToContainerPoint(latlng).distanceTo(touchTap.last.pt) < 30) return true;
     if (state.mode === 'draw') { addVertex(latlng); return true; }
     if (state.mode === 'shape') { addShapeVertex(latlng); return true; }
-    if (state.mode === 'place') { exitMode(); openPointForm(null, latlng); return true; }
+    if (state.mode === 'place') { placeAt(latlng); return true; }
     return !!state.mode;
   }
 
@@ -1010,7 +1139,8 @@
     if (!f) return;
     const body = $('#panel .panel-body');
     const scroll = body ? body.scrollTop : 0;
-    $('#panel').innerHTML = f.kind === 'point' ? pointFormHTML(f) : f.kind === 'shape' ? shapeFormHTML(f) : trailFormHTML(f);
+    $('#panel').innerHTML = f.kind === 'point' ? pointFormHTML(f) : f.kind === 'shape' ? shapeFormHTML(f)
+      : f.kind === 'structure' ? structureFormHTML(f) : trailFormHTML(f);
     const nb = $('#panel .panel-body');
     if (nb) nb.scrollTop = scroll;
   }
@@ -1037,7 +1167,7 @@
     if (p) focusOn([p.lat, p.lng], Math.max(map.getZoom(), 16));
   }
 
-  async function openPointForm(id, latlng) {
+  async function openPointForm(id, latlng, preset = null) {
     let p;
     if (id) {
       p = { ...state.points.get(id) };
@@ -1046,7 +1176,7 @@
       const lat = Geo.round6(latlng.lat), lng = Geo.round6(latlng.lng);
       p = {
         id: null, type: 'probleme', title: '', category: '', priority: 'moyenne', status: 'nouveau',
-        trailId: nearestTrailId(lat, lng), description: '', lat, lng, photoIds: [],
+        trailId: nearestTrailId(lat, lng), description: '', lat, lng, photoIds: [], ...(preset || {}),
       };
     }
     const photos = [];
@@ -1121,7 +1251,7 @@
 
   async function addPhotos(files) {
     const f = state.form;
-    if (!f || f.kind !== 'point') return;
+    if (!f || (f.kind !== 'point' && f.kind !== 'structure')) return;
     for (const file of files) {
       try {
         const blob = await compressImage(file);
@@ -1261,6 +1391,9 @@
     if (!(await confirmBox('Supprimer ce sentier ?', `« ${esc(t.name)} » sera supprimé définitivement.${extra}`, 'Supprimer', true))) return;
     linked.forEach(p => { p.trailId = null; });
     await DB.bulkPut('points', linked);
+    const linkedS = [...state.structures.values()].filter(x => x.trailId === t.id);
+    linkedS.forEach(x => { x.trailId = null; });
+    await DB.bulkPut('structures', linkedS);
     await DB.del('trails', t.id);
     state.trails.delete(t.id);
     state.form.dirty = false;
@@ -1366,6 +1499,218 @@
     renderAll();
   }
 
+  /* ---------- Formulaire ouvrage ---------- */
+  async function openStructure(id) {
+    if (!(await guard())) return;
+    await openStructureForm(id);
+    const s = state.structures.get(id);
+    if (s) focusOn([s.lat, s.lng], Math.max(map.getZoom(), 16));
+  }
+
+  async function openStructureForm(id, latlng) {
+    let s;
+    if (id) {
+      const cur = state.structures.get(id);
+      s = { ...cur, photoIds: [...(cur.photoIds || [])], inspections: (cur.inspections || []).map(i => ({ ...i })) };
+    } else {
+      const lat = Geo.round6(latlng.lat), lng = Geo.round6(latlng.lng);
+      s = {
+        id: null, kind: 'passerelle', name: '', condition: 'bon', interval: 12, material: '', installed: '',
+        trailId: nearestTrailId(lat, lng), notes: '', lat, lng, photoIds: [], inspections: [],
+      };
+    }
+    const photos = [];
+    for (const pid of s.photoIds) {
+      try {
+        const ph = await DB.get('photos', pid);
+        if (ph) photos.push({ id: pid, blob: ph.blob, url: URL.createObjectURL(ph.blob), isNew: false });
+      } catch (_) { /* photo manquante */ }
+    }
+    state.form = { kind: 'structure', id: id || null, data: s, photos, removed: [], dirty: !id };
+    const marker = L.marker([s.lat, s.lng], { icon: structIcon(s, true), draggable: true, zIndexOffset: 1000, keyboard: false }).addTo(tempGroup);
+    marker.on('dragend', () => {
+      const ll = marker.getLatLng();
+      s.lat = Geo.round6(ll.lat); s.lng = Geo.round6(ll.lng);
+      state.form.dirty = true;
+      const el = $('#pos-text');
+      if (el) el.textContent = fmtPos(s.lat, s.lng);
+    });
+    state.form.marker = marker;
+    renderForm();
+    openPanel();
+    renderStructures();
+    renderList();
+    if (!id) focusOn([s.lat, s.lng]);
+  }
+
+  function structureFormHTML(f) {
+    const s = f.data;
+    const due = inspectionDue(s);
+    const trails = [...state.trails.values()].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr'));
+    const insp = [...(s.inspections || [])].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    return `
+      <div class="panel-head"><button class="round-btn" data-act="close" aria-label="Fermer">${ICON.back}</button>
+        <h2>${f.id ? esc(structTitle(s)) : 'Nouvel ouvrage'}</h2></div>
+      <div class="panel-body">
+        ${f.photos.length ? `<div class="hero"><img src="${f.photos[0].url}" alt="" data-act="view" data-pid="${f.photos[0].id}"></div>` : ''}
+        <div class="field"><label for="f-skind">Type d'ouvrage</label>
+          <select id="f-skind" data-field="kind">${Object.entries(STRUCT_TYPES).map(([k, v]) => `<option value="${k}" ${s.kind === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>
+        <div class="field"><label for="f-sname">Nom ou repère</label>
+          <input type="text" id="f-sname" data-field="name" value="${esc(s.name)}" placeholder="Ex. : passerelle du moulin, panneau P12"></div>
+        <div class="field"><span class="label">État</span>${seg('condition', CONDITIONS, s.condition)}</div>
+        <div class="field"><label for="f-strail">Sentier</label>
+          <select id="f-strail" data-field="trailId"><option value="">— Aucun —</option>
+          ${trails.map(tr => `<option value="${tr.id}" ${s.trailId === tr.id ? 'selected' : ''}>${esc(tr.name || 'Sentier sans nom')}</option>`).join('')}</select></div>
+
+        <div class="insp-box ${due.state}">
+          <div class="insp-head"><b>Inspections</b><span class="due">${esc(dueLabel(due))}</span></div>
+          <div class="field"><label for="f-sint">Fréquence</label>
+            <select id="f-sint" data-field="interval">${Object.entries(INTERVALS).map(([k, v]) => `<option value="${k}" ${String(s.interval) === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+          <div class="actions-row">
+            <button class="btn primary" data-act="add-insp">＋ Nouvelle inspection</button>
+            <button class="btn" data-act="make-task">${ICON.wrench} Créer une tâche</button>
+          </div>
+          ${insp.length ? `<ul class="insp-list">${insp.map(i => {
+            const c = CONDITIONS[i.condition] || CONDITIONS.bon;
+            return `<li><div class="insp-line"><b>${fmtDate(Date.parse(i.date + 'T12:00:00'))}</b>
+                <span class="badge" style="background:${c.color}1f;color:${c.color}">${c.label}</span>
+                ${i.inspector ? `<small>${esc(i.inspector)}</small>` : ''}
+                <button type="button" class="link-btn" data-act="rm-insp" data-iid="${i.id}" aria-label="Supprimer l'inspection">✕</button></div>
+              ${i.notes ? `<p>${esc(i.notes)}</p>` : ''}</li>`;
+          }).join('')}</ul>` : '<p class="hint">Aucune inspection enregistrée.</p>'}
+        </div>
+
+        <div class="field two-cols">
+          <div><label for="f-smat">Matériau</label>
+            <input type="text" id="f-smat" data-field="material" value="${esc(s.material)}" placeholder="Bois, métal…"></div>
+          <div><label for="f-syear">Année de pose</label>
+            <input type="text" id="f-syear" data-field="installed" value="${esc(s.installed)}" inputmode="numeric" maxlength="4" placeholder="2015"></div>
+        </div>
+        <div class="field"><label for="f-snotes2">Notes</label>
+          <textarea id="f-snotes2" data-field="notes" rows="3" placeholder="Dimensions, accès, gestionnaire…">${esc(s.notes)}</textarea></div>
+        <div class="field"><span class="label">Photos</span>
+          <div class="photos">
+            ${f.photos.map(ph => `<div class="thumb"><img src="${ph.url}" alt="" data-act="view" data-pid="${ph.id}">
+              <button type="button" data-act="rm-photo" data-pid="${ph.id}" aria-label="Retirer la photo">✕</button></div>`).join('')}
+            <label class="add-photo">＋ Ajouter<br>une photo<input type="file" accept="image/*" multiple hidden data-act-file="photos"></label>
+          </div></div>
+        <div class="field"><span class="label">Position</span>
+          <div class="pos"><span id="pos-text">${fmtPos(s.lat, s.lng)}</span>
+            <button type="button" class="btn" data-act="pos-gps">Ma position</button></div>
+          <span class="hint">Faites glisser le marqueur sur la carte pour ajuster.</span></div>
+        ${f.id ? `<div class="meta">Créé le ${fmtDateTime(s.created)} · modifié le ${fmtDateTime(s.updated)}</div>` : ''}
+      </div>
+      <div class="panel-foot">
+        ${f.id ? '<button class="btn ghost danger-text" data-act="delete">Supprimer</button>' : ''}
+        <span class="spacer"></span>
+        <button class="btn ghost" data-act="close">Annuler</button>
+        <button class="btn primary" data-act="save">Enregistrer</button>
+      </div>`;
+  }
+
+  // Enregistre l'ouvrage (photos comprises) sans fermer la fiche. Renvoie l'id ou null.
+  async function saveStructure() {
+    const f = state.form;
+    const s = f.data;
+    const now = Date.now();
+    s.name = (s.name || '').trim();
+    s.interval = Number(s.interval) || 0;
+    s.trailId = s.trailId || null;
+    if (!s.id) { s.id = uid(); s.created = now; }
+    s.updated = now;
+    try {
+      const added = f.photos.filter(ph => ph.isNew).map(ph => ({ id: ph.id, pointId: s.id, blob: ph.blob, created: now }));
+      await DB.bulkPut('photos', added);
+      await DB.del('photos', f.removed);
+      f.photos.forEach(ph => { ph.isNew = false; });
+      f.removed = [];
+      s.photoIds = f.photos.map(ph => ph.id);
+      await DB.put('structures', s);
+    } catch (err) {
+      toast('Échec de l\'enregistrement : ' + (err.name === 'QuotaExceededError' ? 'stockage plein' : err.message), 'error');
+      return null;
+    }
+    state.structures.set(s.id, { ...s, photoIds: [...s.photoIds], inspections: s.inspections.map(i => ({ ...i })) });
+    f.id = s.id;
+    f.dirty = false;
+    requestPersist();
+    return s.id;
+  }
+
+  async function deleteStructure() {
+    const s = state.form.data;
+    if (!(await confirmBox('Supprimer cet ouvrage ?', `« ${esc(structTitle(s))} », ses inspections et ses photos seront supprimés définitivement.`, 'Supprimer', true))) return;
+    await DB.del('photos', s.photoIds || []);
+    await DB.del('structures', s.id);
+    state.structures.delete(s.id);
+    state.form.dirty = false;
+    closePanel();
+    toast('Ouvrage supprimé');
+  }
+
+  async function addInspection() {
+    const f = state.form;
+    const s = f.data;
+    const last = localStorage.getItem('jalon.inspector') || '';
+    const html = `
+      <div class="field"><label for="i-date">Date</label><input type="date" id="i-date" value="${today()}" max="${today()}"></div>
+      <div class="field"><label for="i-who">Inspecteur</label><input type="text" id="i-who" value="${esc(last)}" placeholder="Nom"></div>
+      <div class="field"><span class="label">État constaté</span>${seg('i-cond', CONDITIONS, s.condition)}</div>
+      <div class="field"><label for="i-notes">Observations</label><textarea id="i-notes" rows="3" placeholder="Planches à changer, fixation desserrée…"></textarea></div>`;
+    // Lecture des champs avant fermeture : on capture au clic sur « Enregistrer ».
+    let captured = null;
+    const m = $('#modal');
+    const onClick = e => {
+      const b = e.target.closest('.seg button[data-v]');
+      if (b) { b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); return; }
+      if (e.target.closest('.modal-actions .primary')) {
+        captured = {
+          date: $('#i-date', m).value || today(),
+          inspector: $('#i-who', m).value.trim(),
+          condition: $('.seg button.on', m)?.dataset.v || s.condition,
+          notes: $('#i-notes', m).value.trim(),
+        };
+      }
+    };
+    m.addEventListener('click', onClick, true);
+    const ok = await modal({
+      title: `Inspection — ${structTitle(s)}`, html,
+      buttons: [{ label: 'Annuler', cls: 'ghost', value: false }, { label: 'Enregistrer l\'inspection', cls: 'primary', value: true }],
+    });
+    m.removeEventListener('click', onClick, true);
+    if (!ok || !captured || state.form !== f) return;
+    if (captured.inspector) localStorage.setItem('jalon.inspector', captured.inspector);
+    s.inspections = [...(s.inspections || []), { id: uid(), ...captured, created: Date.now() }];
+    // L'état de l'ouvrage suit l'inspection la plus récente.
+    const latest = [...s.inspections].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.created || 0) - (a.created || 0))[0];
+    s.condition = latest.condition;
+    f.marker?.setIcon(structIcon(s, true));
+    if (await saveStructure()) {
+      toast('Inspection enregistrée');
+      renderForm();
+      renderStats(); renderList();
+      if (['degrade', 'dangereux'].includes(captured.condition) &&
+        await confirmBox('Créer une tâche de réparation ?', `L'ouvrage est noté « ${CONDITIONS[captured.condition].label} ».`, 'Créer la tâche')) {
+        makeTaskFromStructure();
+      }
+    }
+  }
+
+  async function makeTaskFromStructure() {
+    const f = state.form;
+    const id = await saveStructure();
+    if (!id) return;
+    const s = f.data;
+    const lastI = [...(s.inspections || [])].sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0];
+    const priority = { dangereux: 'critique', degrade: 'haute', surveiller: 'moyenne' }[s.condition] || 'basse';
+    closePanel();
+    await openPointForm(null, { lat: s.lat, lng: s.lng }, {
+      type: 'tache', title: `${STRUCT_TYPES[s.kind]?.label || 'Ouvrage'} : ${structTitle(s)}`,
+      category: 'Passerelle / structure', priority, trailId: s.trailId || null,
+      description: lastI?.notes || '', structureId: s.id,
+    });
+  }
+
   /* ---------- Événements du panneau ---------- */
   const panel = $('#panel');
   panel.addEventListener('click', async e => {
@@ -1378,6 +1723,7 @@
       f.dirty = true;
       if (f.kind === 'point' && field === 'type') f.marker?.setIcon(pointIcon(f.data, true));
       if (f.kind === 'point' && field === 'priority') f.marker?.setIcon(pointIcon(f.data, true));
+      if (f.kind === 'structure') f.marker?.setIcon(structIcon(f.data, true));
       if (f.kind === 'trail' && field === 'difficulty' && f.tempLine) f.tempLine.setStyle({ color: DIFFICULTIES[f.data.difficulty].color });
       renderForm();
       if (f.kind === 'shape') renderShapes();
@@ -1423,6 +1769,7 @@
       try {
         if (f.kind === 'point') await savePoint();
         else if (f.kind === 'shape') { if (await saveShape()) { closePanel(); toast('Dessin enregistré'); } }
+        else if (f.kind === 'structure') { if (await saveStructure()) { closePanel(); toast('Ouvrage enregistré'); } }
         else if (await saveTrail()) { closePanel(); toast('Sentier enregistré'); }
       } finally {
         f.saving = false;
@@ -1430,7 +1777,17 @@
       }
       return;
     }
-    if (act === 'delete') return f.kind === 'point' ? deletePoint() : f.kind === 'shape' ? deleteShape() : deleteTrail();
+    if (act === 'delete') return f.kind === 'point' ? deletePoint() : f.kind === 'shape' ? deleteShape()
+      : f.kind === 'structure' ? deleteStructure() : deleteTrail();
+    if (act === 'add-insp') return addInspection();
+    if (act === 'make-task') return makeTaskFromStructure();
+    if (act === 'rm-insp') {
+      if (!(await confirmBox('Supprimer cette inspection ?', 'Elle sera retirée de l\'historique de l\'ouvrage.', 'Supprimer', true))) return;
+      f.data.inspections = f.data.inspections.filter(i => i.id !== b.dataset.iid);
+      f.dirty = true;
+      renderForm();
+      return;
+    }
     if (act === 'edit-geom' && f.kind === 'shape') {
       const id = await saveShape();
       if (!id) return;
@@ -1468,6 +1825,7 @@
     if (f.kind === 'shape' && field === 'label') renderShapes();
   });
   panel.addEventListener('change', e => {
+    if (state.form?.kind === 'structure' && e.target.dataset.field === 'interval') renderForm();
     if (e.target.dataset.actFile === 'photos' && e.target.files?.length) addPhotos([...e.target.files]);
   });
 
@@ -1560,6 +1918,7 @@
     $('#filters-points').hidden = tab !== 'points';
     $('#filters-trails').hidden = tab !== 'trails';
     $('#filters-shapes').hidden = tab !== 'shapes';
+    $('#filters-structures').hidden = tab !== 'structures';
     renderList();
   }
 
@@ -1587,6 +1946,9 @@
     });
     $('#q-points').addEventListener('input', e => { state.filters.q = e.target.value.trim().toLowerCase(); renderPoints(); renderList(); });
     $('#q-trails').addEventListener('input', e => { state.filters.qt = e.target.value.trim().toLowerCase(); renderTrails(); renderList(); });
+    $('#q-structures').addEventListener('input', e => { state.filters.qo = e.target.value.trim().toLowerCase(); renderStructures(); renderList(); });
+    $('#f-struct-state').addEventListener('change', e => { state.filters.structState = e.target.value; renderStructures(); renderList(); });
+    $('#btn-add-structure').addEventListener('click', () => startPlace('structure'));
     $('#q-shapes').addEventListener('input', e => { state.filters.qs = e.target.value.trim().toLowerCase(); renderShapes(); renderList(); });
     $('#f-status').addEventListener('change', e => { state.filters.status = e.target.value; renderPoints(); renderList(); });
     $('#f-sort').addEventListener('change', e => { state.filters.sort = e.target.value; renderList(); });
@@ -1606,14 +1968,17 @@
       closeSidebar();
       if (it.dataset.kind === 'point') openPoint(it.dataset.id);
       else if (it.dataset.kind === 'shape') openShape(it.dataset.id);
+      else if (it.dataset.kind === 'structure') openStructure(it.dataset.id);
       else openTrail(it.dataset.id);
     });
 
     // Outils carte
-    $('#btn-add-point').addEventListener('click', startPlace);
+    $('#btn-add-point').addEventListener('click', () => startPlace());
     $('#btn-draw').addEventListener('click', () => startDraw());
     $('#btn-shape').addEventListener('click', startShape);
     $('#modebar').addEventListener('click', e => {
+      const pk = e.target.closest('[data-place-kind]');
+      if (pk && state.mode === 'place') { state.placeKind = pk.dataset.placeKind; renderPlaceBar(); return; }
       if (state.mode !== 'shape') return;
       const k = e.target.closest('[data-shape-kind]');
       const c = e.target.closest('[data-shape-color]');
@@ -1733,11 +2098,12 @@
     if (!['jalon', 'trc-sentinel'].includes(data?.app) || !Array.isArray(data.trails) || !Array.isArray(data.points)) {
       throw new Error('Ce fichier n\'est pas une sauvegarde TRC-SENTINEL.');
     }
+    const structures = Array.isArray(data.structures) ? data.structures.filter(x => x?.id && Number.isFinite(x.lat) && Number.isFinite(x.lng)) : [];
     const shapes = Array.isArray(data.shapes) ? data.shapes.filter(s => s?.id && SHAPE_KINDS[s.kind] && Array.isArray(s.coords)) : [];
     const nPhotos = data.photos?.length || 0;
     const choice = await modal({
       title: 'Importer la sauvegarde',
-      html: `<p>${plural(data.trails.length, 'sentier')}, ${plural(data.points.length, 'point')}, ${plural(nPhotos, 'photo')}, ${plural(shapes.length, 'dessin')}` +
+      html: `<p>${plural(data.trails.length, 'sentier')}, ${plural(data.points.length, 'point')}, ${plural(nPhotos, 'photo')}, ${plural(structures.length, 'ouvrage')}, ${plural(shapes.length, 'dessin')}` +
         ` — exportée le ${fmtDateTime(Date.parse(data.exportedAt))}.</p><p>Que faire des données actuelles ?</p>`,
       buttons: [
         { label: 'Annuler', cls: 'ghost', value: null },
@@ -1753,6 +2119,7 @@
     await DB.bulkPut('points', data.points);
     await DB.bulkPut('photos', photos);
     await DB.bulkPut('shapes', shapes);
+    await DB.bulkPut('structures', structures);
     await loadData();
     renderAll();
     fitAll();
@@ -1768,6 +2135,7 @@
         trails: [...state.trails.values()],
         points: [...state.points.values()],
         shapes: [...state.shapes.values()],
+        structures: [...state.structures.values()],
         photos: await Promise.all(photos.map(async ph => ({
           id: ph.id, pointId: ph.pointId, created: ph.created, dataUrl: await blobToDataURL(ph.blob),
         }))),
@@ -1806,7 +2174,7 @@
 
   async function wipeAll() {
     const ok = await confirmBox('Tout effacer ?',
-      `${plural(state.trails.size, 'sentier')}, ${plural(state.points.size, 'point')} (avec leurs photos) et ${plural(state.shapes.size, 'dessin')} seront supprimés définitivement de ce navigateur. Exportez une sauvegarde avant si besoin.`,
+      `${plural(state.trails.size, 'sentier')}, ${plural(state.points.size, 'point')} (avec leurs photos), ${plural(state.structures.size, 'ouvrage')} et ${plural(state.shapes.size, 'dessin')} seront supprimés définitivement de ce navigateur. Exportez une sauvegarde avant si besoin.`,
       'Tout effacer', true);
     if (!ok) return;
     if (state.mode) exitMode();
@@ -1819,10 +2187,11 @@
 
   /* ================= Démarrage ================= */
   async function loadData() {
-    const [trails, points, shapes] = await Promise.all([DB.getAll('trails'), DB.getAll('points'), DB.getAll('shapes')]);
+    const [trails, points, shapes, structures] = await Promise.all([DB.getAll('trails'), DB.getAll('points'), DB.getAll('shapes'), DB.getAll('structures')]);
     state.trails = new Map(trails.map(t => [t.id, t]));
     state.points = new Map(points.map(p => [p.id, p]));
     state.shapes = new Map(shapes.map(s => [s.id, s]));
+    state.structures = new Map(structures.map(s => [s.id, s]));
   }
 
   async function init() {
