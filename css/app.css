@@ -145,15 +145,17 @@ body.map-soft .leaflet-tile-pane { filter: saturate(.8) sepia(.06) hue-rotate(20
 .filters .row { display: flex; gap: 8px; }
 .filters .row > * { flex: 1; min-width: 0; }
 
-input[type=search], input[type=text], select, textarea {
+input[type=search], input[type=text], input[type=date], input[type=number], select, textarea {
   width: 100%; border: 1px solid #d5ded3; border-radius: 14px; padding: 11px 14px;
   background: var(--field); outline: none; font-size: 16px; /* pas de zoom auto sur iOS */
 }
 select { padding-right: 8px; }
+input[type=date] { -webkit-appearance: none; appearance: none; min-height: 46px; text-align: left; display: block; }
+input[type=date]::-webkit-date-and-time-value { text-align: left; margin: 0; }
 textarea { resize: vertical; min-height: 90px; }
 input:focus, select:focus, textarea:focus { border-color: var(--brand-2); background: var(--card); box-shadow: 0 0 0 3px var(--soft); }
 @media (min-width: 801px) {
-  input[type=search], input[type=text], select, textarea { font-size: 14.5px; }
+  input[type=search], input[type=text], input[type=date], input[type=number], select, textarea { font-size: 14.5px; }
 }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -479,3 +481,42 @@ body.theme-blason .dock { border-color: #f2a71b; }
 .link-btn:hover { background: var(--soft); color: var(--danger); }
 .two-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .two-cols label { display: block; margin-bottom: 6px; }
+
+/* ---------- Calendrier des travaux ---------- */
+.cal-late { font-size: 12.5px; font-weight: 700; color: var(--danger); margin-top: 2px; }
+.cal-nav { display: flex; align-items: center; gap: 6px; margin: 10px 0 6px; }
+.cal-nav b { flex: 1; text-align: center; font-size: 14.5px; text-transform: capitalize; }
+.cal-nav button {
+  border: 1px solid var(--line); background: var(--card); border-radius: 999px; height: 30px; min-width: 30px;
+  font-size: 17px; line-height: 1; color: var(--ink); padding: 0 8px;
+}
+.cal-nav .cal-today { font-size: 12px; font-weight: 600; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.cal-wd { text-align: center; font-size: 11px; font-weight: 700; color: var(--muted); padding: 2px 0 4px; }
+.cal-cell {
+  aspect-ratio: 1 / 1.05; border: 1px solid transparent; border-radius: 10px; background: var(--soft); padding: 3px 2px 2px;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between; min-width: 0; color: var(--ink);
+}
+.cal-cell.empty { background: none; }
+.cal-cell .n { font-size: 12.5px; font-weight: 600; line-height: 1.2; }
+.cal-cell .dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; min-height: 8px; max-width: 100%; }
+.cal-cell .dots i, .cal-legend i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); display: inline-block; }
+.cal-cell .dots i.sq, .cal-legend i.sq { border-radius: 2px; }
+.cal-cell .dots i.done { opacity: .35; }
+.cal-cell .dots em { font-size: 9px; font-style: normal; font-weight: 700; color: var(--muted); line-height: 7px; }
+.cal-cell.today { border-color: var(--brand); }
+.cal-cell.today .n { color: var(--brand); font-weight: 800; }
+.cal-cell.sel { background: var(--brand); color: #fff; }
+.cal-cell.sel .n { color: #fff; }
+.cal-cell.late { box-shadow: inset 0 0 0 1.5px var(--danger); }
+.cal-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 8px; font-size: 11px; color: var(--muted); }
+.cal-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.cal-day { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.cal-day-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cal-day-head b { font-size: 13.5px; text-transform: capitalize; }
+.cal-day-head .btn { padding: 6px 12px; font-size: 12.5px; }
+.cal-item { padding: 8px 10px; }
+.cal-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--c); flex: none; margin: 0 4px; }
+.cal-dot.sq { border-radius: 4px; }
+.cal-hint { margin: 8px 0 2px; }
+.late-txt { color: var(--danger); font-weight: 600; }

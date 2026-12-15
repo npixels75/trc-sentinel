@@ -184,6 +184,8 @@
     shapes: new Map(),
     structures: new Map(),
     placeKind: 'point',
+    placePreset: null,
+    cal: { y: new Date().getFullYear(), m: new Date().getMonth(), sel: null, color: localStorage.getItem('jalon.calColor') === 'category' ? 'category' : 'priority' },
     mode: null,      // null | 'place' | 'draw' | 'edit' | 'shape'
     draw: null,
     shape: null,
@@ -580,6 +582,7 @@
           const pr = PRIORITIES[p.priority];
           if (pr) meta.push(`<span class="dot" style="--c:${pr.color}"></span>${pr.label}`);
           if (p.category) meta.push(esc(p.category));
+          if (p.due) meta.push(isLateTask(p) ? `<span class="late-txt">prévu le ${fmtDate(Date.parse(p.due + 'T12:00:00'))}</span>` : `prévu le ${fmtDate(Date.parse(p.due + 'T12:00:00'))}`);
         } else meta.push(t.label);
         if (p.trailId && trailName(p.trailId)) meta.push(esc(trailName(p.trailId)));
         if (p.photoIds?.length) meta.push('📷 ' + p.photoIds.length);
@@ -679,6 +682,134 @@
       <div class="chart-foot"><span>${fmt(buckets[0].from)}</span><span>${fmt(buckets[n - 1].from)}</span></div>`;
   }
 
+  /* ================= Calendrier ================= */
+  const CAT_COLORS = {
+    'Arbre tombé': '#8b5a2b', 'Érosion': '#b45309', 'Eau / drainage': '#0284c7', 'Boue': '#78716c',
+    'Balisage / panneau': '#7c3aed', 'Passerelle / structure': '#0f766e', 'Végétation': '#16a34a',
+    'Déchets': '#db2777', 'Autre': '#64748b',
+  };
+  const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  const pad2 = n => String(n).padStart(2, '0');
+  const ymd = (y, m, d) => `${y}-${pad2(m + 1)}-${pad2(d)}`;
+  const isLateTask = p => isWork(p.type) && p.status !== 'termine' && p.due && p.due < today();
+
+  function taskColor(p) {
+    if (state.cal.color === 'category') return CAT_COLORS[p.category] || '#94a3b8';
+    return (PRIORITIES[p.priority] || PRIORITIES.moyenne).color;
+  }
+
+  // Éléments datés : tâches (date prévue) et prochaines inspections d'ouvrages.
+  function calendarItems() {
+    const byDay = new Map();
+    const add = (day, it) => { if (!byDay.has(day)) byDay.set(day, []); byDay.get(day).push(it); };
+    state.points.forEach(p => {
+      if (!isWork(p.type) || !p.due) return;
+      const done = p.status === 'termine';
+      add(p.due, {
+        kind: 'point', id: p.id, title: p.title || TYPES[p.type].label, color: taskColor(p), done, late: isLateTask(p),
+        sub: [PRIORITIES[p.priority]?.label, p.category, trailName(p.trailId)].filter(Boolean).join(' · '),
+        rank: done ? 9 : (PRIORITIES[p.priority]?.rank ?? 4),
+      });
+    });
+    state.structures.forEach(s => {
+      const due = inspectionDue(s);
+      if (!due.next) return;
+      add(due.next, {
+        kind: 'structure', id: s.id, title: 'Inspection : ' + structTitle(s), color: (CONDITIONS[s.condition] || CONDITIONS.bon).color,
+        done: false, late: due.state === 'retard', insp: true,
+        sub: [STRUCT_TYPES[s.kind]?.label, CONDITIONS[s.condition]?.label].filter(Boolean).join(' · '), rank: 5,
+      });
+    });
+    byDay.forEach(list => list.sort((a, b) => a.rank - b.rank));
+    return byDay;
+  }
+
+  function renderCalendar() {
+    const el = $('#calendar');
+    if (!el) return;
+    const c = state.cal;
+    const items = calendarItems();
+    const first = new Date(c.y, c.m, 1);
+    const lead = (first.getDay() + 6) % 7; // semaine commençant le lundi
+    const days = new Date(c.y, c.m + 1, 0).getDate();
+    const t = today();
+    const lateCount = [...state.points.values()].filter(isLateTask).length;
+    let cells = '';
+    for (let i = 0; i < lead; i++) cells += '<span class="cal-cell empty"></span>';
+    for (let d = 1; d <= days; d++) {
+      const key = ymd(c.y, c.m, d);
+      const list = items.get(key) || [];
+      const open = list.filter(it => !it.done);
+      const cls = ['cal-cell'];
+      if (key === t) cls.push('today');
+      if (key === c.sel) cls.push('sel');
+      if (open.some(it => it.late)) cls.push('late');
+      const dots = list.slice(0, 4).map(it =>
+        `<i class="${it.insp ? 'sq' : ''}${it.done ? ' done' : ''}" style="--c:${it.color}"></i>`).join('');
+      cells += `<button type="button" class="${cls.join(' ')}" data-cal-day="${key}" aria-label="${d} ${MONTHS[c.m]}${list.length ? ', ' + plural(list.length, 'élément') : ''}">
+        <span class="n">${d}</span><span class="dots">${dots}${list.length > 4 ? `<em>+${list.length - 4}</em>` : ''}</span></button>`;
+    }
+    const sel = c.sel ? (items.get(c.sel) || []) : [];
+    const selDate = c.sel ? new Date(c.sel + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) : '';
+    el.innerHTML = `
+      <div class="chart-head">
+        <div><h3>Calendrier des travaux</h3>
+          ${lateCount ? `<div class="cal-late">${plural(lateCount, 'tâche')} en retard</div>` : ''}</div>
+        <div class="period">
+          <button data-cal-color="priority" class="${c.color === 'priority' ? 'on' : ''}" title="Couleur selon la priorité">P</button>
+          <button data-cal-color="category" class="${c.color === 'category' ? 'on' : ''}" title="Couleur selon la catégorie">C</button>
+        </div>
+      </div>
+      <div class="cal-nav">
+        <button type="button" data-cal-nav="-1" aria-label="Mois précédent">‹</button>
+        <b>${MONTHS[c.m]} ${c.y}</b>
+        <button type="button" data-cal-nav="1" aria-label="Mois suivant">›</button>
+        <button type="button" class="cal-today" data-cal-nav="0">Aujourd'hui</button>
+      </div>
+      <div class="cal-grid">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => `<span class="cal-wd">${x}</span>`).join('')}${cells}</div>
+      <div class="cal-legend">${c.color === 'priority'
+        ? Object.values(PRIORITIES).map(p => `<span><i style="--c:${p.color}"></i>${p.label}</span>`).join('')
+        : Object.entries(CAT_COLORS).map(([k, v]) => `<span><i style="--c:${v}"></i>${esc(k)}</span>`).join('')}
+        <span><i class="sq" style="--c:#64748b"></i>Inspection</span></div>
+      ${c.sel ? `<div class="cal-day">
+        <div class="cal-day-head"><b>${esc(selDate)}</b>
+          <button type="button" class="btn" data-cal-add="${c.sel}">＋ Tâche ce jour</button></div>
+        ${sel.length ? sel.map(it => `<button class="item cal-item${it.done ? ' done' : ''}" data-kind="${it.kind}" data-id="${it.id}">
+            <span class="cal-dot ${it.insp ? 'sq' : ''}" style="--c:${it.color}"></span>
+            <span class="txt"><b>${esc(it.title)}</b><small>${esc(it.sub)}</small></span>
+            ${it.done ? '<span class="badge termine">Terminé</span>' : it.late ? '<span class="badge late">En retard</span>' : ''}
+          </button>`).join('') : '<p class="hint">Rien de prévu ce jour.</p>'}
+      </div>` : '<p class="hint cal-hint">Touchez un jour pour voir ses travaux. Ajoutez une « date prévue » dans la fiche d\'une tâche pour la placer ici.</p>'}`;
+  }
+
+  function bindCalendar() {
+    $('#calendar').addEventListener('click', async e => {
+      const c = state.cal;
+      const nav = e.target.closest('[data-cal-nav]');
+      if (nav) {
+        const n = Number(nav.dataset.calNav);
+        if (n === 0) { const d = new Date(); c.y = d.getFullYear(); c.m = d.getMonth(); c.sel = today(); } else {
+          const d = new Date(c.y, c.m + n, 1); c.y = d.getFullYear(); c.m = d.getMonth();
+        }
+        return renderCalendar();
+      }
+      const col = e.target.closest('[data-cal-color]');
+      if (col) { c.color = col.dataset.calColor; localStorage.setItem('jalon.calColor', c.color); return renderCalendar(); }
+      const day = e.target.closest('[data-cal-day]');
+      if (day) { c.sel = c.sel === day.dataset.calDay ? null : day.dataset.calDay; return renderCalendar(); }
+      const addBtn = e.target.closest('[data-cal-add]');
+      if (addBtn) {
+        if (state.mode || !(await guard())) return;
+        return startPlace('point', { type: 'tache', due: addBtn.dataset.calAdd });
+      }
+      const it = e.target.closest('.item[data-kind]');
+      if (it && !state.mode) {
+        closeSidebar();
+        if (it.dataset.kind === 'structure') openStructure(it.dataset.id); else openPoint(it.dataset.id);
+      }
+    });
+  }
+
   function renderAll() {
     renderShapes();
     renderTrails();
@@ -686,6 +817,7 @@
     renderPoints();
     renderList();
     renderStats();
+    renderCalendar();
   }
 
   /* ================= Modes (placement / tracé / édition) ================= */
@@ -729,10 +861,11 @@
   }
 
   // --- Placement d'un point ---
-  async function startPlace(kind) {
+  async function startPlace(kind, preset = null) {
     if (state.mode || !(await guard())) return;
     closeSidebar();
     if (kind) state.placeKind = kind;
+    state.placePreset = preset;
     setMode('place');
     renderPlaceBar();
   }
@@ -742,16 +875,18 @@
     showModebar(
       `<div class="tool-row"><button type="button" data-place-kind="point" class="${k === 'point' ? 'on' : ''}">${ICON.pin}<span>Point</span></button>` +
       `<button type="button" data-place-kind="structure" class="${k === 'structure' ? 'on' : ''}">${ICON.bridge}<span>Ouvrage</span></button></div>` +
-      `<b>${k === 'structure' ? 'Nouvel ouvrage' : 'Nouveau point'}</b> — touchez la carte à l'endroit voulu.`, [
+      `<b>${k === 'structure' ? 'Nouvel ouvrage' : state.placePreset?.due ? `Nouvelle tâche pour le ${fmtDate(Date.parse(state.placePreset.due + 'T12:00:00'))}` : 'Nouveau point'}</b> — touchez la carte à l'endroit voulu.`, [
         { label: 'Ma position', fn: () => withGPS(ll => placeAt(ll)) },
-        { label: 'Annuler', cls: 'ghost', fn: exitMode },
+        { label: 'Annuler', cls: 'ghost', fn: () => { state.placePreset = null; exitMode(); } },
       ]);
   }
 
   function placeAt(latlng) {
     const kind = state.placeKind;
     exitMode();
-    if (kind === 'structure') openStructureForm(null, latlng); else openPointForm(null, latlng);
+    const preset = state.placePreset;
+    state.placePreset = null;
+    if (kind === 'structure') openStructureForm(null, latlng); else openPointForm(null, latlng, preset);
   }
 
   // --- Tracé d'un sentier ---
@@ -1221,6 +1356,8 @@
           <select id="f-cat" data-field="category"><option value="">— Choisir —</option>
           ${CATEGORIES.map(c => `<option ${p.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
         <div class="field"><span class="label">Priorité</span>${seg('priority', PRIORITIES, p.priority)}</div>
+        <div class="field"><label for="f-due">Date prévue</label>
+          <input type="date" id="f-due" data-field="due" value="${esc(p.due || '')}"></div>
         <div class="field"><label for="f-status">Statut</label>
           <select id="f-status" data-field="status">${Object.entries(STATUSES).map(([k, v]) => `<option value="${k}" ${p.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
         ` : ''}
@@ -1273,6 +1410,7 @@
     if (!p.id) { p.id = uid(); p.created = now; }
     p.updated = now;
     if (isWork(p.type) && p.status === 'termine') p.doneAt = p.doneAt || now; else delete p.doneAt;
+    if (!isWork(p.type) || !p.due) delete p.due;
     p.trailId = p.trailId || null;
     try {
       const added = f.photos.filter(ph => ph.isNew).map(ph => ({ id: ph.id, pointId: p.id, blob: ph.blob, created: now }));
@@ -1949,6 +2087,7 @@
     $('#q-structures').addEventListener('input', e => { state.filters.qo = e.target.value.trim().toLowerCase(); renderStructures(); renderList(); });
     $('#f-struct-state').addEventListener('change', e => { state.filters.structState = e.target.value; renderStructures(); renderList(); });
     $('#btn-add-structure').addEventListener('click', () => startPlace('structure'));
+    bindCalendar();
     $('#q-shapes').addEventListener('input', e => { state.filters.qs = e.target.value.trim().toLowerCase(); renderShapes(); renderList(); });
     $('#f-status').addEventListener('change', e => { state.filters.status = e.target.value; renderPoints(); renderList(); });
     $('#f-sort').addEventListener('change', e => { state.filters.sort = e.target.value; renderList(); });
