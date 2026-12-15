@@ -632,7 +632,7 @@
       if (!arr.length) {
         list.innerHTML = state.structures.size
           ? '<div class="empty"><b>Aucun ouvrage ne correspond aux filtres.</b></div>'
-          : '<div class="empty"><b>Aucun ouvrage pour l\'instant.</b>Touchez « ＋ », choisissez « Ouvrage », puis la carte pour recenser une passerelle, un panneau, un escalier…</div>';
+          : '<div class="empty"><b>Aucun ouvrage pour l\'instant.</b>Touchez « ＋ Ouvrage » ci-dessus, puis la carte pour recenser une passerelle, un panneau, un escalier…</div>';
         return;
       }
       list.innerHTML = arr.map(({ s, due }) => {
@@ -655,7 +655,7 @@
       if (!arr.length) {
         list.innerHTML = state.shapes.size
           ? '<div class="empty"><b>Aucun dessin ne correspond à la recherche.</b></div>'
-          : '<div class="empty"><b>Aucun dessin pour l\'instant.</b>Touchez « Dessin » pour tracer une zone, une ligne, une flèche ou poser un texte sur la carte.</div>';
+          : '<div class="empty"><b>Aucun dessin pour l\'instant.</b>Touchez « Dessin » (sous ＋ sur smartphone) pour tracer une zone, une ligne, une flèche ou poser un texte sur la carte.</div>';
         return;
       }
       list.innerHTML = arr.map(s => {
@@ -707,7 +707,7 @@
       if (!arr.length) {
         list.innerHTML = state.trails.size
           ? '<div class="empty"><b>Aucun sentier ne correspond aux filtres.</b></div>'
-          : '<div class="empty"><b>Aucun sentier pour l\'instant.</b>Touchez « ✏️ Sentier » pour tracer, ou importez un fichier GPX / KML depuis le menu ⋯.</div>';
+          : '<div class="empty"><b>Aucun sentier pour l\'instant.</b>Touchez « Sentier » (sous ＋ sur smartphone) pour tracer, ou importez un fichier GPX / KML depuis le menu ⋯.</div>';
         return;
       }
       list.innerHTML = arr.map(t => {
@@ -2745,6 +2745,18 @@
     });
 
     // Outils carte
+    // Smartphone : le bouton ＋ déplie Point, Sentier et Dessin.
+    const toggleAdd = open => {
+      $('#dock-add').classList.toggle('open', open);
+      $('#btn-add').setAttribute('aria-expanded', String(open));
+      $('#btn-add').setAttribute('aria-label', open ? 'Fermer' : 'Ajouter');
+    };
+    $('#btn-add').addEventListener('click', () => toggleAdd(!$('#dock-add').classList.contains('open')));
+    $('#dock-add').addEventListener('click', () => toggleAdd(false));
+    document.addEventListener('pointerdown', e => {
+      if (!e.target.closest('#dock-add, #btn-add')) toggleAdd(false);
+    }, true);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') toggleAdd(false); });
     $('#btn-add-point').addEventListener('click', () => startPlace());
     $('#btn-draw').addEventListener('click', () => startDraw());
     $('#btn-shape').addEventListener('click', startShape);

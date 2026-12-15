@@ -626,3 +626,25 @@ body.theme-blason .dock { border-color: #f2a71b; }
   body.reporting .report-bar { display: none; }
   body.reporting .report-page { max-width: none; margin: 0; padding: 0; box-shadow: none; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
+
+/* ---------- Barre du bas : compacte sur smartphone, ＋ déplie les ajouts ---------- */
+.dock-add { display: contents; }
+@media (max-width: 800px) {
+  .not-mobile { display: none !important; }
+  .dock { gap: 8px; }
+  .dock > button, .dock > button.primary, .dock #btn-locate { width: 54px; padding: 0; }
+  #btn-add .i { width: 26px; height: 26px; stroke-width: 2.2; transition: transform .18s; }
+  #btn-add[aria-expanded="true"] .i { transform: rotate(45deg); }
+  .dock-add {
+    position: absolute; left: 50%; bottom: calc(100% + 12px); transform: translate(-50%, 8px);
+    display: flex; flex-direction: column; gap: 2px; padding: 7px; border-radius: 28px;
+    background: var(--brand); border: 2px solid #fff; box-shadow: var(--shadow);
+    visibility: hidden; opacity: 0; transition: opacity .15s, transform .15s, visibility .15s;
+  }
+  .dock-add.open { visibility: visible; opacity: 1; transform: translate(-50%, 0); }
+  .dock-add button, .dock-add button.primary { width: 100%; min-width: 150px; justify-content: flex-start; gap: 12px; padding: 0 20px; background: none; color: #fff; }
+  .dock-add button:active { background: rgba(255, 255, 255, .14) !important; }
+  .dock-add button span { display: inline; }
+}
+body.theme-blason .dock-add { border-color: #f2a71b; }
+@media (prefers-reduced-motion: reduce) { .dock-add, #btn-add .i { transition: none; } }
