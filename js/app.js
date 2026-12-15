@@ -21,6 +21,10 @@
     arrow: svg('<path d="M5 19 19 5M10 5h9v9"/>'),
     text: svg('<path d="M5 7V4.5h14V7M12 4.5V20M9 20h6"/>'),
     bridge: svg('<path d="M2.5 15.5h19M5 15.5v-2.5a7 7 0 0 1 14 0v2.5M9 15.5V11M15 15.5V11M12 15.5v-5"/><path d="M4 19h16"/>'),
+    clock: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>'),
+    hours: svg('<path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/>'),
+    check: svg('<path d="M4 7l1.5 1.5L8 6M4 16l1.5 1.5L8 15M11 7.5h9M11 16.5h9"/>'),
+    folder: svg('<path d="M3.5 6.5h6l2 2.5h9v10h-17z"/>'),
     pencil: svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'),
   };
 
@@ -80,6 +84,12 @@
     dangereux: { label: 'Dangereux', color: '#b91c1c' },
   };
   const INTERVALS = { 0: 'Aucune', 3: 'Tous les 3 mois', 6: 'Tous les 6 mois', 12: 'Tous les ans', 24: 'Tous les 2 ans' };
+  const CHECK_INTERVALS = { 0: 'Sans répétition', 1: 'Tous les mois', 3: 'Tous les 3 mois', 6: 'Tous les 6 mois', 12: 'Tous les ans' };
+  const CHECK_MODELS = {
+    mensuelle: { name: 'Tournée mensuelle', interval: 1, items: ['Balisage visible et en place', 'Aucun arbre en travers', 'Végétation ne gêne pas le passage', 'Pas d\'érosion ni de ravinement', 'Drainage et buses dégagés', 'Passerelles et barrières en bon état', 'Pas de déchets'] },
+    saison: { name: 'Ouverture de saison', interval: 12, items: ['Sentier dégagé sur toute sa longueur', 'Panneaux de départ lisibles', 'Balisage refait si besoin', 'Ouvrages inspectés', 'Bancs et tables en bon état', 'État du sentier mis à jour dans l\'app'] },
+    tempete: { name: 'Après tempête', interval: 0, items: ['Arbres tombés ou menaçants', 'Branches suspendues', 'Passerelles et berges', 'Coulées de boue ou éboulements', 'Accès et stationnement'] },
+  };
   const SHAPE_COLORS = ['#dc2626', '#f97316', '#eab308', '#16a34a', '#2563eb', '#7c3aed', '#111827'];
 
   /* ================= Utilitaires ================= */
@@ -183,6 +193,10 @@
     points: new Map(),
     shapes: new Map(),
     structures: new Map(),
+    projects: new Map(),
+    checklists: new Map(),
+    rounds: new Map(),
+    returnRound: null, // tournée à rouvrir après un signalement
     placeKind: 'point',
     placePreset: null,
     cal: { y: new Date().getFullYear(), m: new Date().getMonth(), sel: null, color: localStorage.getItem('jalon.calColor') === 'category' ? 'category' : 'priority' },
@@ -192,7 +206,7 @@
     edit: null,
     form: null,
     tab: 'points',
-    filters: { q: '', types: new Set(Object.keys(TYPES)), status: 'all', sort: 'priority', qt: '', trailStatus: 'all', qs: '', qo: '', structState: 'all' },
+    filters: { q: '', types: new Set(Object.keys(TYPES)), status: 'all', sort: 'priority', qt: '', trailStatus: 'all', qs: '', qo: '', structState: 'all', qp: '', qc: '' },
     gps: { watchId: null, latlng: null, acc: null, ts: 0 },
   };
 
@@ -458,6 +472,73 @@
     });
   }
 
+  /* ================= Heures, projets, checklists : calculs ================= */
+  const fmtDay = iso => iso ? fmtDate(Date.parse(iso + 'T12:00:00')) : '—';
+  const dayOf = ts => { const d = new Date(ts); return ymd(d.getFullYear(), d.getMonth(), d.getDate()); };
+  const fmtHours = h => `${(Math.round(h * 100) / 100).toLocaleString('fr-FR')} h`;
+  const entryHours = t => (Number(t.hours) || 0) * (Number(t.people) || 1);
+  const hoursOf = p => (p.times || []).reduce((s, t) => s + entryHours(t), 0);
+  const timeEntries = () => [...state.points.values()].flatMap(p =>
+    (p.times || []).map(t => ({ date: t.date, total: entryHours(t), trailId: p.trailId, pointId: p.id })));
+  // Ajoute n mois à une date AAAA-MM-JJ, en restant dans le mois visé (31 janvier + 1 mois = 28 février).
+  function addMonths(iso, n) {
+    const [y, m, d] = iso.split('-').map(Number);
+    const first = new Date(y, m - 1 + n, 1);
+    const last = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+    return ymd(first.getFullYear(), first.getMonth(), Math.min(d, last));
+  }
+  const progressBar = (done, total) => {
+    const pct = total ? Math.round(done / total * 100) : 0;
+    return `<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>`;
+  };
+
+  const projectName = id => (id && state.projects.get(id)?.name) || '';
+  const projectTasks = id => [...state.points.values()].filter(p => p.projectId === id && isWork(p.type));
+  function projectInfo(pr) {
+    const tasks = projectTasks(pr.id);
+    const done = tasks.filter(p => p.status === 'termine').length;
+    const total = tasks.length;
+    return {
+      tasks, done, total, pct: total ? Math.round(done / total * 100) : 0,
+      hours: tasks.reduce((s, p) => s + hoursOf(p), 0),
+      finished: total > 0 && done === total,
+      late: !!pr.due && pr.due < today() && done < total,
+    };
+  }
+
+  // Une checklist s'applique à des sentiers (identifiants) et/ou à tout le réseau ('all').
+  const checkTargets = c => (c.targets || []).filter(t => t === 'all' || state.trails.has(t));
+  const targetName = t => t === 'all' ? 'Tout le réseau' : trailName(t) || 'Sentier supprimé';
+  const roundProgress = r => ({ ok: r.items.filter(i => i.ok).length, total: r.items.length });
+  function checkStatus(c, target) {
+    const rounds = [...state.rounds.values()].filter(r => r.checklistId === c.id && r.target === target);
+    const open = rounds.filter(r => !r.doneAt).sort((a, b) => b.created - a.created)[0] || null;
+    const last = rounds.filter(r => r.doneAt).map(r => dayOf(r.doneAt)).sort().pop() || null;
+    const months = Number(c.interval) || 0;
+    const next = last && months ? addMonths(last, months) : null;
+    const t = today();
+    const todo = !last || (!!next && next <= t); // jamais faite, ou échéance atteinte
+    const label = open ? 'En cours' : !last ? 'À faire' : !next ? 'Faite' : next < t ? 'En retard' : next === t ? 'À faire' : 'À jour';
+    return { open, last, next, todo, label, late: !!next && next < t };
+  }
+  const checksTodo = () => [...state.checklists.values()].reduce((n, c) =>
+    n + checkTargets(c).filter(t => checkStatus(c, t).todo).length, 0);
+
+  // Fenêtre avec champs : les valeurs sont lues au clic sur le bouton principal, avant la fermeture.
+  async function formModal({ title, html, okLabel, read }) {
+    const m = $('#modal');
+    let out = null;
+    const onClick = e => {
+      if (e.target.closest('.modal-actions .primary')) out = read(m);
+    };
+    m.addEventListener('click', onClick, true);
+    const ok = await modal({
+      title, html, buttons: [{ label: 'Annuler', cls: 'ghost', value: false }, { label: okLabel, cls: 'primary', value: true }],
+    });
+    m.removeEventListener('click', onClick, true);
+    return ok ? out : null;
+  }
+
   /* ================= Rendu : points ================= */
   function pointIcon(p, sel) {
     const t = TYPES[p.type] || TYPES.poi;
@@ -476,9 +557,10 @@
     const f = state.filters;
     if (!f.types.has(p.type)) return false;
     if (f.status === 'open' && (!isWork(p.type) || p.status === 'termine')) return false;
-    if (f.status !== 'all' && f.status !== 'open' && (!isWork(p.type) || p.status !== f.status)) return false;
+    if (f.status === 'late' && !isLateTask(p)) return false;
+    if (!['all', 'open', 'late'].includes(f.status) && (!isWork(p.type) || p.status !== f.status)) return false;
     if (f.q) {
-      const hay = [p.title, p.description, p.category, trailName(p.trailId), TYPES[p.type]?.label].join(' ').toLowerCase();
+      const hay = [p.title, p.description, p.category, trailName(p.trailId), projectName(p.projectId), TYPES[p.type]?.label].join(' ').toLowerCase();
       if (!hay.includes(f.q)) return false;
     }
     return true;
@@ -514,8 +596,33 @@
     $('#count-trails').textContent = state.trails.size;
     $('#count-shapes').textContent = state.shapes.size;
     $('#count-structures').textContent = state.structures.size;
+    $('#count-projects').textContent = state.projects.size;
+    $('#count-checklists').textContent = state.checklists.size;
     const list = $('#list');
     const selId = state.form?.id;
+    if (state.tab === 'projects') {
+      const arr = [...state.projects.values()].filter(p => `${p.name} ${p.notes || ''}`.toLowerCase().includes(state.filters.qp))
+        .map(p => ({ p, i: projectInfo(p) })).sort((a, b) => a.i.finished - b.i.finished || a.p.name.localeCompare(b.p.name, 'fr'));
+      list.innerHTML = arr.length ? arr.map(({ p, i }) => `<button class="item col${p.id === selId ? ' sel' : ''}" data-kind="project" data-id="${p.id}">
+          <span class="proj-line"><b>${esc(p.name)}</b><span>${i.pct} %</span></span>${progressBar(i.done, i.total)}
+          <small>${i.done} / ${plural(i.total, 'tâche')}${i.hours ? ` · ${fmtHours(i.hours)}` : ''}${p.due ? ` · <span class="${i.late ? 'late-txt' : ''}">échéance ${fmtDay(p.due)}</span>` : ''}</small></button>`).join('')
+        : state.projects.size ? '<div class="empty"><b>Aucun projet ne correspond à la recherche.</b></div>'
+          : '<div class="empty"><b>Aucun projet pour l\'instant.</b>Un projet regroupe des tâches, par exemple « réfection du sentier du lac », et affiche leur avancement.</div>';
+      return;
+    }
+    if (state.tab === 'checklists') {
+      const arr = [...state.checklists.values()].filter(c => `${c.name} ${c.items.join(' ')}`.toLowerCase().includes(state.filters.qc))
+        .map(c => ({ c, st: checkTargets(c).map(t => checkStatus(c, t)) }))
+        .map(x => ({ ...x, todo: x.st.filter(s => s.todo).length, open: x.st.filter(s => s.open).length }))
+        .sort((a, b) => b.todo - a.todo || a.c.name.localeCompare(b.c.name, 'fr'));
+      list.innerHTML = arr.length ? arr.map(({ c, todo, open }) => `<button class="item${c.id === selId ? ' sel' : ''}" data-kind="checklist" data-id="${c.id}">
+          <span class="ico" style="--c:var(--brand)">${ICON.tasks}</span>
+          <span class="txt"><b>${esc(c.name)}</b><small>${plural(c.items.length, 'point')} · ${CHECK_INTERVALS[c.interval] || ''}${c.targets.includes('all') ? ' · tout le réseau' : ''}</small></span>
+          ${open ? `<span class="badge en_cours">${open} en cours</span>` : todo ? `<span class="badge soon">${todo} à faire</span>` : '<span class="badge termine">À jour</span>'}</button>`).join('')
+        : state.checklists.size ? '<div class="empty"><b>Aucune checklist ne correspond à la recherche.</b></div>'
+          : '<div class="empty"><b>Aucune checklist pour l\'instant.</b>Créez une liste de points à vérifier sentier par sentier : tournée mensuelle, ouverture de saison…</div>';
+      return;
+    }
     if (state.tab === 'structures') {
       const order = { retard: 0, jamais: 1, bientot: 2, ok: 3, none: 4 };
       const risk = { dangereux: 0, degrade: 1, surveiller: 2, bon: 3 };
@@ -624,15 +731,78 @@
   function renderStats() {
     const work = [...state.points.values()].filter(p => isWork(p.type) && p.status !== 'termine');
     const crit = work.filter(p => p.priority === 'critique').length;
-    const late = [...state.structures.values()].filter(needsInspection).length;
+    const insp = [...state.structures.values()].filter(needsInspection).length;
+    const late = work.filter(isLateTask).length;
+    const checks = checksTodo();
+    const projects = [...state.projects.values()].filter(p => !projectInfo(p).finished).length;
+    const month = dayOf(Date.now()).slice(0, 7);
+    const hours = timeEntries().filter(e => (e.date || '').startsWith(month)).reduce((s, e) => s + e.total, 0);
     let km = 0;
     state.trails.forEach(t => { km += trailLen(t); });
     $('#stat-cards').innerHTML =
       statCard(ICON.tasks, 'À faire', work.length) +
+      statCard(ICON.clock, 'En retard', late, late ? 'alert' : '') +
       statCard(ICON.alert, 'Critiques', crit, crit ? 'alert' : '') +
-      statCard(ICON.bridge, 'À inspecter', late, late ? 'alert' : '') +
+      statCard(ICON.bridge, 'À inspecter', insp, insp ? 'alert' : '') +
+      statCard(ICON.check, 'Checklists', checks, checks ? 'alert' : '') +
+      statCard(ICON.folder, 'Projets', projects) +
+      statCard(ICON.hours, 'Heures/mois', fmtHours(Math.round(hours * 10) / 10)) +
       statCard(ICON.ruler, 'Réseau', shortKm(km));
     renderChart();
+    renderBreakdown();
+    renderHours();
+    $('#more-stats').hidden = $('#breakdown').hidden && $('#hours').hidden;
+  }
+
+  // Barres horizontales avec libellé et valeur : la couleur n'est jamais la seule information.
+  function hbars(rows, fmt = v => v) {
+    const max = Math.max(...rows.map(r => r.value), 1);
+    return rows.map(r => `<div class="hbar" title="${esc(r.label)} : ${fmt(r.value)}"><span>${esc(r.label)}</span>
+      <div><i style="width:${r.value / max * 100}%;--c:${r.color || 'var(--brand-2)'}"></i></div><b>${fmt(r.value)}</b></div>`).join('');
+  }
+
+  // Répartition des travaux à faire : type, priorité, catégorie.
+  function renderBreakdown() {
+    const el = $('#breakdown');
+    const work = [...state.points.values()].filter(p => isWork(p.type) && p.status !== 'termine');
+    el.hidden = !work.length;
+    if (!work.length) return;
+    const count = fn => work.filter(fn).length;
+    const cats = CATEGORIES.map(c => ({ label: c, value: count(p => p.category === c) }));
+    cats.push({ label: 'Sans catégorie', value: count(p => !CATEGORIES.includes(p.category)) });
+    el.innerHTML = `<div class="chart-head"><h3>Travaux à faire : répartition</h3></div>
+      <h4>Par type</h4>${hbars(['probleme', 'tache'].map(k => ({ label: TYPES[k].label, value: count(p => p.type === k), color: TYPES[k].color })))}
+      <h4>Par priorité</h4>${hbars(Object.entries(PRIORITIES).map(([k, v]) => ({ label: v.label, value: count(p => p.priority === k), color: v.color })))}
+      <h4>Par catégorie</h4>${hbars(cats.filter(r => r.value).sort((a, b) => b.value - a.value))}`;
+  }
+
+  // Heures passées : six derniers mois, ou total par sentier.
+  function renderHours() {
+    const el = $('#hours');
+    const entries = timeEntries();
+    el.hidden = !entries.length;
+    if (!entries.length) return;
+    const byTrail = state.hoursView === 'T';
+    const now = new Date();
+    const month = dayOf(now).slice(0, 7);
+    const sum = list => list.reduce((s, e) => s + e.total, 0);
+    let rows;
+    if (byTrail) {
+      const map2 = new Map();
+      entries.forEach(e => { const k = trailName(e.trailId) || 'Sans sentier'; map2.set(k, (map2.get(k) || 0) + e.total); });
+      rows = [...map2].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value);
+      if (rows.length > 8) rows = [...rows.slice(0, 7), { label: 'Autres sentiers', value: rows.slice(7).reduce((s, r) => s + r.value, 0) }];
+    } else {
+      rows = [5, 4, 3, 2, 1, 0].map(i => {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const key = ymd(d.getFullYear(), d.getMonth(), 1).slice(0, 7);
+        return { label: d.toLocaleDateString('fr-FR', { month: 'short', year: '2-digit' }), value: sum(entries.filter(e => (e.date || '').startsWith(key))) };
+      });
+    }
+    el.innerHTML = `<div class="chart-head"><div><h3>Heures passées</h3>
+        <div class="big">${fmtHours(byTrail ? sum(entries) : sum(entries.filter(e => (e.date || '').startsWith(month))))}<small>${byTrail ? 'au total' : 'ce mois'}</small></div></div>
+        <div class="period wide"><button data-hours="M" class="${byTrail ? '' : 'on'}">Mois</button><button data-hours="T" class="${byTrail ? 'on' : ''}">Sentier</button></div></div>
+      ${hbars(rows, fmtHours)}`;
   }
 
   // Histogramme des signalements créés (12 dernières semaines ou 12 derniers mois).
@@ -720,6 +890,10 @@
         sub: [STRUCT_TYPES[s.kind]?.label, CONDITIONS[s.condition]?.label].filter(Boolean).join(' · '), rank: 5,
       });
     });
+    state.checklists.forEach(c => checkTargets(c).forEach(t => {
+      const st = checkStatus(c, t);
+      if (st.next) add(st.next, { kind: 'checklist', id: c.id, title: c.name, color: '#475569', done: false, late: st.late, insp: true, sub: targetName(t), rank: 6 });
+    }));
     byDay.forEach(list => list.sort((a, b) => a.rank - b.rank));
     return byDay;
   }
@@ -770,7 +944,7 @@
       <div class="cal-legend">${c.color === 'priority'
         ? Object.values(PRIORITIES).map(p => `<span><i style="--c:${p.color}"></i>${p.label}</span>`).join('')
         : Object.entries(CAT_COLORS).map(([k, v]) => `<span><i style="--c:${v}"></i>${esc(k)}</span>`).join('')}
-        <span><i class="sq" style="--c:#64748b"></i>Inspection</span>
+        <span><i class="sq" style="--c:#64748b"></i>Inspection / checklist</span>
         <button type="button" class="link-btn cal-ics" data-cal-ics>Exporter vers un agenda (.ics)</button></div>
       ${c.sel ? `<div class="cal-day">
         <div class="cal-day-head"><b>${esc(selDate)}</b>
@@ -811,7 +985,7 @@
       const it = e.target.closest('.item[data-kind]');
       if (it && !state.mode) {
         closeSidebar();
-        if (it.dataset.kind === 'structure') openStructure(it.dataset.id); else openPoint(it.dataset.id);
+        openItem(it.dataset.kind, it.dataset.id);
       }
     });
   }
@@ -883,8 +1057,16 @@
       `<button type="button" data-place-kind="structure" class="${k === 'structure' ? 'on' : ''}">${ICON.bridge}<span>Ouvrage</span></button></div>` +
       `<b>${k === 'structure' ? 'Nouvel ouvrage' : state.placePreset?.due ? `Nouvelle tâche pour le ${fmtDate(Date.parse(state.placePreset.due + 'T12:00:00'))}` : 'Nouveau point'}</b> — touchez la carte à l'endroit voulu.`, [
         { label: 'Ma position', fn: () => withGPS(ll => placeAt(ll)) },
-        { label: 'Annuler', cls: 'ghost', fn: () => { state.placePreset = null; exitMode(); } },
+        { label: 'Annuler', cls: 'ghost', fn: cancelPlace },
       ]);
+  }
+
+  function cancelPlace() {
+    state.placePreset = null;
+    exitMode();
+    const round = state.returnRound;
+    state.returnRound = null;
+    if (round) openRound(round);
   }
 
   function placeAt(latlng) {
@@ -1259,6 +1441,7 @@
   function closePanel() {
     const f = state.form;
     state.form = null;
+    state.returnRound = null;
     $('#panel').hidden = true;
     document.body.classList.remove('panel-open');
     $('#panel').innerHTML = '';
@@ -1280,8 +1463,10 @@
     if (!f) return;
     const body = $('#panel .panel-body');
     const scroll = body ? body.scrollTop : 0;
-    $('#panel').innerHTML = f.kind === 'point' ? pointFormHTML(f) : f.kind === 'shape' ? shapeFormHTML(f)
-      : f.kind === 'structure' ? structureFormHTML(f) : trailFormHTML(f);
+    $('#panel').innerHTML = ({
+      point: pointFormHTML, shape: shapeFormHTML, structure: structureFormHTML, trail: trailFormHTML,
+      project: projectFormHTML, checklist: checklistFormHTML, round: roundFormHTML,
+    })[f.kind](f);
     const nb = $('#panel .panel-body');
     if (nb) nb.scrollTop = scroll;
   }
@@ -1313,6 +1498,7 @@
     if (id) {
       p = { ...state.points.get(id) };
       p.photoIds = [...(p.photoIds || [])];
+      if (p.times) p.times = p.times.map(t => ({ ...t }));
     } else {
       const lat = Geo.round6(latlng.lat), lng = Geo.round6(latlng.lng);
       p = {
@@ -1321,10 +1507,11 @@
       };
     }
     const photos = [];
+    const after = new Set(p.afterIds || []);
     for (const pid of p.photoIds) {
       try {
         const ph = await DB.get('photos', pid);
-        if (ph) photos.push({ id: pid, blob: ph.blob, url: URL.createObjectURL(ph.blob), isNew: false });
+        if (ph) photos.push({ id: pid, blob: ph.blob, url: URL.createObjectURL(ph.blob), isNew: false, stage: after.has(pid) ? 'apres' : 'avant' });
       } catch (_) { /* photo manquante */ }
     }
     state.form = { kind: 'point', id: id || null, data: p, photos, removed: [], dirty: !id };
@@ -1353,7 +1540,7 @@
       <div class="panel-head"><button class="round-btn" data-act="close" aria-label="Fermer">${ICON.back}</button>
         <h2>${f.id ? esc(p.title || t.label) : 'Nouveau point'}</h2></div>
       <div class="panel-body">
-        ${f.photos.length ? `<div class="hero"><img src="${f.photos[0].url}" alt="" data-act="view" data-pid="${f.photos[0].id}"></div>` : ''}
+        ${pointHeroHTML(f)}
         <div class="field"><span class="label">Type</span>${seg('type', TYPES, p.type)}</div>
         <div class="field"><label for="f-title">Titre</label>
           <input type="text" id="f-title" data-field="title" value="${esc(p.title)}" placeholder="${work ? 'Ex. : arbre en travers du sentier' : 'Ex. : belvédère, source…'}"></div>
@@ -1366,18 +1553,17 @@
           <input type="date" id="f-due" data-field="due" value="${esc(p.due || '')}"></div>
         <div class="field"><label for="f-status">Statut</label>
           <select id="f-status" data-field="status">${Object.entries(STATUSES).map(([k, v]) => `<option value="${k}" ${p.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+        ${state.projects.size ? `<div class="field"><label for="f-proj">Projet</label>
+          <select id="f-proj" data-field="projectId"><option value="">— Aucun —</option>
+          ${[...state.projects.values()].sort((a, b) => a.name.localeCompare(b.name, 'fr')).map(pr => `<option value="${pr.id}" ${p.projectId === pr.id ? 'selected' : ''}>${esc(pr.name)}</option>`).join('')}</select></div>` : ''}
+        ${timesHTML(p)}
         ` : ''}
         <div class="field"><label for="f-trail">Sentier</label>
           <select id="f-trail" data-field="trailId"><option value="">— Aucun —</option>
           ${trails.map(tr => `<option value="${tr.id}" ${p.trailId === tr.id ? 'selected' : ''}>${esc(tr.name || 'Sentier sans nom')}</option>`).join('')}</select></div>
         <div class="field"><label for="f-desc">Description</label>
           <textarea id="f-desc" data-field="description" rows="4" placeholder="Détails, matériel nécessaire, accès…">${esc(p.description)}</textarea></div>
-        <div class="field"><span class="label">Photos</span>
-          <div class="photos">
-            ${f.photos.map(ph => `<div class="thumb"><img src="${ph.url}" alt="" data-act="view" data-pid="${ph.id}">
-              <button type="button" data-act="rm-photo" data-pid="${ph.id}" aria-label="Retirer la photo">✕</button></div>`).join('')}
-            <label class="add-photo">＋ Ajouter<br>une photo<input type="file" accept="image/*" multiple hidden data-act-file="photos"></label>
-          </div></div>
+        ${pointPhotosHTML(f)}
         <div class="field"><span class="label">Position</span>
           <div class="pos"><span id="pos-text">${fmtPos(p.lat, p.lng)}</span>
             <button type="button" class="btn" data-act="pos-gps">Ma position</button></div>
@@ -1392,13 +1578,14 @@
       </div>`;
   }
 
-  async function addPhotos(files) {
+  async function addPhotos(files, stage) {
     const f = state.form;
     if (!f || (f.kind !== 'point' && f.kind !== 'structure')) return;
+    f.dirty = true;
     for (const file of files) {
       try {
         const blob = await compressImage(file);
-        f.photos.push({ id: uid(), blob, url: URL.createObjectURL(blob), isNew: true });
+        f.photos.push({ id: uid(), blob, url: URL.createObjectURL(blob), isNew: true, stage: stage === 'apres' ? 'apres' : 'avant' });
         f.dirty = true;
       } catch (err) {
         toast(err.message, 'error');
@@ -1417,12 +1604,15 @@
     p.updated = now;
     if (isWork(p.type) && p.status === 'termine') p.doneAt = p.doneAt || now; else delete p.doneAt;
     if (!isWork(p.type) || !p.due) delete p.due;
+    if (!isWork(p.type) || !p.projectId) delete p.projectId;
+    if (!p.times?.length) delete p.times;
     p.trailId = p.trailId || null;
     try {
       const added = f.photos.filter(ph => ph.isNew).map(ph => ({ id: ph.id, pointId: p.id, blob: ph.blob, created: now, updated: now }));
       await DB.bulkPut('photos', added);
       await DB.del('photos', f.removed);
       p.photoIds = f.photos.map(ph => ph.id);
+      p.afterIds = isWork(p.type) ? f.photos.filter(ph => ph.stage === 'apres').map(ph => ph.id) : [];
       await DB.put('points', p);
     } catch (err) {
       toast('Échec de l\'enregistrement : ' + (err.name === 'QuotaExceededError' ? 'stockage plein' : err.message), 'error');
@@ -1430,9 +1620,11 @@
     }
     state.points.set(p.id, p);
     f.dirty = false;
+    const round = state.returnRound;
     closePanel();
     toast('Point enregistré');
     requestPersist();
+    if (round) openRound(round);
   }
 
   async function deletePoint() {
@@ -1445,6 +1637,367 @@
     closePanel();
     toast('Point supprimé');
   }
+
+  /* ---------- Heures passées sur une tâche ---------- */
+  function timesHTML(p) {
+    const times = [...(p.times || [])].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    return `<div class="insp-box">
+      <div class="insp-head"><b>Heures passées</b><span class="due">${times.length ? `Total : ${fmtHours(hoursOf(p))}` : 'Aucune heure saisie'}</span></div>
+      <div class="actions-row"><button type="button" class="btn" data-act="add-time">＋ Ajouter du temps</button></div>
+      ${times.length ? `<ul class="insp-list">${times.map(t => `<li><div class="insp-line"><b>${fmtDay(t.date)}</b>
+          <span class="badge">${fmtHours(Number(t.hours))}${t.people > 1 ? ` × ${t.people} pers.` : ''}</span>
+          ${t.who ? `<small>${esc(t.who)}</small>` : ''}
+          <button type="button" class="link-btn" data-act="rm-time" data-tid="${t.id}" aria-label="Supprimer ce temps">✕</button></div>
+          ${t.note ? `<p>${esc(t.note)}</p>` : ''}</li>`).join('')}</ul>` : ''}
+    </div>`;
+  }
+
+  async function addTime() {
+    const f = state.form;
+    const who = localStorage.getItem('jalon.inspector') || '';
+    const t = await formModal({
+      title: 'Ajouter du temps', okLabel: 'Ajouter',
+      html: `<div class="modal-fields">
+        <div class="field"><label for="t-date">Date</label><input type="date" id="t-date" value="${today()}"></div>
+        <div class="two-cols">
+          <div><label for="t-hours">Durée (heures)</label><input type="text" inputmode="decimal" id="t-hours" placeholder="1,5"></div>
+          <div><label for="t-people">Personnes</label><input type="text" inputmode="numeric" id="t-people" value="1"></div>
+        </div>
+        <div class="field"><label for="t-who">Qui</label><input type="text" id="t-who" value="${esc(who)}" placeholder="Nom ou équipe"></div>
+        <div class="field"><label for="t-note">Remarque</label><input type="text" id="t-note" placeholder="Facultatif"></div></div>`,
+      read: m => ({
+        date: $('#t-date', m).value || today(), hours: parseFloat($('#t-hours', m).value.replace(',', '.')),
+        people: Math.max(1, parseInt($('#t-people', m).value, 10) || 1),
+        who: $('#t-who', m).value.trim(), note: $('#t-note', m).value.trim(),
+      }),
+    });
+    if (!t || state.form !== f) return;
+    if (!(t.hours > 0)) { toast('Indiquez une durée en heures, par exemple 1,5.', 'error'); return; }
+    if (t.who) localStorage.setItem('jalon.inspector', t.who);
+    f.data.times = [...(f.data.times || []), { id: uid(), ...t }];
+    f.dirty = true;
+    renderForm();
+  }
+
+  /* ---------- Photos d'un point (avant / après pour les travaux) ---------- */
+  const thumbHTML = (ph, stage) => `<div class="thumb"><img src="${ph.url}" alt="" data-act="view" data-pid="${ph.id}">
+    <button type="button" data-act="rm-photo" data-pid="${ph.id}" aria-label="Retirer la photo">✕</button>
+    ${stage ? `<button type="button" class="move" data-act="stage-photo" data-pid="${ph.id}" aria-label="Déplacer vers « ${stage === 'apres' ? 'avant' : 'après'} »">⇄</button>` : ''}</div>`;
+  const addPhotoHTML = (stage = '') => `<label class="add-photo">＋ Ajouter<br>une photo<input type="file" accept="image/*" multiple hidden data-act-file="photos" data-stage="${stage}"></label>`;
+
+  function pointPhotosHTML(f) {
+    if (!isWork(f.data.type)) {
+      return `<div class="field"><span class="label">Photos</span><div class="photos">${f.photos.map(ph => thumbHTML(ph)).join('')}${addPhotoHTML()}</div></div>`;
+    }
+    const block = (stage, label, hint) => `<div class="field"><span class="label">${label}</span>
+      <div class="photos">${f.photos.filter(ph => (ph.stage === 'apres') === (stage === 'apres')).map(ph => thumbHTML(ph, stage)).join('')}${addPhotoHTML(stage)}</div>
+      ${hint ? `<span class="hint">${hint}</span>` : ''}</div>`;
+    const noProof = f.data.status === 'termine' && !f.photos.some(ph => ph.stage === 'apres');
+    return block('avant', 'Photos avant travaux') + block('apres', 'Photos après travaux', noProof ? 'Ajoutez une photo « après » comme preuve de réparation.' : '');
+  }
+
+  function pointHeroHTML(f) {
+    if (!f.photos.length) return '';
+    const img = ph => `<img src="${ph.url}" alt="" data-act="view" data-pid="${ph.id}">`;
+    const after = f.photos.find(ph => ph.stage === 'apres'), before = f.photos.find(ph => ph.stage !== 'apres');
+    if (isWork(f.data.type) && before && after) {
+      return `<div class="compare"><figure>${img(before)}<figcaption>Avant</figcaption></figure><figure>${img(after)}<figcaption>Après</figcaption></figure></div>`;
+    }
+    return `<div class="hero">${img(f.photos[0])}</div>`;
+  }
+
+  /* ---------- Formulaire projet ---------- */
+  const taskRow = p => `<button type="button" class="item${p.status === 'termine' ? ' done' : ''}" data-act="open-item" data-kind="point" data-id="${p.id}">
+      <span class="ico" style="--c:${TYPES[p.type].color}">${TYPES[p.type].icon}</span>
+      <span class="txt"><b>${esc(p.title || TYPES[p.type].label)}</b><small>${[PRIORITIES[p.priority]?.label, esc(trailName(p.trailId)), hoursOf(p) ? fmtHours(hoursOf(p)) : ''].filter(Boolean).join(' · ')}</small></span>
+      <span class="badge ${p.status}">${STATUSES[p.status] || ''}</span></button>`;
+
+  async function openProject(id) {
+    if (!(await guard())) return;
+    const pr = id ? { ...state.projects.get(id) } : { id: null, name: '', due: '', notes: '' };
+    state.form = { kind: 'project', id: id || null, data: pr, dirty: !id };
+    renderForm();
+    openPanel();
+    renderList();
+    if (id) fitCoords(projectTasks(id).map(p => [p.lat, p.lng]));
+  }
+
+  function projectFormHTML(f) {
+    const pr = f.data;
+    const i = f.id ? projectInfo(pr) : null;
+    return `
+      <div class="panel-head"><button class="round-btn" data-act="close" aria-label="Fermer">${ICON.back}</button>
+        <h2>${f.id ? esc(pr.name) : 'Nouveau projet'}</h2></div>
+      <div class="panel-body">
+        ${i ? `<div class="proj-sum"><div class="proj-line"><b>${i.pct} %</b><span>${i.done} / ${plural(i.total, 'tâche')} terminée${i.total > 1 ? 's' : ''}${i.hours ? ` · ${fmtHours(i.hours)}` : ''}</span></div>${progressBar(i.done, i.total)}</div>` : ''}
+        <div class="field"><label for="f-pname">Nom</label>
+          <input type="text" id="f-pname" data-field="name" value="${esc(pr.name)}" placeholder="Ex. : réfection du sentier du lac"></div>
+        <div class="field"><label for="f-pdue">Échéance</label>
+          <input type="date" id="f-pdue" data-field="due" value="${esc(pr.due || '')}"></div>
+        <div class="field"><label for="f-pnotes">Notes</label>
+          <textarea id="f-pnotes" data-field="notes" rows="3" placeholder="Objectif, partenaires, budget…">${esc(pr.notes)}</textarea></div>
+        <div class="field"><span class="label">Tâches du projet</span>
+          <div class="actions-row">
+            <button type="button" class="btn" data-act="proj-new-task">＋ Nouvelle tâche</button>
+            <button type="button" class="btn" data-act="proj-add-tasks">Ajouter des tâches existantes</button>
+          </div>
+          ${i?.total ? `<div class="list">${[...i.tasks].sort(sortPoints).map(taskRow).join('')}</div>` : '<span class="hint">Aucune tâche pour l\'instant.</span>'}</div>
+        ${f.id ? `<div class="meta">Créé le ${fmtDateTime(pr.created)} · modifié le ${fmtDateTime(pr.updated)}</div>` : ''}
+      </div>
+      ${footHTML(f)}`;
+  }
+
+  const footHTML = f => `<div class="panel-foot">
+        ${f.id ? '<button class="btn ghost danger-text" data-act="delete">Supprimer</button>' : ''}
+        <span class="spacer"></span>
+        <button class="btn ghost" data-act="close">Annuler</button>
+        <button class="btn primary" data-act="save">Enregistrer</button>
+      </div>`;
+
+  // Enregistre une fiche simple (projet, checklist, tournée) sans fermer le panneau. Renvoie l'id ou null.
+  async function saveRecord(store, f, record) {
+    const now = Date.now();
+    if (!record.id) { record.id = uid(); record.created = now; }
+    record.updated = now;
+    try {
+      await DB.put(store, record);
+    } catch (err) {
+      toast('Échec de l\'enregistrement : ' + err.message, 'error');
+      return null;
+    }
+    state[store].set(record.id, structuredClone(record));
+    f.id = record.id;
+    f.dirty = false;
+    requestPersist();
+    return record.id;
+  }
+
+  async function saveProject() {
+    const f = state.form;
+    f.data.name = (f.data.name || '').trim() || `Projet ${state.projects.size + (f.id ? 0 : 1)}`;
+    if (!f.data.due) delete f.data.due;
+    return saveRecord('projects', f, f.data);
+  }
+
+  async function deleteProject() {
+    const pr = state.form.data;
+    const linked = [...state.points.values()].filter(p => p.projectId === pr.id);
+    if (!(await confirmBox('Supprimer ce projet ?', `« ${esc(pr.name)} » sera supprimé. ${linked.length ? `${plural(linked.length, 'tâche')} conservée${linked.length > 1 ? 's' : ''}, sans projet.` : ''}`, 'Supprimer', true))) return;
+    const now = Date.now();
+    linked.forEach(p => { delete p.projectId; p.updated = now; });
+    await DB.bulkPut('points', linked);
+    await DB.del('projects', pr.id);
+    state.projects.delete(pr.id);
+    state.form.dirty = false;
+    closePanel();
+    toast('Projet supprimé');
+  }
+
+  async function projectAddTasks() {
+    const id = await saveProject();
+    if (!id) return;
+    const f = state.form;
+    const free = [...state.points.values()].filter(p => isWork(p.type) && !p.projectId).sort(sortPoints);
+    if (!free.length) { renderForm(); toast('Toutes les tâches sont déjà dans un projet.'); return; }
+    const ids = await formModal({
+      title: 'Ajouter des tâches', okLabel: 'Ajouter',
+      html: `<div class="check-list">${free.map(p => `<label class="check"><input type="checkbox" value="${p.id}"><span>${esc(p.title || TYPES[p.type].label)}
+        <small>${[STATUSES[p.status], esc(trailName(p.trailId))].filter(Boolean).join(' · ')}</small></span></label>`).join('')}</div>`,
+      read: m => [...m.querySelectorAll('.check input:checked')].map(i => i.value),
+    });
+    if (ids?.length) {
+      const now = Date.now();
+      const list = ids.map(pid => state.points.get(pid)).filter(Boolean);
+      list.forEach(p => { p.projectId = id; p.updated = now; });
+      await DB.bulkPut('points', list);
+      toast(`${plural(list.length, 'tâche')} ajoutée${list.length > 1 ? 's' : ''} au projet`);
+    }
+    if (state.form === f) renderForm();
+    renderList(); renderStats();
+  }
+
+  /* ---------- Formulaire checklist (modèle) ---------- */
+  async function openChecklist(id) {
+    if (!(await guard())) return;
+    const cur = id ? state.checklists.get(id) : null;
+    const c = cur ? structuredClone(cur) : { id: null, name: '', interval: 1, items: [], targets: ['all'], notes: '' };
+    state.form = { kind: 'checklist', id: id || null, data: c, itemsText: c.items.join('\n'), dirty: !id };
+    renderForm();
+    openPanel();
+    renderList();
+  }
+
+  function checkRowHTML(c, target, label) {
+    const st = checkStatus(c, target);
+    const info = [st.last ? `faite le ${fmtDay(st.last)}` : 'jamais faite', st.next ? `prochaine le ${fmtDay(st.next)}` : ''].filter(Boolean).join(' · ');
+    return `<div class="check-row"><span class="txt"><b>${esc(label)}</b><small>${info}</small></span>
+      <span class="badge ${st.open ? 'en_cours' : st.late ? 'late' : st.todo ? 'soon' : 'termine'}">${st.label}</span>
+      <button type="button" class="btn${st.todo || st.open ? ' primary' : ''}" data-act="start-round" data-cid="${c.id}" data-target="${esc(target)}">${st.open ? 'Reprendre' : 'Commencer'}</button></div>`;
+  }
+
+  function checklistFormHTML(f) {
+    const c = f.data;
+    const trails = [...state.trails.values()].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr'));
+    const saved = f.id ? state.checklists.get(f.id) : null;
+    const targets = saved ? checkTargets(saved) : [];
+    const history = f.id ? [...state.rounds.values()].filter(r => r.checklistId === f.id && r.doneAt).sort((a, b) => b.doneAt - a.doneAt).slice(0, 12) : [];
+    const box = (v, label) => `<label class="check"><input type="checkbox" data-target-check="${esc(v)}" ${c.targets.includes(v) ? 'checked' : ''}><span>${esc(label)}</span></label>`;
+    return `
+      <div class="panel-head"><button class="round-btn" data-act="close" aria-label="Fermer">${ICON.back}</button>
+        <h2>${f.id ? esc(c.name) : 'Nouvelle checklist'}</h2></div>
+      <div class="panel-body">
+        ${saved ? `<div class="field"><span class="label">Tournées</span>
+          ${targets.length ? targets.map(t => checkRowHTML(saved, t, targetName(t))).join('') : '<span class="hint">Cochez au moins un sentier ci-dessous, puis enregistrez.</span>'}</div>` : `
+        <div class="field"><span class="label">Partir d'un modèle</span>
+          <div class="actions-row">${Object.entries(CHECK_MODELS).map(([k, m]) => `<button type="button" class="btn" data-act="check-model" data-model="${k}">${m.name}</button>`).join('')}</div></div>`}
+        <div class="field"><label for="f-cname">Nom</label>
+          <input type="text" id="f-cname" data-field="name" value="${esc(c.name)}" placeholder="Ex. : tournée mensuelle"></div>
+        <div class="field"><label for="f-cint">Répétition</label>
+          <select id="f-cint" data-field="interval">${Object.entries(CHECK_INTERVALS).map(([k, v]) => `<option value="${k}" ${String(c.interval) === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+        <div class="field"><label for="f-citems">À vérifier (une ligne par point)</label>
+          <textarea id="f-citems" data-items rows="7" placeholder="Balisage visible&#10;Arbres en travers&#10;Passerelles en bon état">${esc(f.itemsText)}</textarea></div>
+        <div class="field"><span class="label">Sentiers concernés</span>
+          <div class="check-list">${box('all', 'Tout le réseau (une seule tournée)')}${trails.map(t => box(t.id, t.name || 'Sentier sans nom')).join('')}</div></div>
+        ${history.length ? `<div class="field"><span class="label">Historique</span><div class="list">${history.map(r => {
+          const p = roundProgress(r);
+          return `<button type="button" class="item" data-act="open-item" data-kind="round" data-id="${r.id}">
+            <span class="txt"><b>${fmtDate(r.doneAt)}</b><small>${esc(r.target === 'all' ? 'Tout le réseau' : trailName(r.target) || r.targetName)}${r.who ? ' · ' + esc(r.who) : ''}</small></span>
+            <span class="badge ${p.ok === p.total ? 'termine' : 'soon'}">${p.ok} / ${p.total}</span></button>`;
+        }).join('')}</div></div>` : ''}
+      </div>
+      ${footHTML(f)}`;
+  }
+
+  async function saveChecklist() {
+    const f = state.form;
+    const c = f.data;
+    c.name = (c.name || '').trim() || 'Checklist';
+    c.interval = Number(c.interval) || 0;
+    c.items = f.itemsText.split('\n').map(x => x.trim()).filter(Boolean);
+    if (!c.items.length) { toast('Ajoutez au moins un point à vérifier.', 'error'); return null; }
+    if (!c.targets.length) { toast('Cochez au moins un sentier, ou « Tout le réseau ».', 'error'); return null; }
+    return saveRecord('checklists', f, c);
+  }
+
+  async function deleteChecklist() {
+    const c = state.form.data;
+    const rounds = [...state.rounds.values()].filter(r => r.checklistId === c.id).map(r => r.id);
+    if (!(await confirmBox('Supprimer cette checklist ?', `« ${esc(c.name)} »${rounds.length ? ` et son historique (${plural(rounds.length, 'tournée')})` : ''} seront supprimés définitivement.`, 'Supprimer', true))) return;
+    await DB.del('rounds', rounds);
+    await DB.del('checklists', c.id);
+    rounds.forEach(id => state.rounds.delete(id));
+    state.checklists.delete(c.id);
+    state.form.dirty = false;
+    closePanel();
+    toast('Checklist supprimée');
+  }
+
+  /* ---------- Tournée : une checklist en cours ou terminée ---------- */
+  function startRound(checklistId, target) {
+    const c = state.checklists.get(checklistId);
+    if (!c) return;
+    const open = checkStatus(c, target).open;
+    showRound(open ? structuredClone(open) : {
+      id: null, checklistId, target, name: c.name, targetName: targetName(target),
+      items: c.items.map(text => ({ text, ok: false })), who: localStorage.getItem('jalon.inspector') || '', notes: '',
+    });
+  }
+  async function openRound(id) {
+    if (!state.rounds.has(id) || !(await guard())) return;
+    showRound(structuredClone(state.rounds.get(id)));
+  }
+  function showRound(r) {
+    state.form = { kind: 'round', id: r.id, data: r, dirty: false };
+    renderForm();
+    openPanel();
+    renderList();
+    const t = state.trails.get(r.target);
+    if (t) fitCoords(t.coords);
+  }
+
+  function roundFormHTML(f) {
+    const r = f.data;
+    const p = roundProgress(r);
+    const ro = r.doneAt ? 'disabled' : '';
+    return `
+      <div class="panel-head"><button class="round-btn" data-act="close" aria-label="Fermer">${ICON.back}</button>
+        <h2>${esc(r.name)}</h2></div>
+      <div class="panel-body">
+        <div class="proj-sum"><div class="proj-line"><b id="round-count">${p.ok} / ${p.total}</b><span>${esc(r.target === 'all' ? 'Tout le réseau' : trailName(r.target) || r.targetName)}${r.doneAt ? ` · terminée le ${fmtDate(r.doneAt)}` : ''}</span></div>
+          <div id="round-bar">${progressBar(p.ok, p.total)}</div></div>
+        <div class="check-list">${r.items.map((it, i) => `<div class="check-line"><label class="check"><input type="checkbox" data-round-item="${i}" ${it.ok ? 'checked' : ''} ${ro}><span>${esc(it.text)}</span></label>
+          ${r.doneAt ? '' : `<button type="button" class="btn" data-act="round-report" data-i="${i}" aria-label="Signaler un problème : ${esc(it.text)}">${ICON.alert}</button>`}</div>`).join('')}</div>
+        ${r.doneAt ? '' : `<span class="hint">Chaque case cochée est enregistrée. Le triangle signale un problème sur la carte, puis revient ici.</span>`}
+        <div class="field"><label for="f-rwho">Fait par</label><input type="text" id="f-rwho" data-field="who" value="${esc(r.who)}" placeholder="Nom" ${ro}></div>
+        <div class="field"><label for="f-rnotes">Observations</label><textarea id="f-rnotes" data-field="notes" rows="3" ${ro}>${esc(r.notes)}</textarea></div>
+      </div>
+      <div class="panel-foot">
+        ${f.id ? '<button class="btn ghost danger-text" data-act="delete">Supprimer</button>' : ''}
+        <span class="spacer"></span>
+        ${r.doneAt ? '<button class="btn" data-act="round-reopen">Rouvrir</button>' : `<button class="btn" data-act="save">Enregistrer</button>
+        <button class="btn primary" data-act="round-finish">Terminer</button>`}
+      </div>`;
+  }
+
+  async function saveRound() {
+    const f = state.form;
+    if (f.data.who) localStorage.setItem('jalon.inspector', f.data.who.trim());
+    return saveRecord('rounds', f, f.data);
+  }
+  async function toggleRoundItem(i, ok) {
+    const f = state.form;
+    f.data.items[i].ok = ok;
+    const p = roundProgress(f.data);
+    $('#round-count').textContent = `${p.ok} / ${p.total}`;
+    $('#round-bar').innerHTML = progressBar(p.ok, p.total);
+    // Les écritures se suivent, pour ne pas créer deux tournées en cochant vite.
+    f.queue = (f.queue || Promise.resolve()).then(() => state.form === f ? saveRound() : null);
+    await f.queue;
+  }
+  async function finishRound() {
+    const f = state.form;
+    await f.queue;
+    const p = roundProgress(f.data);
+    if (p.ok < p.total && !(await confirmBox('Terminer la tournée ?', `${plural(p.total - p.ok, 'point')} non coché${p.total - p.ok > 1 ? 's' : ''}. La tournée sera notée « ${p.ok} / ${p.total} ».`, 'Terminer'))) return;
+    f.data.doneAt = Date.now();
+    if (!(await saveRound())) { delete f.data.doneAt; return; }
+    closePanel();
+    toast('Tournée terminée');
+  }
+  async function reopenRound() {
+    const f = state.form;
+    delete f.data.doneAt;
+    if (await saveRound()) { renderForm(); renderAll(); }
+  }
+  async function deleteRound() {
+    const f = state.form;
+    if (!(await confirmBox('Supprimer cette tournée ?', 'Les cases cochées et les observations seront perdues.', 'Supprimer', true))) return;
+    await f.queue;
+    await DB.del('rounds', f.id);
+    state.rounds.delete(f.id);
+    f.dirty = false;
+    closePanel();
+    toast('Tournée supprimée');
+  }
+  async function reportFromRound(i) {
+    const f = state.form;
+    await f.queue;
+    const id = await saveRound();
+    if (!id) return;
+    const r = f.data;
+    closePanel();
+    await startPlace('point', {
+      type: 'probleme', title: r.items[i].text, description: `Signalé pendant « ${r.name} ».`,
+      ...(r.target !== 'all' && state.trails.has(r.target) ? { trailId: r.target } : {}),
+    });
+    state.returnRound = id;
+  }
+
+  // Ouvre une fiche depuis n'importe quelle liste.
+  const openItem = (kind, id) => ({
+    point: openPoint, shape: openShape, structure: openStructure, trail: openTrail,
+    project: openProject, checklist: openChecklist, round: openRound,
+  })[kind]?.(id);
 
   /* ---------- Formulaire sentier ---------- */
   async function openTrail(id) {
@@ -1474,6 +2027,7 @@
     const t = f.data;
     const linked = f.id ? [...state.points.values()].filter(p => p.trailId === f.id) : [];
     const open = linked.filter(p => isWork(p.type) && p.status !== 'termine').length;
+    const checks = f.id ? [...state.checklists.values()].filter(c => c.targets.includes(f.id)).sort((a, b) => a.name.localeCompare(b.name, 'fr')) : [];
     return `
       <div class="panel-head"><button class="round-btn" data-act="close" aria-label="Fermer">${ICON.back}</button>
         <h2>${f.id ? esc(t.name || 'Sentier sans nom') : 'Nouveau sentier'}</h2></div>
@@ -1488,7 +2042,7 @@
           <textarea id="f-notes" data-field="notes" rows="3" placeholder="Balisage, accès, période d'ouverture…">${esc(t.notes)}</textarea></div>
         <div class="stats-grid">
           ${statCard(ICON.ruler, 'Longueur', shortKm(Geo.length(t.coords)))}
-          ${statCard(ICON.route, 'Sommets', t.coords.length)}
+          ${statCard(ICON.hours, 'Heures', fmtHours(linked.reduce((s, p) => s + hoursOf(p), 0)))}
           ${statCard(ICON.pin, 'Points', linked.length)}
           ${statCard(ICON.tasks, 'À faire', open, open ? 'alert' : '')}
         </div>
@@ -1496,8 +2050,10 @@
           <button class="btn" data-act="edit-geom">✏️ Modifier le tracé</button>
           <button class="btn" data-act="extend">⇢ Prolonger</button>
           <button class="btn" data-act="trail-gpx">⤓ GPX</button>
+          <button class="btn" data-act="report">Rapport</button>
           ${linked.length ? '<button class="btn" data-act="show-points">Voir les points</button>' : ''}
-        </div>` : ''}
+        </div>
+        ${checks.length ? `<div class="field"><span class="label">Checklists</span>${checks.map(c => checkRowHTML(c, f.id, c.name)).join('')}</div>` : ''}` : ''}
         ${f.id ? `<div class="meta">Créé le ${fmtDateTime(t.created)} · modifié le ${fmtDateTime(t.updated)}</div>` : ''}
       </div>
       <div class="panel-foot">
@@ -1539,6 +2095,9 @@
     const linkedS = [...state.structures.values()].filter(x => x.trailId === t.id);
     linkedS.forEach(x => { x.trailId = null; x.updated = now; });
     await DB.bulkPut('structures', linkedS);
+    const linkedC = [...state.checklists.values()].filter(c => c.targets.includes(t.id));
+    linkedC.forEach(c => { c.targets = c.targets.filter(x => x !== t.id); c.updated = now; });
+    await DB.bulkPut('checklists', linkedC);
     await DB.del('trails', t.id);
     state.trails.delete(t.id);
     state.form.dirty = false;
@@ -1912,8 +2471,12 @@
       f.saving = true;
       panel.querySelectorAll('.panel-foot button').forEach(btn => { btn.disabled = true; });
       try {
+        await f.pending; // une photo ajoutée juste avant est encore en cours de compression
         if (f.kind === 'point') await savePoint();
         else if (f.kind === 'shape') { if (await saveShape()) { closePanel(); toast('Dessin enregistré'); } }
+        else if (f.kind === 'project') { if (await saveProject()) { closePanel(); toast('Projet enregistré'); } }
+        else if (f.kind === 'checklist') { const isNew = !f.id; if (await saveChecklist()) { toast('Checklist enregistrée'); if (isNew) renderForm(); else closePanel(); renderList(); renderStats(); } }
+        else if (f.kind === 'round') { await f.queue; if (await saveRound()) { closePanel(); toast('Tournée enregistrée'); } }
         else if (f.kind === 'structure') { if (await saveStructure()) { closePanel(); toast('Ouvrage enregistré'); } }
         else if (await saveTrail()) { closePanel(); toast('Sentier enregistré'); }
       } finally {
@@ -1922,8 +2485,45 @@
       }
       return;
     }
-    if (act === 'delete') return f.kind === 'point' ? deletePoint() : f.kind === 'shape' ? deleteShape()
-      : f.kind === 'structure' ? deleteStructure() : deleteTrail();
+    if (act === 'delete') {
+      return ({
+        point: deletePoint, shape: deleteShape, structure: deleteStructure, trail: deleteTrail,
+        project: deleteProject, checklist: deleteChecklist, round: deleteRound,
+      })[f.kind]();
+    }
+    if (act === 'open-item') return openItem(b.dataset.kind, b.dataset.id);
+    if (act === 'add-time') return addTime();
+    if (act === 'rm-time') {
+      f.data.times = f.data.times.filter(t => t.id !== b.dataset.tid);
+      f.dirty = true;
+      return renderForm();
+    }
+    if (act === 'stage-photo') {
+      const ph = f.photos.find(x => x.id === b.dataset.pid);
+      if (ph) { ph.stage = ph.stage === 'apres' ? 'avant' : 'apres'; f.dirty = true; renderForm(); }
+      return;
+    }
+    if (act === 'proj-add-tasks') return projectAddTasks();
+    if (act === 'proj-new-task') {
+      const id = await saveProject();
+      if (!id) return;
+      closePanel();
+      return startPlace('point', { type: 'tache', projectId: id });
+    }
+    if (act === 'check-model') {
+      const m = CHECK_MODELS[b.dataset.model];
+      Object.assign(f.data, { name: m.name, interval: m.interval });
+      f.itemsText = m.items.join('\n');
+      return renderForm();
+    }
+    if (act === 'start-round') {
+      if (!(await requestClosePanel())) return;
+      return startRound(b.dataset.cid, b.dataset.target);
+    }
+    if (act === 'round-finish') return finishRound();
+    if (act === 'round-reopen') return reopenRound();
+    if (act === 'round-report') return reportFromRound(Number(b.dataset.i));
+    if (act === 'report') return askReport(f.id);
     if (act === 'add-insp') return addInspection();
     if (act === 'make-task') return makeTaskFromStructure();
     if (act === 'rm-insp') {
@@ -1964,6 +2564,7 @@
   panel.addEventListener('input', e => {
     const f = state.form;
     const field = e.target.dataset.field;
+    if (f && 'items' in e.target.dataset) { f.itemsText = e.target.value; f.dirty = true; return; }
     if (!f || !field) return;
     f.data[field] = e.target.value;
     f.dirty = true;
@@ -1971,7 +2572,20 @@
   });
   panel.addEventListener('change', e => {
     if (state.form?.kind === 'structure' && e.target.dataset.field === 'interval') renderForm();
-    if (e.target.dataset.actFile === 'photos' && e.target.files?.length) addPhotos([...e.target.files]);
+    if (e.target.dataset.actFile === 'photos' && e.target.files?.length) {
+      const form = state.form;
+      const job = addPhotos([...e.target.files], e.target.dataset.stage);
+      form.pending = Promise.all([form.pending, job]);
+    }
+    const f = state.form;
+    if (f?.kind === 'point' && e.target.dataset.field === 'status') renderForm();
+    const target = e.target.dataset.targetCheck;
+    if (target && f?.kind === 'checklist') {
+      f.data.targets = f.data.targets.filter(t => t !== target);
+      if (e.target.checked) f.data.targets.push(target);
+      f.dirty = true;
+    }
+    if (e.target.dataset.roundItem && f?.kind === 'round') toggleRoundItem(Number(e.target.dataset.roundItem), e.target.checked);
   });
 
   const slug = s => (s || 'sentier').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'sentier';
@@ -2064,6 +2678,8 @@
     $('#filters-trails').hidden = tab !== 'trails';
     $('#filters-shapes').hidden = tab !== 'shapes';
     $('#filters-structures').hidden = tab !== 'structures';
+    $('#filters-projects').hidden = tab !== 'projects';
+    $('#filters-checklists').hidden = tab !== 'checklists';
     renderList();
   }
 
@@ -2074,7 +2690,7 @@
 
   function bindUI() {
     // Filtres
-    $('#f-status').innerHTML = '<option value="all">Tous les statuts</option><option value="open">À faire (non terminés)</option>' +
+    $('#f-status').innerHTML = '<option value="all">Tous les statuts</option><option value="open">À faire (non terminés)</option><option value="late">En retard</option>' +
       Object.entries(STATUSES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
     $('#f-trail-status').innerHTML = '<option value="all">Tous les états</option>' +
       Object.entries(TRAIL_STATUSES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
@@ -2094,6 +2710,19 @@
     $('#q-structures').addEventListener('input', e => { state.filters.qo = e.target.value.trim().toLowerCase(); renderStructures(); renderList(); });
     $('#f-struct-state').addEventListener('change', e => { state.filters.structState = e.target.value; renderStructures(); renderList(); });
     $('#btn-add-structure').addEventListener('click', () => startPlace('structure'));
+    $('#q-projects').addEventListener('input', e => { state.filters.qp = e.target.value.trim().toLowerCase(); renderList(); });
+    $('#q-checklists').addEventListener('input', e => { state.filters.qc = e.target.value.trim().toLowerCase(); renderList(); });
+    $('#btn-add-project').addEventListener('click', () => { if (!state.mode) openProject(null); });
+    $('#btn-add-checklist').addEventListener('click', () => { if (!state.mode) openChecklist(null); });
+    $('#hours').addEventListener('click', e => {
+      const b = e.target.closest('[data-hours]');
+      if (b) { state.hoursView = b.dataset.hours; renderHours(); }
+    });
+    $('#report').addEventListener('click', e => {
+      const b = e.target.closest('[data-report]');
+      if (b?.dataset.report === 'print') window.print();
+      else if (b) closeReport();
+    });
     bindCalendar();
     $('#q-shapes').addEventListener('input', e => { state.filters.qs = e.target.value.trim().toLowerCase(); renderShapes(); renderList(); });
     $('#f-status').addEventListener('change', e => { state.filters.status = e.target.value; renderPoints(); renderList(); });
@@ -2112,10 +2741,7 @@
       const it = e.target.closest('.item');
       if (!it || state.mode) return;
       closeSidebar();
-      if (it.dataset.kind === 'point') openPoint(it.dataset.id);
-      else if (it.dataset.kind === 'shape') openShape(it.dataset.id);
-      else if (it.dataset.kind === 'structure') openStructure(it.dataset.id);
-      else openTrail(it.dataset.id);
+      openItem(it.dataset.kind, it.dataset.id);
     });
 
     // Outils carte
@@ -2150,6 +2776,7 @@
         'export-json': exportJSON,
         'export-gpx': exportGPX,
         'export-ics': exportICS,
+        'report': () => askReport(state.form?.kind === 'trail' ? state.form.id || '' : ''),
         'storage': showStorage,
         'wipe': wipeAll,
       })[b.dataset.act]?.();
@@ -2165,11 +2792,13 @@
     // Clavier
     document.addEventListener('keydown', e => {
       if (e.key !== 'Escape') return;
+      if (!$('#report').hidden) { closeReport(); return; }
       if (!$('#lightbox').hidden) { $('#lightbox').hidden = true; return; }
       if (!$('#modal').hidden) return;
       if (state.mode === 'draw') cancelDraw();
       else if (state.mode === 'edit') cancelEdit();
       else if (state.mode === 'shape') cancelShape();
+      else if (state.mode === 'place') cancelPlace();
       else if (state.mode) exitMode();
       else if (state.form) requestClosePanel();
     });
@@ -2247,10 +2876,13 @@
     }
     const structures = Array.isArray(data.structures) ? data.structures.filter(x => x?.id && Number.isFinite(x.lat) && Number.isFinite(x.lng)) : [];
     const shapes = Array.isArray(data.shapes) ? data.shapes.filter(s => s?.id && SHAPE_KINDS[s.kind] && Array.isArray(s.coords)) : [];
+    const projects = Array.isArray(data.projects) ? data.projects.filter(x => x?.id && typeof x.name === 'string') : [];
+    const checklists = Array.isArray(data.checklists) ? data.checklists.filter(x => x?.id && Array.isArray(x.items) && Array.isArray(x.targets)) : [];
+    const rounds = Array.isArray(data.rounds) ? data.rounds.filter(x => x?.id && Array.isArray(x.items)) : [];
     const nPhotos = data.photos?.length || 0;
     const choice = await modal({
       title: 'Importer la sauvegarde',
-      html: `<p>${plural(data.trails.length, 'sentier')}, ${plural(data.points.length, 'point')}, ${plural(nPhotos, 'photo')}, ${plural(structures.length, 'ouvrage')}, ${plural(shapes.length, 'dessin')}` +
+      html: `<p>${plural(data.trails.length, 'sentier')}, ${plural(data.points.length, 'point')}, ${plural(nPhotos, 'photo')}, ${plural(structures.length, 'ouvrage')}, ${plural(shapes.length, 'dessin')}, ${plural(projects.length, 'projet')}, ${plural(checklists.length, 'checklist')}` +
         ` — exportée le ${fmtDateTime(Date.parse(data.exportedAt))}.</p><p>Que faire des données actuelles ?</p>`,
       buttons: [
         { label: 'Annuler', cls: 'ghost', value: null },
@@ -2261,7 +2893,7 @@
     if (!choice) return;
     const photos = (data.photos || []).filter(ph => ph.dataUrl)
       .map(ph => ({ id: ph.id, pointId: ph.pointId, created: ph.created, updated: ph.updated || ph.created, blob: dataURLToBlob(ph.dataUrl) }));
-    const incoming = { trails: data.trails, points: data.points, shapes, structures };
+    const incoming = { trails: data.trails, points: data.points, shapes, structures, projects, checklists, rounds };
     let kept = 0;
     const keptParents = new Set();
     if (choice === 'merge') {
@@ -2301,6 +2933,9 @@
         points: [...state.points.values()],
         shapes: [...state.shapes.values()],
         structures: [...state.structures.values()],
+        projects: [...state.projects.values()],
+        checklists: [...state.checklists.values()],
+        rounds: [...state.rounds.values()],
         photos: await Promise.all(photos.map(async ph => ({
           id: ph.id, pointId: ph.pointId, created: ph.created, updated: ph.updated || ph.created, dataUrl: await blobToDataURL(ph.blob),
         }))),
@@ -2390,6 +3025,14 @@
         ll: [s.lat, s.lng], cats: ['TRC-SENTINEL', 'Inspection'],
       });
     });
+    state.checklists.forEach(c => checkTargets(c).forEach(t => {
+      const st = checkStatus(c, t);
+      if (!st.next) return;
+      ev({
+        uid: `checklist-${c.id}-${t}-${st.next}`, day: st.next, updated: c.updated,
+        summary: `${c.name} : ${targetName(t)}`, desc: c.items.map(i => '- ' + i).join('\n'), cats: ['TRC-SENTINEL', 'Checklist'],
+      });
+    }));
     const ics = [
       'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//TRC-SENTINEL//Calendrier des travaux//FR',
       'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:TRC-SENTINEL — travaux',
@@ -2414,6 +3057,211 @@
     }
     download(name, file);
     toast(`${plural(count, 'échéance')} exportée${count > 1 ? 's' : ''} (.ics)`);
+  }
+
+  /* ================= Rapport imprimable (PDF) ================= */
+  const REPORT_PERIODS = { month: 'Ce mois-ci', prev: 'Mois dernier', year: 'Cette année', y12: '12 derniers mois', all: 'Depuis le début', custom: 'Dates au choix' };
+  function reportRange(key, from, to) {
+    const n = new Date(), y = n.getFullYear(), m = n.getMonth();
+    const iso = d => ymd(d.getFullYear(), d.getMonth(), d.getDate());
+    if (key === 'month') return [iso(new Date(y, m, 1)), iso(n)];
+    if (key === 'prev') return [iso(new Date(y, m - 1, 1)), iso(new Date(y, m, 0))];
+    if (key === 'year') return [iso(new Date(y, 0, 1)), iso(n)];
+    if (key === 'y12') return [addMonths(iso(n), -12), iso(n)];
+    if (key === 'custom') return from && to && from > to ? [to, from] : [from || '', to || iso(n)];
+    return ['', iso(n)];
+  }
+
+  async function askReport(trailId = '') {
+    const trails = [...state.trails.values()].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr'));
+    const m = $('#modal');
+    const onChange = e => { if (e.target.id === 'r-period') $('#r-dates').hidden = e.target.value !== 'custom'; };
+    m.addEventListener('change', onChange);
+    const opt = await formModal({
+      title: 'Rapport', okLabel: 'Créer le rapport',
+      html: `<div class="modal-fields">
+        <div class="field"><label for="r-trail">Contenu</label><select id="r-trail"><option value="">Tout le réseau</option>
+          ${trails.map(t => `<option value="${t.id}" ${t.id === trailId ? 'selected' : ''}>Sentier : ${esc(t.name || 'sans nom')}</option>`).join('')}</select></div>
+        <div class="field"><label for="r-period">Période</label><select id="r-period">
+          ${Object.entries(REPORT_PERIODS).map(([k, v]) => `<option value="${k}" ${k === 'year' ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+        <div class="two-cols" id="r-dates" hidden><div><label for="r-from">Du</label><input type="date" id="r-from"></div>
+          <div><label for="r-to">Au</label><input type="date" id="r-to" value="${today()}"></div></div>
+        <div class="field"><label for="r-org">Organisme (en-tête)</label><input type="text" id="r-org" value="${esc(localStorage.getItem('jalon.org') || '')}" placeholder="Club, commune…"></div>
+        <label class="check"><input type="checkbox" id="r-photos" checked><span>Inclure les photos</span></label></div>`,
+      read: () => ({
+        trailId: $('#r-trail').value || null, org: $('#r-org').value.trim(), photos: $('#r-photos').checked,
+        range: reportRange($('#r-period').value, $('#r-from').value, $('#r-to').value),
+      }),
+    });
+    m.removeEventListener('change', onChange);
+    if (!opt) return;
+    localStorage.setItem('jalon.org', opt.org);
+    toast('Préparation du rapport…');
+    try { await showReport(opt); } catch (err) { toast('Échec du rapport : ' + err.message, 'error'); }
+  }
+
+  // Carte du rapport : tuiles et tracés dessinés dans une seule image, pour une impression fiable.
+  async function reportMap(trails, points, structures) {
+    const coords = [...trails.flatMap(t => t.coords), ...points.map(p => [p.lat, p.lng]), ...structures.map(s => [s.lat, s.lng])];
+    if (!coords.length) return null;
+    const W = 1200, H = 700, PAD = 70;
+    const bounds = L.latLngBounds(coords);
+    const size = z => { const a = map.project(bounds.getNorthWest(), z), b = map.project(bounds.getSouthEast(), z); return [b.x - a.x, b.y - a.y]; };
+    let z = 16;
+    while (z > 3 && (size(z)[0] > W - 2 * PAD || size(z)[1] > H - 2 * PAD)) z--;
+    const nw = map.project(bounds.getNorthWest(), z), se = map.project(bounds.getSouthEast(), z);
+    const ox = Math.round((nw.x + se.x) / 2 - W / 2), oy = Math.round((nw.y + se.y) / 2 - H / 2);
+    const canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    const g = canvas.getContext('2d');
+    g.fillStyle = '#eef3ea'; g.fillRect(0, 0, W, H);
+    const osm = localStorage.getItem('jalon.base') === 'OpenStreetMap';
+    const n = 2 ** z;
+    const jobs = [];
+    for (let x = Math.floor(ox / 256); x <= Math.floor((ox + W) / 256); x++) {
+      for (let y = Math.max(0, Math.floor(oy / 256)); y <= Math.min(n - 1, Math.floor((oy + H) / 256)); y++) {
+        const tx = ((x % n) + n) % n;
+        const url = osm ? `https://tile.openstreetmap.org/${z}/${tx}/${y}.png` : `https://${'abc'[Math.abs(tx + y) % 3]}.tile.opentopomap.org/${z}/${tx}/${y}.png`;
+        jobs.push(new Promise(res => {
+          const img = new Image();
+          const timer = setTimeout(() => res(false), 8000);
+          img.crossOrigin = 'anonymous';
+          img.onload = () => { clearTimeout(timer); res({ img, x: x * 256 - ox, y: y * 256 - oy }); };
+          img.onerror = () => { clearTimeout(timer); res(false); };
+          img.src = url;
+        }));
+      }
+    }
+    const tiles = (await Promise.all(jobs)).filter(Boolean);
+    tiles.forEach(t => g.drawImage(t.img, t.x, t.y, 256, 256));
+    g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(0, 0, W, H);
+    const at = c => { const p = map.project(c, z); return [p.x - ox, p.y - oy]; };
+    g.lineJoin = g.lineCap = 'round';
+    const line = (t, color, width) => {
+      g.beginPath();
+      t.coords.forEach((c, i) => { const [x, y] = at(c); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
+      g.strokeStyle = color; g.lineWidth = width; g.stroke();
+    };
+    trails.forEach(t => { line(t, '#fff', 10); line(t, (DIFFICULTIES[t.difficulty] || DIFFICULTIES.moyen).color, 5); });
+    structures.forEach(s => {
+      const [x, y] = at([s.lat, s.lng]);
+      g.fillStyle = (CONDITIONS[s.condition] || CONDITIONS.bon).color; g.strokeStyle = '#fff'; g.lineWidth = 3;
+      g.beginPath(); g.rect(x - 8, y - 8, 16, 16); g.fill(); g.stroke();
+    });
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 17px system-ui, sans-serif';
+    points.forEach((p, i) => {
+      const [x, y] = at([p.lat, p.lng]);
+      g.beginPath(); g.arc(x, y, 15, 0, 2 * Math.PI);
+      g.fillStyle = (PRIORITIES[p.priority] || PRIORITIES.moyenne).color; g.fill();
+      g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke();
+      g.fillStyle = '#fff'; g.fillText(String(i + 1), x, y + 1);
+    });
+    return { src: canvas.toDataURL('image/jpeg', .88), credit: !tiles.length ? 'Fond de carte indisponible (hors ligne).' : osm ? '© OpenStreetMap' : '© OpenStreetMap, SRTM | Style © OpenTopoMap (CC-BY-SA)' };
+  }
+
+  const report = { urls: [], title: '' };
+  async function showReport({ trailId, org, photos, range: [from, to] }) {
+    const inRange = day => !!day && (!from || day >= from) && day <= to;
+    const trail = trailId ? state.trails.get(trailId) : null;
+    const scope = x => !trail || x.trailId === trail.id;
+    const trails = trail ? [trail] : [...state.trails.values()].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr'));
+    const work = [...state.points.values()].filter(p => isWork(p.type) && scope(p));
+    const open = work.filter(p => p.status !== 'termine')
+      .sort((a, b) => (PRIORITIES[a.priority]?.rank ?? 4) - (PRIORITIES[b.priority]?.rank ?? 4) || (a.due || '9').localeCompare(b.due || '9'));
+    const done = work.filter(p => p.status === 'termine' && p.doneAt && inRange(dayOf(p.doneAt))).sort((a, b) => a.doneAt - b.doneAt);
+    const created = work.filter(p => p.created && inRange(dayOf(p.created))).length;
+    const structures = [...state.structures.values()].filter(scope).sort((a, b) => structTitle(a).localeCompare(structTitle(b), 'fr'));
+    const insp = structures.flatMap(s => (s.inspections || []).filter(i => inRange(i.date)));
+    const rounds = [...state.rounds.values()].filter(r => r.doneAt && inRange(dayOf(r.doneAt)) && (!trail || r.target === trail.id)).sort((a, b) => a.doneAt - b.doneAt);
+    const times = timeEntries().filter(e => scope(e) && inRange(e.date));
+    const hours = times.reduce((s, e) => s + e.total, 0);
+    const hoursFor = id => times.filter(e => e.pointId === id).reduce((s, e) => s + e.total, 0);
+    const title = trail ? `Sentier : ${trail.name || 'sans nom'}` : 'Bilan du réseau de sentiers';
+    const period = from ? `Du ${fmtDay(from)} au ${fmtDay(to)}` : `Depuis le début, au ${fmtDay(to)}`;
+    const ptTitle = p => esc(p.title || TYPES[p.type].label);
+
+    const table = (heads, rows) => `<table><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c ?? ''}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    const section = (h, body) => `<section><h2>${h}</h2>${body}</section>`;
+    const none = t => `<p class="none">${t}</p>`;
+    const kpi = (label, v) => `<div><b>${v}</b><span>${label}</span></div>`;
+    const tcol = trail ? [] : ['Sentier'];
+    const tval = p => trail ? [] : [esc(trailName(p.trailId)) || '—'];
+
+    const mapImg = await reportMap(trails, open, structures);
+    const urls = [];
+    const pics = [];
+    if (photos) {
+      for (const p of [...done, ...open]) {
+        const after = new Set(p.afterIds || []);
+        const list = [];
+        for (const pid of p.photoIds || []) {
+          const ph = await DB.get('photos', pid).catch(() => null);
+          if (!ph) continue;
+          const url = URL.createObjectURL(ph.blob);
+          urls.push(url);
+          list.push({ url, after: after.has(pid) });
+        }
+        if (list.length) {
+          list.sort((a, b) => a.after - b.after);
+          pics.push(`<div class="pic-set"><h3>${ptTitle(p)} <small>${p.status === 'termine' ? `terminé le ${fmtDate(p.doneAt)}` : STATUSES[p.status]}</small></h3>
+            <div class="pics">${list.map(x => `<figure><img src="${x.url}" alt=""><figcaption>${x.after ? 'Après' : 'Avant'}</figcaption></figure>`).join('')}</div></div>`);
+        }
+      }
+    }
+
+    const projects = trail ? [] : [...state.projects.values()].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+    const byTrail = new Map();
+    times.forEach(e => { const k = trailName(e.trailId) || 'Sans sentier'; byTrail.set(k, (byTrail.get(k) || 0) + e.total); });
+
+    const html = `<header><img src="icons/logo.png" alt=""><div><h1>${esc(title)}</h1><p>${org ? `<b>${esc(org)}</b> · ` : ''}${period}</p></div></header>
+      <div class="kpis">${kpi('Signalés', created)}${kpi('Terminés', done.length)}${kpi('À faire', open.length)}${kpi('Heures', fmtHours(hours))}${kpi('Inspections', insp.length)}${kpi(trail ? 'Longueur' : 'Réseau', shortKm(trails.reduce((s, t) => s + trailLen(t), 0)))}</div>
+      ${trail ? `<p>${[`État : <b>${TRAIL_STATUSES[trail.status]?.label || '—'}</b>`, `Difficulté : ${DIFFICULTIES[trail.difficulty]?.label || '—'}`, `Activité : ${ACTIVITIES[trail.activity] || '—'}`].join(' · ')}</p>${trail.notes ? `<p class="pre">${esc(trail.notes)}</p>` : ''}` : ''}
+      ${mapImg ? `<figure class="r-map"><img src="${mapImg.src}" alt="Carte"><figcaption>${open.length ? 'Les numéros renvoient au tableau « Travaux à faire ». ' : ''}${structures.length ? 'Carrés : ouvrages. ' : ''}${mapImg.credit}</figcaption></figure>` : ''}
+      ${section('Travaux à faire', open.length ? table(['N°', 'Travaux', 'Priorité', 'Statut', 'Prévu le', ...tcol], open.map((p, i) => [
+        i + 1, `<b>${ptTitle(p)}</b>${p.category ? `<br><small>${esc(p.category)}</small>` : ''}`, PRIORITIES[p.priority]?.label || '—', STATUSES[p.status],
+        p.due ? fmtDay(p.due) + (isLateTask(p) ? ' <b>(en retard)</b>' : '') : '—', ...tval(p)])) : none('Aucun travail en attente.'))}
+      ${section('Travaux terminés sur la période', done.length ? table(['Terminé le', 'Travaux', 'Heures', ...tcol], done.map(p => [
+        fmtDate(p.doneAt), `<b>${ptTitle(p)}</b>${p.category ? `<br><small>${esc(p.category)}</small>` : ''}`, hoursFor(p.id) ? fmtHours(hoursFor(p.id)) : '—', ...tval(p)])) : none('Aucun travail terminé sur la période.'))}
+      ${projects.length ? section('Projets', table(['Projet', 'Avancement', 'Tâches', 'Échéance'], projects.map(pr => {
+        const i = projectInfo(pr);
+        return [`<b>${esc(pr.name)}</b>`, `${i.pct} %`, `${i.done} / ${i.total}`, pr.due ? fmtDay(pr.due) : '—'];
+      }))) : ''}
+      ${structures.length ? section('Ouvrages', table(['Ouvrage', 'Type', 'État', 'Dernière inspection', 'Prochaine', ...tcol], structures.map(s => {
+        const d = inspectionDue(s);
+        return [`<b>${esc(structTitle(s))}</b>`, STRUCT_TYPES[s.kind]?.label || '—', CONDITIONS[s.condition]?.label || '—', d.last ? fmtDay(d.last) : 'Jamais',
+          d.next ? fmtDay(d.next) + (d.state === 'retard' ? ' <b>(en retard)</b>' : '') : '—', ...tval(s)];
+      }))) : ''}
+      ${rounds.length ? section('Checklists réalisées', table(['Date', 'Checklist', 'Résultat', 'Observations', ...tcol], rounds.map(r => {
+        const p = roundProgress(r);
+        const miss = r.items.filter(i => !i.ok).map(i => esc(i.text)).join(', ');
+        return [fmtDate(r.doneAt), `<b>${esc(r.name)}</b>`, `${p.ok} / ${p.total}${miss ? `<br><small>Non coché : ${miss}</small>` : ''}`, esc(r.notes) || '—',
+          ...(trail ? [] : [esc(r.target === 'all' ? 'Tout le réseau' : trailName(r.target) || r.targetName)])];
+      }))) : ''}
+      ${!trail && byTrail.size ? section('Heures par sentier', table(['Sentier', 'Heures'], [...byTrail].sort((a, b) => b[1] - a[1]).map(([k, v]) => [esc(k), fmtHours(v)]))) : ''}
+      ${pics.length ? section('Photos', pics.join('')) : ''}
+      <footer>Rapport TRC-SENTINEL créé le ${fmtDateTime(Date.now())}</footer>`;
+
+    closeReport();
+    const el = $('#report');
+    el.innerHTML = `<div class="report-bar"><button class="btn" data-report="close">Fermer</button><span class="spacer"></span><button class="btn primary" data-report="print">Imprimer ou enregistrer en PDF</button></div><article class="report-page">${html}</article>`;
+    report.urls = urls;
+    report.title = document.title;
+    // Le titre de la page sert de nom au fichier PDF.
+    document.title = `Rapport ${trail ? trail.name || 'sentier' : 'sentiers'} ${today()}`;
+    el.hidden = false;
+    el.scrollTop = 0;
+    document.body.classList.add('reporting');
+    await Promise.all([...el.querySelectorAll('img')].map(i => i.decode().catch(() => {})));
+  }
+  function closeReport() {
+    const el = $('#report');
+    if (el.hidden) return;
+    el.hidden = true;
+    el.innerHTML = '';
+    document.body.classList.remove('reporting');
+    document.title = report.title;
+    report.urls.forEach(u => URL.revokeObjectURL(u));
+    report.urls = [];
   }
 
   function exportGPX() {
@@ -2442,7 +3290,7 @@
 
   async function wipeAll() {
     const ok = await confirmBox('Tout effacer ?',
-      `${plural(state.trails.size, 'sentier')}, ${plural(state.points.size, 'point')} (avec leurs photos), ${plural(state.structures.size, 'ouvrage')} et ${plural(state.shapes.size, 'dessin')} seront supprimés définitivement de ce navigateur. Exportez une sauvegarde avant si besoin.`,
+      `${plural(state.trails.size, 'sentier')}, ${plural(state.points.size, 'point')} (avec leurs photos), ${plural(state.structures.size, 'ouvrage')}, ${plural(state.shapes.size, 'dessin')}, ${plural(state.projects.size, 'projet')} et ${plural(state.checklists.size, 'checklist')} seront supprimés définitivement de ce navigateur. Exportez une sauvegarde avant si besoin.`,
       'Tout effacer', true);
     if (!ok) return;
     if (state.mode) exitMode();
@@ -2455,14 +3303,25 @@
 
   /* ================= Démarrage ================= */
   async function loadData() {
-    const [trails, points, shapes, structures] = await Promise.all([DB.getAll('trails'), DB.getAll('points'), DB.getAll('shapes'), DB.getAll('structures')]);
+    const [trails, points, shapes, structures, projects, checklists, rounds] = await Promise.all(
+      ['trails', 'points', 'shapes', 'structures', 'projects', 'checklists', 'rounds'].map(n => DB.getAll(n)));
     state.trails = new Map(trails.map(t => [t.id, t]));
     state.points = new Map(points.map(p => [p.id, p]));
     state.shapes = new Map(shapes.map(s => [s.id, s]));
     state.structures = new Map(structures.map(s => [s.id, s]));
+    state.projects = new Map(projects.map(p => [p.id, p]));
+    state.checklists = new Map(checklists.map(c => [c.id, c]));
+    state.rounds = new Map(rounds.map(r => [r.id, r]));
   }
 
   async function init() {
+    // Sur un réseau lent, l'ancienne page peut être servie avec le nouveau script : on recharge une seule fois.
+    if (!$('#report')) {
+      if (!sessionStorage.getItem('jalon.reload')) { sessionStorage.setItem('jalon.reload', '1'); location.reload(); return; }
+      toast('Mise à jour incomplète : rechargez la page avec un meilleur réseau.', 'error');
+      return;
+    }
+    sessionStorage.removeItem('jalon.reload');
     window.addEventListener('db-blocked', () =>
       toast('TRC-SENTINEL est ouvert ailleurs (Safari ou app) avec une ancienne version : fermez-le pour finir la mise à jour.', 'error'));
     window.addEventListener('db-outdated', () =>

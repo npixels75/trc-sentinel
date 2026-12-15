@@ -32,6 +32,7 @@
     <button data-act="import">Importer (GPX, KML, sauvegarde)</button>
     <button data-act="export-json">Exporter la sauvegarde (.json)</button>
     <button data-act="export-gpx">Exporter en GPX</button>
+    <button data-act="report">Rapport (PDF / impression)</button>
     <button data-act="export-ics">Exporter le calendrier (.ics)</button>
     <hr>
     <div class="menu-label">Thème</div>
@@ -57,11 +58,18 @@
       <div class="stats-grid" id="stat-cards"></div>
       <div class="chart-card" id="chart"></div>
       <div class="chart-card cal-card" id="calendar"></div>
+      <details class="more-stats" id="more-stats" hidden>
+        <summary>Plus de statistiques</summary>
+        <div class="chart-card" id="breakdown" hidden></div>
+        <div class="chart-card" id="hours" hidden></div>
+      </details>
 
       <div class="tabs" role="tablist">
         <button class="tab active" data-tab="points" role="tab">Points <span id="count-points">0</span></button>
         <button class="tab" data-tab="trails" role="tab">Sentiers <span id="count-trails">0</span></button>
         <button class="tab" data-tab="structures" role="tab">Ouvrages <span id="count-structures">0</span></button>
+        <button class="tab" data-tab="projects" role="tab">Projets <span id="count-projects">0</span></button>
+        <button class="tab" data-tab="checklists" role="tab">Checklists <span id="count-checklists">0</span></button>
         <button class="tab" data-tab="shapes" role="tab">Dessins <span id="count-shapes">0</span></button>
       </div>
       <div class="filters" id="filters-points">
@@ -88,6 +96,18 @@
             <option value="risk">Dégradés ou dangereux</option>
           </select>
           <button type="button" class="btn primary" id="btn-add-structure">＋ Ouvrage</button>
+        </div>
+      </div>
+      <div class="filters" id="filters-projects" hidden>
+        <div class="filter-row">
+          <input type="search" id="q-projects" placeholder="Rechercher un projet…" autocomplete="off">
+          <button type="button" class="btn primary" id="btn-add-project">＋ Projet</button>
+        </div>
+      </div>
+      <div class="filters" id="filters-checklists" hidden>
+        <div class="filter-row">
+          <input type="search" id="q-checklists" placeholder="Rechercher…" autocomplete="off">
+          <button type="button" class="btn primary" id="btn-add-checklist">＋ Checklist</button>
         </div>
       </div>
       <div class="filters" id="filters-shapes" hidden>
@@ -119,6 +139,7 @@
 
   <aside id="panel" class="panel" hidden></aside>
 
+  <div id="report" class="report" hidden></div>
   <div id="modal" class="modal" hidden></div>
   <div id="lightbox" class="lightbox" hidden><img alt="Photo"></div>
   <div id="toasts" class="toasts" aria-live="polite"></div>

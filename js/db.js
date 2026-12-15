@@ -1,11 +1,12 @@
 /* Stockage local dans le navigateur (IndexedDB).
    Magasins : trails (sentiers), points, photos (Blob), shapes (dessins), structures (ouvrages),
+   projects (projets), checklists (modèles), rounds (tournées),
    deletions (registre des suppressions, pour une future synchronisation). */
 const DB = (() => {
   'use strict';
   const NAME = 'jalon'; // identifiant interne : ne pas changer (données existantes)
-  const VERSION = 4;
-  const STORES = ['trails', 'points', 'photos', 'shapes', 'structures'];
+  const VERSION = 5;
+  const STORES = ['trails', 'points', 'photos', 'shapes', 'structures', 'projects', 'checklists', 'rounds'];
   const tombKey = (store, id) => `${store}:${id}`;
   let dbPromise = null;
 
@@ -27,6 +28,9 @@ const DB = (() => {
           }
           if (!db.objectStoreNames.contains('shapes')) db.createObjectStore('shapes', { keyPath: 'id' });
           if (!db.objectStoreNames.contains('structures')) db.createObjectStore('structures', { keyPath: 'id' });
+          ['projects', 'checklists', 'rounds'].forEach(n => {
+            if (!db.objectStoreNames.contains(n)) db.createObjectStore(n, { keyPath: 'id' });
+          });
           if (!db.objectStoreNames.contains('deletions')) db.createObjectStore('deletions', { keyPath: 'key' });
         };
         req.onsuccess = () => {
