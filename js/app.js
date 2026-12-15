@@ -1419,7 +1419,7 @@
     if (!isWork(p.type) || !p.due) delete p.due;
     p.trailId = p.trailId || null;
     try {
-      const added = f.photos.filter(ph => ph.isNew).map(ph => ({ id: ph.id, pointId: p.id, blob: ph.blob, created: now }));
+      const added = f.photos.filter(ph => ph.isNew).map(ph => ({ id: ph.id, pointId: p.id, blob: ph.blob, created: now, updated: now }));
       await DB.bulkPut('photos', added);
       await DB.del('photos', f.removed);
       p.photoIds = f.photos.map(ph => ph.id);
@@ -1533,10 +1533,11 @@
     const linked = [...state.points.values()].filter(p => p.trailId === t.id);
     const extra = linked.length ? `<br>${plural(linked.length, 'point lié')} sera conservé${linked.length > 1 ? 's' : ''}, sans sentier.` : '';
     if (!(await confirmBox('Supprimer ce sentier ?', `« ${esc(t.name)} » sera supprimé définitivement.${extra}`, 'Supprimer', true))) return;
-    linked.forEach(p => { p.trailId = null; });
+    const now = Date.now();
+    linked.forEach(p => { p.trailId = null; p.updated = now; });
     await DB.bulkPut('points', linked);
     const linkedS = [...state.structures.values()].filter(x => x.trailId === t.id);
-    linkedS.forEach(x => { x.trailId = null; });
+    linkedS.forEach(x => { x.trailId = null; x.updated = now; });
     await DB.bulkPut('structures', linkedS);
     await DB.del('trails', t.id);
     state.trails.delete(t.id);
@@ -1763,7 +1764,7 @@
     if (!s.id) { s.id = uid(); s.created = now; }
     s.updated = now;
     try {
-      const added = f.photos.filter(ph => ph.isNew).map(ph => ({ id: ph.id, pointId: s.id, blob: ph.blob, created: now }));
+      const added = f.photos.filter(ph => ph.isNew).map(ph => ({ id: ph.id, pointId: s.id, blob: ph.blob, created: now, updated: now }));
       await DB.bulkPut('photos', added);
       await DB.del('photos', f.removed);
       f.photos.forEach(ph => { ph.isNew = false; });
@@ -2259,17 +2260,35 @@
     });
     if (!choice) return;
     const photos = (data.photos || []).filter(ph => ph.dataUrl)
-      .map(ph => ({ id: ph.id, pointId: ph.pointId, created: ph.created, blob: dataURLToBlob(ph.dataUrl) }));
+      .map(ph => ({ id: ph.id, pointId: ph.pointId, created: ph.created, updated: ph.updated || ph.created, blob: dataURLToBlob(ph.dataUrl) }));
+    const incoming = { trails: data.trails, points: data.points, shapes, structures };
+    let kept = 0;
+    const keptParents = new Set();
+    if (choice === 'merge') {
+      // Une fiche modifiée ici depuis la sauvegarde est plus récente : on la garde.
+      for (const store of Object.keys(incoming)) {
+        incoming[store] = incoming[store].filter(o => {
+          const local = state[store].get(o.id);
+          if (!local || (local.updated || 0) <= (o.updated || 0)) return true;
+          kept++;
+          keptParents.add(o.id);
+          return false;
+        });
+      }
+    }
+    incoming.photos = photos.filter(ph => !keptParents.has(ph.pointId));
+    // Une fiche supprimée puis restaurée est datée de maintenant, pour l'emporter sur sa suppression.
+    const now = Date.now();
+    const deleted = new Set((await DB.getAll('deletions')).map(d => d.key));
+    for (const [store, list] of Object.entries(incoming)) {
+      list.forEach(o => { if (deleted.has(`${store}:${o.id}`)) o.updated = now; });
+    }
     if (choice === 'replace') await DB.clearAll();
-    await DB.bulkPut('trails', data.trails);
-    await DB.bulkPut('points', data.points);
-    await DB.bulkPut('photos', photos);
-    await DB.bulkPut('shapes', shapes);
-    await DB.bulkPut('structures', structures);
+    for (const [store, list] of Object.entries(incoming)) await DB.bulkPut(store, list);
     await loadData();
     renderAll();
     fitAll();
-    toast('Sauvegarde importée');
+    toast('Sauvegarde importée' + (kept ? ` (${plural(kept, 'fiche')} plus récente${kept > 1 ? 's' : ''} ici : conservée${kept > 1 ? 's' : ''})` : ''));
     requestPersist();
   }
 
@@ -2283,7 +2302,7 @@
         shapes: [...state.shapes.values()],
         structures: [...state.structures.values()],
         photos: await Promise.all(photos.map(async ph => ({
-          id: ph.id, pointId: ph.pointId, created: ph.created, dataUrl: await blobToDataURL(ph.blob),
+          id: ph.id, pointId: ph.pointId, created: ph.created, updated: ph.updated || ph.created, dataUrl: await blobToDataURL(ph.blob),
         }))),
       };
       download(`trc-sentinel-sauvegarde-${today()}.json`, JSON.stringify(out), 'application/json');

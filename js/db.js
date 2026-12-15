@@ -1,10 +1,12 @@
 /* Stockage local dans le navigateur (IndexedDB).
-   Magasins : trails (sentiers), points, photos (Blob), shapes (dessins), structures (ouvrages). */
+   Magasins : trails (sentiers), points, photos (Blob), shapes (dessins), structures (ouvrages),
+   deletions (registre des suppressions, pour une future synchronisation). */
 const DB = (() => {
   'use strict';
   const NAME = 'jalon'; // identifiant interne : ne pas changer (données existantes)
-  const VERSION = 3;
+  const VERSION = 4;
   const STORES = ['trails', 'points', 'photos', 'shapes', 'structures'];
+  const tombKey = (store, id) => `${store}:${id}`;
   let dbPromise = null;
 
   function open() {
@@ -25,6 +27,7 @@ const DB = (() => {
           }
           if (!db.objectStoreNames.contains('shapes')) db.createObjectStore('shapes', { keyPath: 'id' });
           if (!db.objectStoreNames.contains('structures')) db.createObjectStore('structures', { keyPath: 'id' });
+          if (!db.objectStoreNames.contains('deletions')) db.createObjectStore('deletions', { keyPath: 'key' });
         };
         req.onsuccess = () => {
           const db = req.result;
@@ -71,18 +74,30 @@ const DB = (() => {
       const db = await open();
       return request(db.transaction(store).objectStore(store).get(id));
     },
+    // Une fiche écrite existe : elle sort du registre des suppressions, dans la même transaction.
     put(store, obj) {
-      return write(store, tx => tx.objectStore(store).put(obj));
+      return this.bulkPut(store, [obj]);
     },
     bulkPut(store, list) {
       if (!list.length) return Promise.resolve();
-      return write(store, tx => { const s = tx.objectStore(store); list.forEach(o => s.put(o)); });
+      return write([store, 'deletions'], tx => {
+        const s = tx.objectStore(store);
+        const d = tx.objectStore('deletions');
+        list.forEach(o => { s.put(o); d.delete(tombKey(store, o.id)); });
+      });
     },
     del(store, ids) {
       const list = Array.isArray(ids) ? ids : [ids];
       if (!list.length) return Promise.resolve();
-      return write(store, tx => { const s = tx.objectStore(store); list.forEach(id => s.delete(id)); });
+      const deleted = Date.now();
+      return write([store, 'deletions'], tx => {
+        const s = tx.objectStore(store);
+        const d = tx.objectStore('deletions');
+        list.forEach(id => { s.delete(id); d.put({ key: tombKey(store, id), store, id, deleted }); });
+      });
     },
+    // Remise à zéro de cet appareil : volontairement absente du registre, pour qu'elle ne soit
+    // jamais propagée comme une suppression de toutes les fiches. Le registre existant est gardé.
     clearAll() {
       return write(STORES, tx => STORES.forEach(n => tx.objectStore(n).clear()));
     },

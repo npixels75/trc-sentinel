@@ -41,7 +41,15 @@ L'app est hébergée par GitHub Pages en https. C'est nécessaire pour que le GP
 - **Calendrier des travaux** (tableau de bord) : chaque tâche avec une « date prévue » apparaît comme une pastille de couleur le jour prévu, selon sa priorité (P) ou sa catégorie (C). Les prochaines inspections d'ouvrages y figurent aussi (pastille carrée). Jours en retard encadrés en rouge ; touchez un jour pour voir ses travaux ou ajouter une tâche ce jour-là. « Exporter vers un agenda (.ics) » (ou ⋯ → Exporter le calendrier) crée un fichier à importer dans Calendrier (iPhone), Google Agenda ou Outlook : tâches non terminées et inspections à venir, en événements sur la journée.
 - **Dessins** : `Dessin`, puis choisir zone, ligne, flèche ou texte et une couleur. Les zones ont une catégorie (chantier, fermeture, coupe de bois, danger, stationnement, autre) et une surface calculée. Les dessins ont leur onglet dans la liste, un calque « Dessins » et sont inclus dans la sauvegarde .json (pas dans l'export GPX).
 - **Liste et filtres** : recherche, filtre par type et par statut, tri par priorité. Les compteurs du haut indiquent les tâches à faire et les critiques.
-- **Import** : GPX, KML, ou une sauvegarde TRC-SENTINEL (.json). **Export** : sauvegarde complète avec les photos (.json), ou GPX.
+- **Import** : GPX, KML, ou une sauvegarde TRC-SENTINEL (.json). « Fusionner » garde, pour chaque fiche, la version modifiée le plus récemment. **Export** : sauvegarde complète avec les photos (.json), ou GPX.
+
+## Préparation de la synchronisation
+
+Rien n'est envoyé aujourd'hui, mais les données sont prêtes pour une synchronisation future :
+
+- chaque fiche porte une date de modification (`updated`) ;
+- chaque suppression est notée dans le magasin `deletions` (type de fiche, identifiant, date), sans garder le contenu ;
+- « Tout effacer » et « Tout remplacer » ne remettent à zéro que cet appareil : ils n'ajoutent rien à ce registre.
 
 ## Limites de cette version
 
