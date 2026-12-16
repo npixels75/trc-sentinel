@@ -196,6 +196,7 @@
     projects: new Map(),
     checklists: new Map(),
     rounds: new Map(),
+    linked: false,     // appareil rattaché au réseau partagé
     returnRound: null, // tournée à rouvrir après un signalement
     placeKind: 'point',
     placePreset: null,
@@ -528,7 +529,7 @@
     n + checkTargets(c).filter(t => checkStatus(c, t).todo).length, 0);
 
   // Fenêtre avec champs : les valeurs sont lues au clic sur le bouton principal, avant la fermeture.
-  async function formModal({ title, html, okLabel, read }) {
+  async function formModal({ title, html, okLabel, read, cancel = 'Annuler' }) {
     const m = $('#modal');
     let out = null;
     const onClick = e => {
@@ -536,7 +537,7 @@
     };
     m.addEventListener('click', onClick, true);
     const ok = await modal({
-      title, html, buttons: [{ label: 'Annuler', cls: 'ghost', value: false }, { label: okLabel, cls: 'primary', value: true }],
+      title, html, buttons: [{ label: cancel, cls: 'ghost', value: false }, { label: okLabel, cls: 'primary', value: true }],
     });
     m.removeEventListener('click', onClick, true);
     return ok ? out : null;
@@ -1453,6 +1454,8 @@
     renderAll();
   }
 
+  const byWho = r => { const n = r._by && Sync.name(r._by); return n ? ` par ${esc(n)}` : ''; };
+
   async function requestClosePanel() {
     if (state.form?.saving) return false;
     if (state.form?.dirty &&
@@ -1513,8 +1516,8 @@
     const after = new Set(p.afterIds || []);
     for (const pid of p.photoIds) {
       try {
-        const ph = await DB.get('photos', pid);
-        if (ph) photos.push({ id: pid, blob: ph.blob, url: URL.createObjectURL(ph.blob), isNew: false, stage: after.has(pid) ? 'apres' : 'avant' });
+        const ph = await loadPhoto(pid);
+        if (ph) photos.push({ ...ph, stage: after.has(pid) ? 'apres' : 'avant' });
       } catch (_) { /* photo manquante */ }
     }
     state.form = { kind: 'point', id: id || null, data: p, photos, removed: [], dirty: !id };
@@ -1571,7 +1574,7 @@
           <div class="pos"><span id="pos-text">${fmtPos(p.lat, p.lng)}</span>
             <button type="button" class="btn" data-act="pos-gps">Ma position</button></div>
           <span class="hint">Faites glisser le marqueur sur la carte pour ajuster.</span></div>
-        ${f.id ? `<div class="meta">Créé le ${fmtDateTime(p.created)} · modifié le ${fmtDateTime(p.updated)}${p.doneAt && p.status === 'termine' ? ` · terminé le ${fmtDate(p.doneAt)}` : ''}</div>` : ''}
+        ${f.id ? `<div class="meta">Créé le ${fmtDateTime(p.created)} · modifié le ${fmtDateTime(p.updated)}${byWho(p)}${p.doneAt && p.status === 'termine' ? ` · terminé le ${fmtDate(p.doneAt)}` : ''}</div>` : ''}
       </div>
       <div class="panel-foot">
         ${f.id ? '<button class="btn ghost danger-text" data-act="delete">Supprimer</button>' : ''}
@@ -1683,7 +1686,15 @@
   }
 
   /* ---------- Photos d'un point (avant / après pour les travaux) ---------- */
-  const thumbHTML = (ph, stage) => `<div class="thumb"><img src="${ph.url}" alt="" data-act="view" data-pid="${ph.id}">
+  // Une photo prise sur un autre appareil peut ne pas être encore téléchargée : elle garde sa place dans la fiche.
+  async function loadPhoto(id) {
+    const ph = await DB.get('photos', id);
+    if (!ph?.blob && !state.linked) return null;
+    return { id, blob: ph?.blob || null, url: ph?.blob ? URL.createObjectURL(ph.blob) : '', missing: !ph?.blob, isNew: false };
+  }
+  const photoImg = ph => ph.missing ? `<div class="photo-wait" data-wait="${ph.id}">Photo à venir</div>`
+    : `<img src="${ph.url}" alt="" data-act="view" data-pid="${ph.id}">`;
+  const thumbHTML = (ph, stage) => `<div class="thumb">${photoImg(ph)}
     <button type="button" data-act="rm-photo" data-pid="${ph.id}" aria-label="Retirer la photo">✕</button>
     ${stage ? `<button type="button" class="move" data-act="stage-photo" data-pid="${ph.id}" aria-label="Déplacer vers « ${stage === 'apres' ? 'avant' : 'après'} »">⇄</button>` : ''}</div>`;
   const addPhotoHTML = (stage = '') => `<label class="add-photo">＋ Ajouter<br>une photo<input type="file" accept="image/*" multiple hidden data-act-file="photos" data-stage="${stage}"></label>`;
@@ -1701,7 +1712,7 @@
 
   function pointHeroHTML(f) {
     if (!f.photos.length) return '';
-    const img = ph => `<img src="${ph.url}" alt="" data-act="view" data-pid="${ph.id}">`;
+    const img = photoImg;
     const after = f.photos.find(ph => ph.stage === 'apres'), before = f.photos.find(ph => ph.stage !== 'apres');
     if (isWork(f.data.type) && before && after) {
       return `<div class="compare"><figure>${img(before)}<figcaption>Avant</figcaption></figure><figure>${img(after)}<figcaption>Après</figcaption></figure></div>`;
@@ -1745,7 +1756,7 @@
             <button type="button" class="btn" data-act="proj-add-tasks">Ajouter des tâches existantes</button>
           </div>
           ${i?.total ? `<div class="list">${[...i.tasks].sort(sortPoints).map(taskRow).join('')}</div>` : '<span class="hint">Aucune tâche pour l\'instant.</span>'}</div>
-        ${f.id ? `<div class="meta">Créé le ${fmtDateTime(pr.created)} · modifié le ${fmtDateTime(pr.updated)}</div>` : ''}
+        ${f.id ? `<div class="meta">Créé le ${fmtDateTime(pr.created)} · modifié le ${fmtDateTime(pr.updated)}${byWho(pr)}</div>` : ''}
       </div>
       ${footHTML(f)}`;
   }
@@ -2058,7 +2069,7 @@
           ${linked.length ? '<button class="btn" data-act="show-points">Voir les points</button>' : ''}
         </div>
         ${checks.length ? `<div class="field"><span class="label">Checklists</span>${checks.map(c => checkRowHTML(c, f.id, c.name)).join('')}</div>` : ''}` : ''}
-        ${f.id ? `<div class="meta">Créé le ${fmtDateTime(t.created)} · modifié le ${fmtDateTime(t.updated)}</div>` : ''}
+        ${f.id ? `<div class="meta">Créé le ${fmtDateTime(t.created)} · modifié le ${fmtDateTime(t.updated)}${byWho(t)}</div>` : ''}
       </div>
       <div class="panel-foot">
         ${f.id ? '<button class="btn ghost danger-text" data-act="delete">Supprimer</button>' : ''}
@@ -2152,7 +2163,7 @@
         ${s.kind === 'texte'
           ? '<p class="hint">Faites glisser le texte sur la carte pour le déplacer.</p>'
           : `<div class="actions-row"><button class="btn" data-act="edit-geom">✏️ Modifier la forme</button></div>`}
-        ${f.id ? `<div class="meta">Créé le ${fmtDateTime(s.created)} · modifié le ${fmtDateTime(s.updated)}</div>` : ''}
+        ${f.id ? `<div class="meta">Créé le ${fmtDateTime(s.created)} · modifié le ${fmtDateTime(s.updated)}${byWho(s)}</div>` : ''}
       </div>
       <div class="panel-foot">
         ${f.id ? '<button class="btn ghost danger-text" data-act="delete">Supprimer</button>' : ''}
@@ -2230,8 +2241,8 @@
     const photos = [];
     for (const pid of s.photoIds) {
       try {
-        const ph = await DB.get('photos', pid);
-        if (ph) photos.push({ id: pid, blob: ph.blob, url: URL.createObjectURL(ph.blob), isNew: false });
+        const ph = await loadPhoto(pid);
+        if (ph) photos.push(ph);
       } catch (_) { /* photo manquante */ }
     }
     state.form = { kind: 'structure', id: id || null, data: s, photos, removed: [], dirty: !id };
@@ -2260,7 +2271,7 @@
       <div class="panel-head"><button class="round-btn" data-act="close" aria-label="Fermer">${ICON.back}</button>
         <h2>${f.id ? esc(structTitle(s)) : 'Nouvel ouvrage'}</h2></div>
       <div class="panel-body">
-        ${f.photos.length ? `<div class="hero"><img src="${f.photos[0].url}" alt="" data-act="view" data-pid="${f.photos[0].id}"></div>` : ''}
+        ${f.photos.length ? `<div class="hero">${photoImg(f.photos[0])}</div>` : ''}
         <div class="field"><label for="f-skind">Type d'ouvrage</label>
           <select id="f-skind" data-field="kind">${Object.entries(STRUCT_TYPES).map(([k, v]) => `<option value="${k}" ${s.kind === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>
         <div class="field"><label for="f-sname">Nom ou repère</label>
@@ -2298,15 +2309,14 @@
           <textarea id="f-snotes2" data-field="notes" rows="3" placeholder="Dimensions, accès, gestionnaire…">${esc(s.notes)}</textarea></div>
         <div class="field"><span class="label">Photos</span>
           <div class="photos">
-            ${f.photos.map(ph => `<div class="thumb"><img src="${ph.url}" alt="" data-act="view" data-pid="${ph.id}">
-              <button type="button" data-act="rm-photo" data-pid="${ph.id}" aria-label="Retirer la photo">✕</button></div>`).join('')}
+            ${f.photos.map(ph => thumbHTML(ph)).join('')}
             <label class="add-photo">＋ Ajouter<br>une photo<input type="file" accept="image/*" multiple hidden data-act-file="photos"></label>
           </div></div>
         <div class="field"><span class="label">Position</span>
           <div class="pos"><span id="pos-text">${fmtPos(s.lat, s.lng)}</span>
             <button type="button" class="btn" data-act="pos-gps">Ma position</button></div>
           <span class="hint">Faites glisser le marqueur sur la carte pour ajuster.</span></div>
-        ${f.id ? `<div class="meta">Créé le ${fmtDateTime(s.created)} · modifié le ${fmtDateTime(s.updated)}</div>` : ''}
+        ${f.id ? `<div class="meta">Créé le ${fmtDateTime(s.created)} · modifié le ${fmtDateTime(s.updated)}${byWho(s)}</div>` : ''}
       </div>
       <div class="panel-foot">
         ${f.id ? '<button class="btn ghost danger-text" data-act="delete">Supprimer</button>' : ''}
@@ -2794,6 +2804,7 @@
         'export-ics': exportICS,
         'report': () => askReport(state.form?.kind === 'trail' ? state.form.id || '' : ''),
         'storage': showStorage,
+        'account': showAccount,
         'wipe': wipeAll,
       })[b.dataset.act]?.();
     });
@@ -2899,11 +2910,12 @@
     const choice = await modal({
       title: 'Importer la sauvegarde',
       html: `<p>${plural(data.trails.length, 'sentier')}, ${plural(data.points.length, 'point')}, ${plural(nPhotos, 'photo')}, ${plural(structures.length, 'ouvrage')}, ${plural(shapes.length, 'dessin')}, ${plural(projects.length, 'projet')}, ${plural(checklists.length, 'checklist')}` +
-        ` — exportée le ${fmtDateTime(Date.parse(data.exportedAt))}.</p><p>Que faire des données actuelles ?</p>`,
+        ` — exportée le ${fmtDateTime(Date.parse(data.exportedAt))}.</p>` +
+        (state.linked ? '<p>Elles seront ajoutées au réseau partagé, sans remplacer les fiches plus récentes.</p>' : '<p>Que faire des données actuelles ?</p>'),
       buttons: [
         { label: 'Annuler', cls: 'ghost', value: null },
-        { label: 'Fusionner', value: 'merge' },
-        { label: 'Tout remplacer', cls: 'danger', value: 'replace' },
+        { label: 'Fusionner', value: 'merge', cls: state.linked ? 'primary' : '' },
+        ...(state.linked ? [] : [{ label: 'Tout remplacer', cls: 'danger', value: 'replace' }]),
       ],
     });
     if (!choice) return;
@@ -2917,14 +2929,16 @@
       for (const store of Object.keys(incoming)) {
         incoming[store] = incoming[store].filter(o => {
           const local = state[store].get(o.id);
-          if (!local || (local.updated || 0) <= (o.updated || 0)) return true;
+          if (!local || (local.updated || 0) < (o.updated || 0)) return true;
+          if ((local.updated || 0) === (o.updated || 0)) return false; // déjà là, identique
           kept++;
           keptParents.add(o.id);
           return false;
         });
       }
     }
-    incoming.photos = photos.filter(ph => !keptParents.has(ph.pointId));
+    const here = new Set(choice === 'merge' ? (await DB.getAll('photos')).filter(ph => ph.blob).map(ph => ph.id) : []);
+    incoming.photos = photos.filter(ph => !keptParents.has(ph.pointId) && !here.has(ph.id));
     // Une fiche supprimée puis restaurée est datée de maintenant, pour l'emporter sur sa suppression.
     const now = Date.now();
     const deleted = new Set((await DB.getAll('deletions')).map(d => d.key));
@@ -2942,7 +2956,8 @@
 
   async function exportJSON() {
     try {
-      const photos = await DB.getAll('photos');
+      const all = await DB.getAll('photos');
+      const photos = all.filter(ph => ph.blob);
       const out = {
         app: 'vigitrail', version: 1, exportedAt: new Date().toISOString(),
         trails: [...state.trails.values()],
@@ -2956,9 +2971,10 @@
           id: ph.id, pointId: ph.pointId, created: ph.created, updated: ph.updated || ph.created, dataUrl: await blobToDataURL(ph.blob),
         }))),
       };
-      download(`vigitrail-sauvegarde-${today()}.json`, JSON.stringify(out), 'application/json');
+      download(`vigitrail-sauvegarde-${today()}.json`, JSON.stringify(out, (k, v) => k === '_by' ? undefined : v), 'application/json');
       localStorage.setItem('jalon.lastBackup', String(Date.now()));
-      toast('Sauvegarde exportée');
+      const left = all.length - photos.length;
+      toast(left ? `Sauvegarde exportée, sans ${plural(left, 'photo')} pas encore téléchargée${left > 1 ? 's' : ''}` : 'Sauvegarde exportée');
     } catch (err) {
       toast('Échec de l\'export : ' + err.message, 'error');
     }
@@ -3212,7 +3228,7 @@
         const list = [];
         for (const pid of p.photoIds || []) {
           const ph = await DB.get('photos', pid).catch(() => null);
-          if (!ph) continue;
+          if (!ph?.blob) continue;
           const url = URL.createObjectURL(ph.blob);
           urls.push(url);
           list.push({ url, after: after.has(pid) });
@@ -3296,25 +3312,188 @@
     const last = Number(localStorage.getItem('jalon.lastBackup'));
     await modal({
       title: 'Stockage et sauvegarde',
-      html: `<p>Les données sont enregistrées <b>uniquement dans ce navigateur, sur cet appareil</b>.</p>
+      html: `<p>${state.linked ? 'Les données sont enregistrées sur cet appareil et dans le <b>réseau partagé</b>.' : 'Les données sont enregistrées <b>uniquement dans ce navigateur, sur cet appareil</b>.'}</p>
         <p>${esc(usage)}<br>Stockage protégé : ${esc(persisted)}<br>
         Dernière sauvegarde exportée : <b>${last ? fmtDateTime(last) : 'jamais'}</b></p>
-        <p class="hint">Exportez régulièrement une sauvegarde (.json). Vider les données du navigateur efface tout.</p>`,
+        <p class="hint">Exportez régulièrement une sauvegarde (.json). ${state.linked ? 'Elle reste utile si le réseau partagé devient inaccessible.' : 'Vider les données du navigateur efface tout.'}</p>`,
       buttons: [{ label: 'Fermer', cls: 'primary', value: true }],
     });
   }
 
   async function wipeAll() {
+    const pending = state.linked ? (await DB.getAll('outbox')).length : 0;
     const ok = await confirmBox('Tout effacer ?',
-      `${plural(state.trails.size, 'sentier')}, ${plural(state.points.size, 'point')} (avec leurs photos), ${plural(state.structures.size, 'ouvrage')}, ${plural(state.shapes.size, 'dessin')}, ${plural(state.projects.size, 'projet')} et ${plural(state.checklists.size, 'checklist')} seront supprimés définitivement de ce navigateur. Exportez une sauvegarde avant si besoin.`,
+      `${plural(state.trails.size, 'sentier')}, ${plural(state.points.size, 'point')} (avec leurs photos), ${plural(state.structures.size, 'ouvrage')}, ${plural(state.shapes.size, 'dessin')}, ${plural(state.projects.size, 'projet')} et ${plural(state.checklists.size, 'checklist')} seront supprimés définitivement de ce navigateur. ` +
+      (state.linked ? `Le réseau partagé n'est pas touché, et vous serez déconnecté.${pending ? ` <b>${plural(pending, 'changement')} pas encore envoyé${pending > 1 ? 's' : ''} ${pending > 1 ? 'seront perdus' : 'sera perdu'}.</b>` : ''}` : 'Exportez une sauvegarde avant si besoin.'),
       'Tout effacer', true);
     if (!ok) return;
     if (state.mode) exitMode();
     if (state.form) { state.form.dirty = false; closePanel(); }
+    await Sync.logout();
+    await Sync.idle(); // un échange en cours pourrait réécrire des fiches
     await DB.clearAll();
+    state.linked = false;
     await loadData();
     renderAll();
     toast('Toutes les données ont été effacées');
+  }
+
+  /* ================= Compte et synchronisation ================= */
+  function syncText(st) {
+    const wait = st.pending ? `${plural(st.pending, 'changement')} en attente` : '';
+    const when = st.last ? `dernier échange le ${fmtDateTime(st.last)}` : '';
+    return ({
+      off: 'Non connecté',
+      busy: st.photos ? `Téléchargement de ${plural(st.photos, 'photo')}…` : 'Synchronisation en cours…',
+      ok: ['À jour', wait, when].filter(Boolean).join(' · '),
+      offline: ['Hors ligne', wait || 'rien à envoyer', when].filter(Boolean).join(' · '),
+      auth: st.message,
+      error: ['Échec de la synchronisation', st.message, wait].filter(Boolean).join(' · '),
+    })[st.state];
+  }
+
+  function renderSync(st) {
+    const b = $('#btn-sync'), n = $('#sync-count');
+    b.hidden = st.state === 'off';
+    b.className = 'sync-btn ' + st.state;
+    b.title = syncText(st);
+    b.setAttribute('aria-label', 'Synchronisation : ' + syncText(st));
+    n.hidden = !st.pending || st.state === 'busy';
+    n.textContent = st.pending > 99 ? '99+' : st.pending;
+    $('#menu-account').textContent = st.state === 'off' ? 'Se connecter' : 'Compte et synchronisation';
+  }
+
+  async function showAccount() {
+    const s = Sync.session();
+    const st = Sync.status();
+    if (!s || st.state === 'auth') return showLogin(s?.email);
+    const choice = await modal({
+      title: 'Compte et synchronisation',
+      html: `<p>Connecté : <b>${esc(s.email)}</b></p><p>${esc(syncText(st))}</p>
+        <p class="hint">Hors ligne, tout continue de fonctionner. Les changements partent au retour du réseau, quand l'app est ouverte.</p>`,
+      buttons: [
+        { label: 'Se déconnecter', cls: 'ghost', value: 'out' },
+        { label: 'Fermer', value: null },
+        { label: 'Synchroniser', cls: 'primary', value: 'run' },
+      ],
+    });
+    if (choice === 'run') Sync.run();
+    if (choice === 'out' && await confirmBox('Se déconnecter ?', `Les données restent sur cet appareil${st.pending ? `, avec ${plural(st.pending, 'changement')} pas encore envoyé${st.pending > 1 ? 's' : ''}` : ''}. Elles ne seront plus synchronisées.`, 'Se déconnecter')) {
+      await Sync.logout();
+      toast('Déconnecté');
+    }
+  }
+
+  async function showLogin(email = '', later = false) {
+    let error = '';
+    for (;;) {
+      const onKey = e => { if (e.key === 'Enter' && e.target.matches('#l-mail, #l-pass')) { e.preventDefault(); $('#modal .modal-actions .primary').click(); } };
+      $('#modal').addEventListener('keydown', onKey);
+      const ask = formModal({
+        title: 'Connexion', cancel: later ? 'Plus tard' : 'Annuler', okLabel: 'Se connecter',
+        html: `${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : `<p>Connectez-vous pour partager le réseau de sentiers entre vos appareils.${later ? ' Sans compte, les données restent sur cet appareil.' : ''}</p>`}
+          <div class="field"><label for="l-mail">E-mail</label><input type="email" id="l-mail" autocomplete="username" autocapitalize="off" spellcheck="false" value="${esc(email)}"></div>
+          <div class="field"><label for="l-pass">Mot de passe</label><input type="password" id="l-pass" autocomplete="current-password"></div>`,
+        read: m => ({ email: $('#l-mail', m).value.trim(), password: $('#l-pass', m).value }),
+      });
+      if (!later || error) $(email ? '#l-pass' : '#l-mail').focus();
+      const r = await ask;
+      $('#modal').removeEventListener('keydown', onKey);
+      if (!r) return;
+      email = r.email;
+      if (!r.email || !r.password) { error = 'Saisissez l\'e-mail et le mot de passe.'; continue; }
+      toast('Connexion…');
+      try {
+        await Sync.login(r.email, r.password);
+        break;
+      } catch (err) {
+        error = err.message;
+      }
+    }
+    let empty = false;
+    if (!(await Sync.linked())) {
+      const n = ['trails', 'points', 'shapes', 'structures', 'projects', 'checklists', 'rounds'].reduce((t, k) => t + state[k].size, 0);
+      empty = !n;
+      if (n) {
+        const nPhotos = (await DB.getAll('photos')).length;
+        const ok = await confirmBox('Partager les données de cet appareil ?',
+          `Cet appareil contient ${plural(n, 'fiche')} et ${plural(nPhotos, 'photo')}. Elles seront ajoutées au réseau partagé, visibles et modifiables par tous ses membres. Si une fiche existe déjà, la version la plus récente est gardée.`, 'Partager');
+        if (!ok) { await Sync.logout(); toast('Connexion annulée : rien n\'a été envoyé.'); return; }
+      }
+      await Sync.link();
+    }
+    state.linked = true;
+    toast('Connecté');
+    await Sync.run();
+    if (empty && !state.mode && !state.form) fitAll(); // premier chargement : montrer les sentiers reçus
+  }
+
+  // Changements venus d'un autre appareil : mise à jour de l'écran, sans toucher à une saisie en cours.
+  async function remoteChange(list) {
+    for (const a of list) {
+      if (a.store === 'photos') { await photoArrived(a.id); continue; }
+      const rec = await DB.get(a.store, a.id);
+      if (rec) state[a.store].set(a.id, rec); else state[a.store].delete(a.id);
+    }
+    const news = list.filter(a => a.store !== 'photos' && !a.same);
+    if (!news.length) return;
+
+    const edited = state.edit && (state.edit.shapeId ? !state.shapes.has(state.edit.shapeId) : !state.trails.has(state.edit.trailId));
+    if (edited) { exitMode(); toast('Cet élément vient d\'être supprimé sur un autre appareil.', 'error'); }
+    if (state.draw?.trailId && !state.trails.has(state.draw.trailId)) state.draw.trailId = null; // le tracé devient un nouveau sentier
+
+    const f = state.form;
+    const hit = f?.id && news.find(a => a.store === f.kind + 's' && a.id === f.id);
+    if (hit) {
+      const who = Sync.name(hit.by) || 'Un autre appareil';
+      const typing = document.activeElement?.closest('#panel')?.contains(document.activeElement) && document.activeElement.matches('input, textarea, select');
+      if (f.dirty || typing) {
+        toast(hit.deleted ? `${who} vient de supprimer cette fiche. L'enregistrer la recréera.` : `${who} vient de modifier cette fiche. L'enregistrer remplacera sa version.`, 'error');
+      } else if (hit.deleted) {
+        closePanel();
+        toast(`Fiche supprimée par ${who}`);
+      } else await refreshForm(f);
+    }
+    renderAll();
+    const lost = list.filter(a => a.lost).length;
+    if (lost) toast(`${plural(lost, 'fiche')} modifiée${lost > 1 ? 's' : ''} aussi ailleurs, plus récemment : cette version a été gardée.`, 'error');
+  }
+
+  async function refreshForm(f) {
+    const scroll = $('#panel .panel-body')?.scrollTop || 0;
+    if (f.kind === 'point' || f.kind === 'structure') {
+      const round = state.returnRound;
+      closePanel();
+      await (f.kind === 'point' ? openPointForm : openStructureForm)(f.id);
+      state.returnRound = round;
+    } else if (f.kind === 'trail') openTrailForm(f.id);
+    else if (f.kind === 'shape') openShapeForm(f.id);
+    else {
+      f.data = structuredClone(state[f.kind + 's'].get(f.id));
+      if (f.kind === 'checklist') f.itemsText = f.data.items.join('\n');
+      renderForm();
+    }
+    const body = $('#panel .panel-body');
+    if (body) body.scrollTop = scroll;
+  }
+
+  async function photoArrived(id) {
+    const ph = state.form?.photos?.find(x => x.id === id && x.missing);
+    if (!ph) return;
+    const rec = await DB.get('photos', id);
+    if (!rec?.blob) return;
+    Object.assign(ph, { blob: rec.blob, url: URL.createObjectURL(rec.blob), missing: false });
+    document.querySelectorAll('#panel [data-wait]').forEach(el => { if (el.dataset.wait === id) el.outerHTML = photoImg(ph); });
+  }
+
+  async function startSync() {
+    state.linked = await Sync.linked();
+    $('#btn-sync').addEventListener('click', showAccount);
+    await Sync.start({ onChange: remoteChange, onStatus: renderSync });
+    // Première ouverture : on propose la connexion une seule fois.
+    if (!Sync.session() && !localStorage.getItem('jalon.loginAsked')) {
+      showLogin('', true).then(() => localStorage.setItem('jalon.loginAsked', '1'));
+    }
   }
 
   /* ================= Démarrage ================= */
@@ -3333,7 +3512,7 @@
   async function init() {
     // Sur un réseau lent, l'ancienne page peut être servie avec le nouveau script : on recharge une seule fois.
     // À chaque version, tester ici l'élément le plus récent d'index.html.
-    if (!$('#btn-add')) {
+    if (!$('#btn-sync') || typeof Sync === 'undefined' || !DB.applyRemote) {
       if (!sessionStorage.getItem('jalon.reload')) { sessionStorage.setItem('jalon.reload', '1'); location.reload(); return; }
       toast('Mise à jour incomplète : rechargez la page avec un meilleur réseau.', 'error');
       return;
@@ -3355,6 +3534,7 @@
     else fitAll();
     renderAll();
     applyTheme(localStorage.getItem('jalon.theme'));
+    await startSync().catch(err => console.error(err));
   }
 
   init();

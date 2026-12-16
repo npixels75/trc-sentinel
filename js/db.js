@@ -1,13 +1,17 @@
 /* Stockage local dans le navigateur (IndexedDB).
    Magasins : trails (sentiers), points, photos (Blob), shapes (dessins), structures (ouvrages),
    projects (projets), checklists (modèles), rounds (tournées),
-   deletions (registre des suppressions, pour une future synchronisation). */
+   deletions (registre des suppressions), outbox (fiches modifiées ici, à envoyer),
+   meta (état de la synchronisation).
+   Champs internes, jamais envoyés ni exportés : _by (auteur de la version reçue), _up (photo déjà envoyée). */
 const DB = (() => {
   'use strict';
   const NAME = 'jalon'; // identifiant interne : ne pas changer (données existantes)
-  const VERSION = 5;
+  const VERSION = 6;
   const STORES = ['trails', 'points', 'photos', 'shapes', 'structures', 'projects', 'checklists', 'rounds'];
   const tombKey = (store, id) => `${store}:${id}`;
+  const outEntry = (store, id) => ({ key: tombKey(store, id), store, id, stamp: `${Date.now()}-${Math.random()}` });
+  const changed = () => window.dispatchEvent(new CustomEvent('db-changed'));
   let dbPromise = null;
 
   function open() {
@@ -32,6 +36,9 @@ const DB = (() => {
             if (!db.objectStoreNames.contains(n)) db.createObjectStore(n, { keyPath: 'id' });
           });
           if (!db.objectStoreNames.contains('deletions')) db.createObjectStore('deletions', { keyPath: 'key' });
+          ['outbox', 'meta'].forEach(n => {
+            if (!db.objectStoreNames.contains(n)) db.createObjectStore(n, { keyPath: 'key' });
+          });
         };
         req.onsuccess = () => {
           const db = req.result;
@@ -78,32 +85,124 @@ const DB = (() => {
       const db = await open();
       return request(db.transaction(store).objectStore(store).get(id));
     },
-    // Une fiche écrite existe : elle sort du registre des suppressions, dans la même transaction.
+    // Une fiche écrite existe : elle sort du registre des suppressions et entre dans la file d'envoi,
+    // dans la même transaction. Sa date avance toujours, même si l'horloge de l'appareil retarde.
     put(store, obj) {
       return this.bulkPut(store, [obj]);
     },
-    bulkPut(store, list) {
-      if (!list.length) return Promise.resolve();
-      return write([store, 'deletions'], tx => {
+    async bulkPut(store, list) {
+      if (!list.length) return;
+      await write([store, 'deletions', 'outbox'], tx => {
         const s = tx.objectStore(store);
         const d = tx.objectStore('deletions');
-        list.forEach(o => { s.put(o); d.delete(tombKey(store, o.id)); });
+        const out = tx.objectStore('outbox');
+        list.forEach(o => {
+          s.get(o.id).onsuccess = e => {
+            const cur = e.target.result;
+            if (cur && (cur.updated || 0) >= (o.updated || 0)) o.updated = (cur.updated || 0) + 1;
+            delete o._by;
+            s.put(o);
+            d.delete(tombKey(store, o.id));
+            out.put(outEntry(store, o.id));
+          };
+        });
       });
+      changed();
     },
-    del(store, ids) {
+    async del(store, ids) {
       const list = Array.isArray(ids) ? ids : [ids];
-      if (!list.length) return Promise.resolve();
-      const deleted = Date.now();
-      return write([store, 'deletions'], tx => {
+      if (!list.length) return;
+      const now = Date.now();
+      await write([store, 'deletions', 'outbox'], tx => {
         const s = tx.objectStore(store);
         const d = tx.objectStore('deletions');
-        list.forEach(id => { s.delete(id); d.put({ key: tombKey(store, id), store, id, deleted }); });
+        const out = tx.objectStore('outbox');
+        list.forEach(id => {
+          s.get(id).onsuccess = e => {
+            const deleted = Math.max(now, (e.target.result?.updated || 0) + 1);
+            s.delete(id);
+            d.put({ key: tombKey(store, id), store, id, deleted });
+            out.put(outEntry(store, id));
+          };
+        });
+      });
+      changed();
+    },
+    // Remise à zéro de cet appareil : volontairement absente du registre et de la file d'envoi, pour
+    // qu'elle ne soit jamais propagée comme une suppression de toutes les fiches.
+    clearAll() {
+      return write([...STORES, 'outbox', 'meta'], tx => [...STORES, 'outbox', 'meta'].forEach(n => tx.objectStore(n).clear()));
+    },
+
+    /* ---------- Synchronisation ---------- */
+    async meta(key) {
+      return (await this.get('meta', key)) || { key };
+    },
+    async setMeta(key, values) {
+      await write(['meta'], tx => {
+        const m = tx.objectStore('meta');
+        m.get(key).onsuccess = e => m.put({ ...(e.target.result || {}), ...values, key });
       });
     },
-    // Remise à zéro de cet appareil : volontairement absente du registre, pour qu'elle ne soit
-    // jamais propagée comme une suppression de toutes les fiches. Le registre existant est gardé.
-    clearAll() {
-      return write(STORES, tx => STORES.forEach(n => tx.objectStore(n).clear()));
+    // Première connexion : toutes les fiches de l'appareil sont à envoyer.
+    enqueueAll() {
+      return write([...STORES, 'outbox'], tx => {
+        const out = tx.objectStore('outbox');
+        out.clear();
+        STORES.forEach(n => {
+          tx.objectStore(n).getAllKeys().onsuccess = e => e.target.result.forEach(id => out.put(outEntry(n, id)));
+        });
+      });
+    },
+    // Retire de la file ce qui vient d'être envoyé, sauf si la fiche a encore changé entre-temps.
+    clearOutbox(entries) {
+      return write(['outbox'], tx => {
+        const out = tx.objectStore('outbox');
+        entries.forEach(it => {
+          out.get(it.key).onsuccess = e => { if (e.target.result?.stamp === it.stamp) out.delete(it.key); };
+        });
+      });
+    },
+    // Complète une photo sans la considérer comme modifiée.
+    patchPhoto(id, values) {
+      return write(['photos'], tx => {
+        const s = tx.objectStore('photos');
+        s.get(id).onsuccess = e => { if (e.target.result) s.put({ ...e.target.result, ...values }); };
+      });
+    },
+    // Applique des lignes reçues du serveur et avance le curseur, en une seule transaction.
+    // Une fiche modifiée ici plus récemment est gardée : elle partira au prochain envoi.
+    async applyRemote(rows, rev) {
+      const applied = [];
+      await write([...STORES, 'deletions', 'outbox', 'meta'], tx => {
+        const d = tx.objectStore('deletions');
+        const out = tx.objectStore('outbox');
+        const m = tx.objectStore('meta');
+        rows.filter(r => STORES.includes(r.store)).forEach(r => {
+          const s = tx.objectStore(r.store);
+          const key = tombKey(r.store, r.id);
+          let entry, local;
+          out.get(key).onsuccess = e => { entry = e.target.result; };
+          s.get(r.id).onsuccess = e => { local = e.target.result; };
+          d.get(key).onsuccess = e => {
+            const mine = local ? (local.updated || 0) : (e.target.result?.deleted || 0);
+            if (entry && mine >= r.updated) return;
+            if (entry) out.delete(key);
+            if (r.deleted) {
+              s.delete(r.id);
+              d.put({ key, store: r.store, id: r.id, deleted: r.updated });
+            } else {
+              const o = { ...r.data, id: r.id, updated: r.updated, _by: r.updated_by };
+              if (r.store === 'photos') { o._up = true; if (local?.blob) o.blob = local.blob; }
+              s.put(o);
+              d.delete(key);
+            }
+            applied.push({ store: r.store, id: r.id, deleted: r.deleted, by: r.updated_by, lost: !!entry, same: !!local && local.updated === r.updated });
+          };
+        });
+        m.get('sync').onsuccess = e => m.put({ ...(e.target.result || {}), key: 'sync', rev });
+      });
+      return applied;
     },
   };
 })();

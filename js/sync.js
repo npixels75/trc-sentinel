@@ -1,0 +1,319 @@
+/* Synchronisation avec la base partagée (Supabase), sans bibliothèque.
+   L'app lit et écrit toujours en local ; ce module échange les changements quand le réseau est là.
+   Ordre : recevoir, envoyer les fiches, envoyer les photos, recevoir à nouveau, télécharger les photos. */
+const Sync = (() => {
+  'use strict';
+  const URL_BASE = 'https://iubswyobqmoacmessbzd.supabase.co';
+  // Clé publique, visible par conception : l'accès est protégé par les règles de supabase/schema.sql.
+  const KEY = 'sb_publishable_xXK4pvCtjsner7aVVn4bDQ_TSBd35LF';
+  const SESSION = 'jalon.session';
+  const PAGE = 200;          // fiches reçues par requête
+  const BATCH = 100;         // fiches envoyées par requête
+  const BATCH_CHARS = 1e6;
+  const EVERY = 60000;       // vérification régulière, app ouverte
+
+  let members = {};
+  let timer = null;
+  let running = null;
+  let again = false;
+  let photosToCheck = true;
+  let onChange = () => {};
+  let onStatus = () => {};
+  const channel = 'BroadcastChannel' in window ? new BroadcastChannel('vigitrail') : null;
+  const status = { state: 'off', pending: 0, photos: 0, refused: 0, last: 0, message: '' };
+
+  class AuthError extends Error {}
+  class NetError extends Error {}
+  class HttpError extends Error {
+    constructor(code, message) { super(message || `Erreur ${code}`); this.code = code; }
+  }
+
+  function setStatus(values) {
+    Object.assign(status, values);
+    onStatus({ ...status });
+  }
+
+  /* ---------- Session ---------- */
+  function session() {
+    try { return JSON.parse(localStorage.getItem(SESSION) || 'null'); } catch (_) { return null; }
+  }
+  function keepSession(r) {
+    const s = {
+      access: r.access_token, refresh: r.refresh_token, expires: Date.now() + (r.expires_in || 3600) * 1000,
+      uid: r.user?.id, email: r.user?.email,
+    };
+    localStorage.setItem(SESSION, JSON.stringify(s));
+    return s;
+  }
+
+  async function http(path, { method = 'GET', headers = {}, body, timeout = 20000, as = 'json' } = {}) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), timeout);
+    try {
+      const res = await fetch(URL_BASE + path, { method, headers: { apikey: KEY, ...headers }, body, signal: ctl.signal, cache: 'no-store' });
+      if (res.ok) return as === 'blob' ? await res.blob() : await res.text().then(x => x ? JSON.parse(x) : null);
+      const info = await res.json().catch(() => ({}));
+      const message = info.message || info.msg || info.error_description || '';
+      // Le stockage répond parfois 400 pour une session expirée : le vrai code est dans la réponse.
+      const code = /jwt|token.*expired/i.test(message) ? 401 : Number(info.statusCode) || res.status;
+      throw new HttpError(code, message);
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
+      throw new NetError('Réseau indisponible');
+    } finally {
+      clearTimeout(t);
+    }
+  }
+  const asJSON = body => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+  async function refresh() {
+    const s = session();
+    if (!s) throw new AuthError('Non connecté');
+    try {
+      const r = await http('/auth/v1/token?grant_type=refresh_token', asJSON({ refresh_token: s.refresh }));
+      if (!session()) throw new AuthError('Non connecté'); // déconnexion pendant l'appel
+      return keepSession(r);
+    } catch (err) {
+      if (err instanceof HttpError && err.code >= 400 && err.code < 500 && err.code !== 429) throw new AuthError('Session expirée');
+      throw err;
+    }
+  }
+
+  // Appel authentifié : renouvelle la session si elle expire.
+  async function api(path, opt = {}) {
+    let s = session();
+    if (!s) throw new AuthError('Non connecté');
+    if (s.expires - Date.now() < 60000) s = await refresh();
+    const call = cur => http(path, { ...opt, headers: { ...opt.headers, authorization: `Bearer ${cur.access}` } });
+    try {
+      return await call(s);
+    } catch (err) {
+      if (!(err instanceof HttpError) || err.code !== 401) throw err;
+      return call(await refresh());
+    }
+  }
+
+  async function loadMembers() {
+    const list = await api('/rest/v1/members?select=user_id,name');
+    members = Object.fromEntries(list.map(m => [m.user_id, m.name]));
+    await DB.setMeta('members', { list: members });
+    return members;
+  }
+
+  async function login(email, password) {
+    let r;
+    try {
+      r = await http('/auth/v1/token?grant_type=password', asJSON({ email, password }));
+    } catch (err) {
+      if (err instanceof NetError) throw new Error('Pas de réseau : la connexion demande Internet.');
+      if (err.code === 429) throw new Error('Trop d\'essais. Attendez quelques minutes.');
+      if (/confirm/i.test(err.message)) throw new Error('Ce compte n\'est pas encore confirmé dans Supabase.');
+      if (err.code === 400) throw new Error('E-mail ou mot de passe incorrect.');
+      throw new Error('Connexion impossible : ' + err.message);
+    }
+    const s = keepSession(r);
+    try {
+      if (!(await loadMembers())[s.uid]) throw new Error('Ce compte ne fait pas partie du réseau partagé.');
+    } catch (err) {
+      localStorage.removeItem(SESSION);
+      throw err instanceof NetError ? new Error('Réseau coupé pendant la connexion. Réessayez.') : err;
+    }
+    return s;
+  }
+
+  // Les données et les changements en attente restent sur l'appareil.
+  async function logout() {
+    const s = session();
+    localStorage.removeItem(SESSION);
+    clearTimeout(timer);
+    setStatus({ state: 'off', message: '' });
+    if (s) await http('/auth/v1/logout?scope=local', { method: 'POST', headers: { authorization: `Bearer ${s.access}` } }).catch(() => {});
+  }
+
+  /* ---------- Réception ---------- */
+  async function pull(quiet) {
+    let { rev = 0 } = await DB.meta('sync');
+    for (;;) {
+      const rows = await api(`/rest/v1/records?select=store,id,data,updated,deleted,rev,updated_by&rev=gt.${rev}&order=rev.asc&limit=${PAGE}`);
+      if (!rows.length) return;
+      rev = rows[rows.length - 1].rev;
+      const applied = await DB.applyRemote(rows, rev);
+      if (applied.some(a => a.store === 'photos')) photosToCheck = true;
+      if (applied.length) {
+        await onChange(quiet ? applied.map(a => ({ ...a, lost: false })) : applied);
+        channel?.postMessage(applied);
+      }
+      if (rows.length < PAGE) return;
+    }
+  }
+
+  /* ---------- Envoi ---------- */
+  async function toItem(entry) {
+    const { store, id } = entry;
+    const o = await DB.get(store, id);
+    if (o) {
+      const { blob, _by, _up, ...data } = o;
+      return { store, id, data, updated: o.updated || o.created || 1, deleted: false };
+    }
+    const d = await DB.get('deletions', entry.key);
+    return d ? { store, id, updated: d.deleted, deleted: true } : null;
+  }
+
+  // Envoie un lot. Une fiche refusée par le serveur est isolée, pour ne pas bloquer les autres.
+  async function pushBatch(batch) {
+    if (!batch.length) return;
+    try {
+      const res = await api('/rest/v1/rpc/push_records', { ...asJSON({ items: batch.map(b => b.item) }), timeout: 60000 });
+      // Le fichier d'une photo supprimée ne sert plus.
+      const gone = res.filter(x => x.applied && x.r_store === 'photos' && batch.find(b => b.item.id === x.r_id)?.item.deleted).map(x => x.r_id);
+      for (const id of gone) await api(`/storage/v1/object/photos/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+      await DB.clearOutbox(batch.map(b => b.entry));
+    } catch (err) {
+      const data = err instanceof HttpError && [400, 409, 413, 422].includes(err.code);
+      if (!data) throw err;
+      if (batch.length === 1) { status.refused++; console.warn('Fiche refusée :', batch[0].entry.key, err.message); return; }
+      const half = batch.length >> 1;
+      await pushBatch(batch.slice(0, half));
+      await pushBatch(batch.slice(half));
+    }
+  }
+
+  async function pushRecords() {
+    const entries = await DB.getAll('outbox');
+    const isUpload = e => e.store === 'photos';
+    let batch = [], size = 0, sent = 0;
+    const flush = async () => { await pushBatch(batch); sent += batch.length; batch = []; size = 0; await count(); };
+    const add = async (entry, item) => {
+      const len = JSON.stringify(item).length;
+      if (batch.length && (batch.length >= BATCH || size + len > BATCH_CHARS)) await flush();
+      batch.push({ entry, item });
+      size += len;
+    };
+    for (const entry of entries.filter(e => !isUpload(e))) {
+      const item = await toItem(entry);
+      if (item) await add(entry, item); else await DB.clearOutbox([entry]);
+    }
+    if (batch.length) await flush();
+    // Une photo n'est annoncée aux autres qu'une fois son fichier arrivé.
+    for (const entry of entries.filter(isUpload)) {
+      const ph = await DB.get('photos', entry.id);
+      if (ph?.blob && !ph._up) {
+        try {
+          await api(`/storage/v1/object/photos/${encodeURIComponent(ph.id)}`, {
+            method: 'POST', body: ph.blob, timeout: 120000,
+            headers: { 'content-type': ph.blob.type || 'image/jpeg', 'x-upsert': 'true' },
+          });
+        } catch (err) {
+          if (!(err instanceof HttpError) || ![400, 413, 415, 422].includes(err.code)) throw err;
+          status.refused++;
+          console.warn('Photo refusée :', ph.id, err.message);
+          continue;
+        }
+        await DB.patchPhoto(ph.id, { _up: true });
+      }
+      const item = await toItem(entry);
+      if (item) { await add(entry, item); await flush(); } else await DB.clearOutbox([entry]);
+    }
+    return sent;
+  }
+
+  /* ---------- Photos des autres appareils ---------- */
+  async function fetchPhotos() {
+    if (!photosToCheck) return;
+    const missing = (await DB.getAll('photos')).filter(ph => !ph.blob);
+    let left = missing.length, failed = 0;
+    setStatus({ photos: left });
+    for (const ph of missing) {
+      try {
+        const blob = await api(`/storage/v1/object/authenticated/photos/${encodeURIComponent(ph.id)}`, { as: 'blob', timeout: 120000 });
+        await DB.patchPhoto(ph.id, { blob });
+        onChange([{ store: 'photos', id: ph.id }]);
+      } catch (err) {
+        if (!(err instanceof HttpError) || ![400, 404].includes(err.code)) throw err;
+        failed++; // fichier absent du serveur : on réessaiera au prochain démarrage
+      }
+      setStatus({ photos: --left });
+    }
+    photosToCheck = false;
+    if (failed) console.warn(`${failed} photo(s) introuvable(s) sur le serveur`);
+  }
+
+  /* ---------- Cycle ---------- */
+  async function count() {
+    setStatus({ pending: (await DB.getAll('outbox')).length });
+  }
+
+  async function cycle() {
+    const { linked, quiet } = await DB.meta('sync');
+    if (!session() || !linked) return;
+    setStatus({ state: 'busy', message: '', refused: 0 });
+    try {
+      if (!Object.keys(members).length) await loadMembers();
+      await pull(quiet);
+      if (await pushRecords()) await pull(quiet);
+      if (quiet) await DB.setMeta('sync', { quiet: false });
+      await fetchPhotos();
+      const last = Date.now();
+      await DB.setMeta('sync', { last });
+      await count();
+      setStatus({ state: status.refused ? 'error' : 'ok', last, message: status.refused ? `${status.refused > 1 ? `${status.refused} fiches refusées` : '1 fiche refusée'} par le serveur` : '' });
+    } catch (err) {
+      await count().catch(() => {});
+      if (!session()) setStatus({ state: 'off' });
+      else if (err instanceof AuthError) setStatus({ state: 'auth', message: 'Session expirée : reconnectez-vous.' });
+      else if (err instanceof NetError) setStatus({ state: 'offline', message: '' });
+      else { console.error(err); setStatus({ state: 'error', message: err.message }); }
+    }
+  }
+
+  // Un seul échange à la fois, tous onglets confondus.
+  function run() {
+    if (!session()) return Promise.resolve();
+    if (running) { again = true; return running; }
+    clearTimeout(timer);
+    running = (navigator.locks ? navigator.locks.request('vigitrail-sync', cycle) : cycle())
+      .catch(err => console.error(err))
+      .finally(() => {
+        running = null;
+        if (again) { again = false; plan(500); } else plan(EVERY);
+      });
+    return running;
+  }
+  function plan(ms) {
+    clearTimeout(timer);
+    if (session() && status.state !== 'auth' && document.visibilityState === 'visible') timer = setTimeout(run, ms);
+  }
+
+  return {
+    login, logout, run, session,
+    idle: () => Promise.resolve(running),
+    name: id => members[id] || '',
+    status: () => ({ ...status }),
+    linked: async () => !!(await DB.meta('sync')).linked,
+    // Rattache l'appareil au réseau partagé : toutes ses fiches seront envoyées.
+    async link() {
+      await DB.enqueueAll();
+      await DB.setMeta('sync', { linked: true, quiet: true, rev: 0 });
+    },
+    async start(handlers) {
+      onChange = handlers.onChange;
+      onStatus = handlers.onStatus;
+      members = (await DB.meta('members')).list || {};
+      const { last = 0 } = await DB.meta('sync');
+      setStatus({ last, state: session() ? 'busy' : 'off' });
+      window.addEventListener('db-changed', () => {
+        if (!session()) return;
+        count();
+        if (running) again = true; else plan(1500);
+      });
+      window.addEventListener('online', run);
+      window.addEventListener('offline', () => { if (session()) setStatus({ state: 'offline' }); });
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') run(); else clearTimeout(timer);
+      });
+      // Un autre onglet a reçu des changements : celui-ci les affiche aussi.
+      if (channel) channel.onmessage = e => onChange(e.data.map(a => ({ ...a, lost: false })));
+      run();
+    },
+  };
+})();

@@ -23,12 +23,17 @@
   <header class="brandbar">
     <img class="logo" src="icons/logo.png" alt="" width="44" height="44">
     <span class="brand-txt"><b>VigiTrail</b><small>Gestion des sentiers</small></span>
+    <button id="btn-sync" class="sync-btn" hidden aria-label="Synchronisation">
+      <svg viewBox="0 0 24 24" class="i"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96 6 6 0 0 1 11.5 1.5A3.8 3.8 0 0 1 17.5 18z"/></svg><span id="sync-count" hidden></span>
+    </button>
   </header>
 
   <button id="btn-menu" class="round-btn menu-btn" aria-label="Menu" aria-haspopup="true">
     <svg viewBox="0 0 24 24" class="i"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>
   </button>
   <div id="menu" class="menu" hidden>
+    <button data-act="account" id="menu-account">Se connecter</button>
+    <hr>
     <button data-act="import">Importer (GPX, KML, sauvegarde)</button>
     <button data-act="export-json">Exporter la sauvegarde (.json)</button>
     <button data-act="export-gpx">Exporter en GPX</button>
@@ -152,6 +157,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
           integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="js/db.js"></script>
+  <script src="js/sync.js"></script>
   <script src="js/geo.js"></script>
   <script src="js/app.js"></script>
 </body>

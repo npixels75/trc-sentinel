@@ -1,7 +1,7 @@
-# VigiTrail — gestion de sentiers (version locale)
+# VigiTrail — gestion de sentiers
 
 Application web pour cartographier un réseau de sentiers et suivre leur entretien.
-Les données restent **dans le navigateur, sur l'appareil**. Il n'y a ni serveur ni compte.
+L'app fonctionne **sans réseau** : tout est enregistré sur l'appareil. Avec un compte, les données sont aussi partagées entre appareils (Supabase).
 
 ## Lancer l'app
 
@@ -49,18 +49,21 @@ L'app est hébergée par GitHub Pages en https. C'est nécessaire pour que le GP
 - **Liste et filtres** : recherche, filtre par type et par statut, tri par priorité. Les compteurs du haut indiquent les tâches à faire et les critiques.
 - **Import** : GPX, KML, ou une sauvegarde VigiTrail (.json). « Fusionner » garde, pour chaque fiche, la version modifiée le plus récemment. **Export** : sauvegarde complète avec les photos (.json), ou GPX.
 
-## Préparation de la synchronisation
+## Compte et synchronisation
 
-Rien n'est envoyé aujourd'hui, mais les données sont prêtes pour une synchronisation future :
+- **Connexion** : menu ⋯ → « Se connecter » (e-mail et mot de passe). Elle est facultative : sans compte, les données restent sur l'appareil. Les comptes se créent dans Supabase, les inscriptions sont fermées.
+- **Première connexion** : l'app propose d'envoyer les fiches déjà présentes sur l'appareil.
+- **Ensuite** : les changements partent dès qu'il y a du réseau, app ouverte. Le nuage en haut montre l'état et le nombre de changements en attente.
+- **Conflit** : la version la plus récente d'une fiche est gardée.
+- **« Tout effacer »** vide seulement cet appareil et déconnecte. Le réseau partagé n'est pas touché.
 
-- chaque fiche porte une date de modification (`updated`) ;
-- chaque suppression est notée dans le magasin `deletions` (type de fiche, identifiant, date), sans garder le contenu ;
-- « Tout effacer » et « Tout remplacer » ne remettent à zéro que cet appareil : ils n'ajoutent rien à ce registre.
+Mise en place de la base : coller `supabase/schema.sql` dans Supabase → SQL Editor, après avoir créé les comptes. Pour un compte ajouté plus tard, relancer le script. La clé présente dans `js/sync.js` est publique ; la clé secrète ne doit jamais être dans ce dépôt.
 
 ## Limites de cette version
 
-- Les données sont liées à **un navigateur, sur un appareil**. Il n'y a pas de synchronisation entre l'ordinateur et le téléphone : il faut passer par l'export et l'import d'une sauvegarde.
-- Vider les données du navigateur efface tout. **Exportez une sauvegarde régulièrement** (menu ⋯).
+- Sans compte, les données sont liées à **un navigateur, sur un appareil** : il faut passer par l'export et l'import d'une sauvegarde.
+- La synchronisation demande que l'app soit ouverte. Si deux personnes modifient la même fiche hors ligne, une seule version est gardée.
+- Vider les données du navigateur efface ce qui n'a pas été synchronisé. **Exportez une sauvegarde régulièrement** (menu ⋯).
 - Le fond de carte demande une connexion Internet. Les données saisies restent disponibles sans réseau.
 - **GPS sur téléphone** : le navigateur n'autorise la position que sur `localhost` ou en `https`. Depuis un téléphone qui ouvre `http://IP-du-Mac:8000`, l'app fonctionne mais sans GPS. Pour avoir le GPS, il faut héberger les fichiers en https (GitHub Pages, Netlify…). Les données restent locales au téléphone.
 - L'enregistrement GPS ne fonctionne que si l'écran reste allumé et l'app ouverte.
@@ -71,7 +74,9 @@ Rien n'est envoyé aujourd'hui, mais les données sont prêtes pour une synchron
 index.html      page principale
 css/app.css     styles (ordinateur et smartphone)
 js/db.js        stockage local (IndexedDB)
+js/sync.js      connexion et synchronisation (Supabase)
 js/geo.js       distances, simplification, lecture et écriture GPX / KML
 js/app.js       carte, points, sentiers, formulaires, import / export
+supabase/       script de la base partagée
 lancer.command  lanceur pour macOS
 ```
