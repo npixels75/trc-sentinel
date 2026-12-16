@@ -206,7 +206,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand-2); backgr
 .dock button.primary { background: var(--primary-bg); color: var(--primary-fg); }
 .dock button.primary:hover { filter: brightness(1.06); }
 .dock #btn-locate { padding: 0; width: 50px; }
-.dock #btn-locate.on { color: #9fe3b5; }
+.dock #btn-locate.on { color: #9fe3b5; background: rgba(255, 255, 255, .16); }
 body.has-mode .dock { display: none; }
 /* Panneau d'édition ouvert : centrer la barre entre les deux panneaux. */
 body.panel-open .dock { left: calc((var(--side-w) + 2 * var(--gap) + 100vw - 410px - 2 * var(--gap)) / 2); }

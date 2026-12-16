@@ -210,7 +210,7 @@
     form: null,
     tab: 'points',
     filters: { q: '', types: new Set(Object.keys(TYPES)), status: 'all', sort: 'priority', qt: '', trailStatus: 'all', qs: '', qo: '', structState: 'all', qp: '', qc: '' },
-    gps: { watchId: null, latlng: null, acc: null, ts: 0 },
+    gps: { watchId: null, latlng: null, acc: null, ts: 0, follow: false, zoomIn: false }, // follow : la carte suit la position
   };
 
   /* ================= Carte ================= */
@@ -272,6 +272,9 @@
     const v = visibleBox();
     const off = [window.innerWidth / 2 - (v.l + v.r) / 2, window.innerHeight / 2 - (v.t + v.b) / 2];
     const pt = map.project(latlng, z).add(off);
+    // Aller voir un élément loin de soi arrête le suivi de la position.
+    const me = state.gps.latlng;
+    if (me && map.project(me, z).distanceTo(map.project(latlng, z)) > Math.min(window.innerWidth, window.innerHeight) / 2) stopFollow();
     map.setView(map.unproject(pt, z), z);
   }
   function fitPadding() {
@@ -287,7 +290,9 @@
   }
   function fitCoords(coords) {
     if (!coords.length) return;
-    map.fitBounds(L.latLngBounds(coords), fitPadding());
+    const bounds = L.latLngBounds(coords);
+    if (state.gps.latlng && !bounds.pad(.3).contains(state.gps.latlng)) stopFollow();
+    map.fitBounds(bounds, fitPadding());
   }
   function fitAll() {
     const coords = [];
@@ -1118,6 +1123,7 @@
       [
         { label: '↶ Retirer', fn: undoVertex, disabled: n <= d.base },
         { label: gps ? '■ Arrêter GPS' : '● Suivre au GPS', fn: toggleTrack },
+        ...(gps && !state.gps.follow ? [{ label: '◎ Me suivre', fn: resumeFollow }] : []),
         { label: '✓ Terminer', cls: 'primary', fn: finishDraw, disabled: n < 2 },
         { label: 'Annuler', cls: 'ghost', fn: cancelDraw },
       ]);
@@ -1142,15 +1148,17 @@
       return;
     }
     if (!gpsAvailable()) return;
+    state.gps.follow = true;
+    renderFollow();
     d.watchId = navigator.geolocation.watchPosition(pos => {
       updateGpsDot(pos);
+      followMe();
       if (!state.draw || pos.coords.accuracy > 40) return;
       const c = [Geo.round6(pos.coords.latitude), Geo.round6(pos.coords.longitude)];
       const last = d.coords[d.coords.length - 1];
       if (!last || Geo.dist(last, c) >= 5) {
         d.coords.push(c);
         renderDraw();
-        map.panTo(c, { animate: true });
       }
     }, gpsError, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
     toast('GPS actif : gardez l\'écran allumé et l\'app ouverte.');
@@ -2691,24 +2699,70 @@
       { enableHighAccuracy: true, timeout: 20000, maximumAge: 10000 });
   }
   function locate() {
-    if (state.gps.watchId != null) {
-      if (state.gps.latlng) map.setView(state.gps.latlng, Math.max(map.getZoom(), 16));
-      return;
-    }
+    if (isMobile()) closeSidebar();
+    if (state.gps.watchId != null) { resumeFollow(); return; }
     if (!gpsAvailable()) return;
     toast('Recherche de la position…');
-    $('#btn-locate').classList.add('on');
-    let first = true;
+    let found = false, lost = false;
+    state.gps.follow = state.gps.zoomIn = true;
     state.gps.watchId = navigator.geolocation.watchPosition(pos => {
-      const ll = updateGpsDot(pos);
-      if (first) { first = false; map.setView(ll, Math.max(map.getZoom(), 16)); }
+      found = true;
+      lost = false;
+      updateGpsDot(pos);
+      followMe();
     }, err => {
+      // Signal perdu en route (forêt, ravin) : le suivi reprend seul au prochain signal.
+      if (found && err.code !== 1) {
+        if (!lost) toast('Signal GPS perdu, recherche en cours…', 'error');
+        lost = true;
+        return;
+      }
       gpsError(err);
       navigator.geolocation.clearWatch(state.gps.watchId);
       state.gps.watchId = null;
-      $('#btn-locate').classList.remove('on');
+      state.gps.follow = false;
+      renderFollow();
     }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+    renderFollow();
   }
+
+  // Suivi : la carte avance avec la position, jusqu'à ce qu'on la déplace soi-même.
+  function renderFollow() {
+    const on = state.gps.follow && state.gps.watchId != null;
+    const b = $('#btn-locate');
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on);
+    b.title = on ? 'La carte suit votre position' : 'Ma position';
+  }
+  function stopFollow() {
+    if (!state.gps.follow) return;
+    state.gps.follow = false;
+    renderFollow();
+    if (state.draw?.watchId != null) renderDraw(); // propose « Me suivre »
+  }
+  function resumeFollow() {
+    state.gps.follow = true;
+    if (map.getZoom() < 13) state.gps.zoomIn = true;
+    renderFollow();
+    if (state.draw?.watchId != null) renderDraw();
+    followMe(true);
+  }
+  function followMe(force = false) {
+    const { latlng, follow } = state.gps;
+    if (!follow || !latlng) return;
+    // En pause pendant une saisie, un dessin ou un geste de zoom. Le tracé au GPS, lui, suit la marche.
+    if (!$('#panel').hidden || (state.mode && state.draw?.watchId == null)) return;
+    if (isMobile() && $('#sidebar').classList.contains('open')) return;
+    if (map._animatingZoom || map.touchZoom?._zooming) return;
+    const v = visibleBox();
+    const off = map.latLngToContainerPoint(latlng).distanceTo([(v.l + v.r) / 2, (v.t + v.b) / 2]);
+    if (!force && !state.gps.zoomIn && off < 20) return; // ignore les petites variations du GPS
+    const z = state.gps.zoomIn ? Math.max(map.getZoom(), 16) : map.getZoom();
+    state.gps.zoomIn = false;
+    focusOn(latlng, z);
+  }
+  map.on('dragstart', stopFollow);
+  map.on('keydown', e => { if (e.originalEvent.key.startsWith('Arrow')) stopFollow(); });
 
   /* ================= Liste latérale ================= */
   function openSidebar() { $('#sidebar').classList.add('open'); }
