@@ -1458,6 +1458,11 @@
     renderAll();
   }
 
+  // Titre d'une fiche, avec le nom du membre qui l'a ajoutée (connu après la première synchronisation).
+  const formTitle = (title, r) => {
+    const n = r.id && r._cby && Sync.name(r._cby);
+    return `<div class="ttl"><h2>${title}</h2>${n ? `<small>Ajouté par ${esc(n)}</small>` : ''}</div>`;
+  };
   const byWho = r => { const n = r._by && Sync.name(r._by); return n ? ` par ${esc(n)}` : ''; };
 
   async function requestClosePanel() {
@@ -1561,7 +1566,7 @@
     const trails = [...state.trails.values()].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr'));
     return `
       <div class="panel-head"><button class="round-btn" data-act="close" aria-label="Fermer">${ICON.back}</button>
-        <h2>${f.id ? esc(p.title || t.label) : 'Nouveau point'}</h2></div>
+        ${formTitle(f.id ? esc(p.title || t.label) : 'Nouveau point', p)}</div>
       <div class="panel-body">
         ${pointHeroHTML(f)}
         <div class="field"><span class="label">Type</span>${seg('type', TYPES, p.type)}</div>
@@ -2063,7 +2068,7 @@
     const checks = f.id ? [...state.checklists.values()].filter(c => c.targets.includes(f.id)).sort((a, b) => a.name.localeCompare(b.name, 'fr')) : [];
     return `
       <div class="panel-head"><button class="round-btn" data-act="close" aria-label="Fermer">${ICON.back}</button>
-        <h2>${f.id ? esc(t.name || 'Sentier sans nom') : 'Nouveau sentier'}</h2></div>
+        ${formTitle(f.id ? esc(t.name || 'Sentier sans nom') : 'Nouveau sentier', t)}</div>
       <div class="panel-body">
         <div class="field"><label for="f-name">Nom</label>
           <input type="text" id="f-name" data-field="name" value="${esc(t.name)}" placeholder="Ex. : Boucle du lac"></div>
@@ -2168,7 +2173,7 @@
       : s.kind === 'texte' ? '' : statCard(ICON.ruler, 'Longueur', shortKm(Geo.length(s.coords))) + statCard(ICON.route, 'Sommets', s.coords.length);
     return `
       <div class="panel-head"><button class="round-btn" data-act="close" aria-label="Fermer">${ICON.back}</button>
-        <h2>${f.id ? esc(shapeTitle(s)) : `Nouveau dessin : ${k.label.toLowerCase()}`}</h2></div>
+        ${formTitle(f.id ? esc(shapeTitle(s)) : `Nouveau dessin : ${k.label.toLowerCase()}`, s)}</div>
       <div class="panel-body">
         <div class="field"><label for="f-label">${s.kind === 'texte' ? 'Texte affiché' : 'Nom (affiché sur la carte)'}</label>
           <input type="text" id="f-label" data-field="label" value="${esc(s.label)}" maxlength="80"
@@ -2289,7 +2294,7 @@
     const insp = [...(s.inspections || [])].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
     return `
       <div class="panel-head"><button class="round-btn" data-act="close" aria-label="Fermer">${ICON.back}</button>
-        <h2>${f.id ? esc(structTitle(s)) : 'Nouvel ouvrage'}</h2></div>
+        ${formTitle(f.id ? esc(structTitle(s)) : 'Nouvel ouvrage', s)}</div>
       <div class="panel-body">
         ${f.photos.length ? `<div class="hero">${photoImg(f.photos[0])}</div>` : ''}
         <div class="field"><label for="f-skind">Type d'ouvrage</label>
