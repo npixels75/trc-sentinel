@@ -666,3 +666,10 @@ body.theme-blason .dock-add { border-color: #f2a71b; }
 .form-error { color: var(--danger); font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .sync-btn.busy::after { animation: none; } }
 .modal-body .field + .field { margin-top: 12px; }
+
+/* ---------- Fiches privées ---------- */
+.lock { display: inline-block; vertical-align: -2px; margin-right: 4px; color: var(--muted); }
+.lock .i { width: 14px; height: 14px; stroke-width: 2.4; }
+.map-text .lock { color: inherit; }
+.pin .lock { position: absolute; right: -5px; bottom: -5px; width: 17px; height: 17px; margin: 0; border-radius: 50%; background: #fff; color: #15241b; display: grid; place-items: center; box-shadow: 0 1px 3px rgba(0, 0, 0, .4); }
+.pin .lock .i { width: 11px; height: 11px; }

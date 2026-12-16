@@ -3,7 +3,8 @@
    projects (projets), checklists (modèles), rounds (tournées),
    deletions (registre des suppressions), outbox (fiches modifiées ici, à envoyer),
    meta (état de la synchronisation).
-   Champs internes, jamais envoyés ni exportés : _by (auteur de la version reçue), _up (photo déjà envoyée). */
+   Champs internes, jamais envoyés ni exportés : _by (auteur de la version reçue), _cby (propriétaire),
+   _up (photo déjà envoyée). */
 const DB = (() => {
   'use strict';
   const NAME = 'jalon'; // identifiant interne : ne pas changer (données existantes)
@@ -170,6 +171,13 @@ const DB = (() => {
         s.get(id).onsuccess = e => { if (e.target.result) s.put({ ...e.target.result, ...values }); };
       });
     },
+    // Retire des fiches de cet appareil, sans que ce soit une suppression à envoyer.
+    dropLocal(items) {
+      return write([...STORES, 'outbox'], tx => items.forEach(({ store, id }) => {
+        tx.objectStore(store).delete(id);
+        tx.objectStore('outbox').delete(tombKey(store, id));
+      }));
+    },
     // Applique des lignes reçues du serveur et avance le curseur, en une seule transaction.
     // Une fiche modifiée ici plus récemment est gardée : elle partira au prochain envoi.
     async applyRemote(rows, rev) {
@@ -186,13 +194,21 @@ const DB = (() => {
           s.get(r.id).onsuccess = e => { local = e.target.result; };
           d.get(key).onsuccess = e => {
             const mine = local ? (local.updated || 0) : (e.target.result?.deleted || 0);
+            if (r.hidden) {
+              // Fiche devenue privée chez un autre membre : elle quitte cet appareil dans tous les cas.
+              if (entry) out.delete(key);
+              if (!local) return;
+              s.delete(r.id);
+              applied.push({ store: r.store, id: r.id, deleted: true, hidden: true, by: r.updated_by, lost: !!entry, same: false });
+              return;
+            }
             if (entry && mine >= r.updated) return;
             if (entry) out.delete(key);
             if (r.deleted) {
               s.delete(r.id);
               d.put({ key, store: r.store, id: r.id, deleted: r.updated });
             } else {
-              const o = { ...r.data, id: r.id, updated: r.updated, _by: r.updated_by };
+              const o = { ...r.data, id: r.id, updated: r.updated, _by: r.updated_by, _cby: r.created_by };
               if (r.store === 'photos') { o._up = true; if (local?.blob) o.blob = local.blob; }
               s.put(o);
               d.delete(key);

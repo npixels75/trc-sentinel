@@ -25,6 +25,8 @@
     hours: svg('<path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/>'),
     check: svg('<path d="M4 7l1.5 1.5L8 6M4 16l1.5 1.5L8 15M11 7.5h9M11 16.5h9"/>'),
     folder: svg('<path d="M3.5 6.5h6l2 2.5h9v10h-17z"/>'),
+    lock: svg('<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>'),
+    share: svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6.5 6.5-6.5s6.5 2.5 6.5 6.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2c2.2 1 3.5 3 3.5 5.8"/>'),
     pencil: svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'),
   };
 
@@ -298,6 +300,8 @@
   }
 
   /* ================= Rendu : sentiers ================= */
+  // Cadenas des fiches privées, dans les listes et sur la carte.
+  const lock = r => r.private ? `<span class="lock" role="img" aria-label="Privé">${ICON.lock}</span>` : '';
   const trailName = id => (id && state.trails.get(id)?.name) || '';
   const trailLen = t => Geo.length(t.coords);
 
@@ -322,7 +326,7 @@
         color: diff.color, weight: sel ? 6 : 4, opacity: 1,
         dashArray: t.status === 'ferme' ? '8 8' : null, lineCap: 'round',
       });
-      line.bindTooltip(esc(t.name || 'Sentier sans nom'), { sticky: true });
+      line.bindTooltip(lock(t) + esc(t.name || 'Sentier sans nom'), { sticky: true });
       line.on('click', e => { L.DomEvent.stopPropagation(e); onTrailClick(t.id, e.latlng); });
       L.layerGroup([casing, line]).addTo(trailGroup);
     });
@@ -360,7 +364,7 @@
         keyboard: false, draggable: sel, zIndexOffset: sel ? 500 : 0,
         icon: L.divIcon({
           className: 'map-text-wrap', iconSize: [0, 0],
-          html: `<span class="map-text${sel ? ' sel' : ''}" style="--c:${color}">${esc(s.label || 'Texte')}</span>`,
+          html: `<span class="map-text${sel ? ' sel' : ''}" style="--c:${color}">${lock(s)}${esc(s.label || 'Texte')}</span>`,
         }),
       }));
       return out;
@@ -370,14 +374,14 @@
         pane: 'shapes', color, weight: sel ? 4 : 2.5, fillColor: color, fillOpacity: sel ? .3 : .18,
         dashArray: s.category === 'fermeture' ? '7 6' : null,
       });
-      if (s.label) poly.bindTooltip(esc(s.label), { permanent: true, direction: 'center', className: 'shape-label' });
-      else poly.bindTooltip(esc(shapeTitle(s)), { sticky: true });
+      if (s.label) poly.bindTooltip(lock(s) + esc(s.label), { permanent: true, direction: 'center', className: 'shape-label' });
+      else poly.bindTooltip(lock(s) + esc(shapeTitle(s)), { sticky: true });
       out.push(poly);
       return out;
     }
     out.push(L.polyline(s.coords, { pane: 'shapes', color: '#fff', weight: sel ? 11 : 8, opacity: .9, interactive: false, lineCap: 'round' }));
     const line = L.polyline(s.coords, { pane: 'shapes', color, weight: sel ? 6 : 4, lineCap: 'round', lineJoin: 'round' });
-    line.bindTooltip(esc(shapeTitle(s)), { sticky: true });
+    line.bindTooltip(lock(s) + esc(shapeTitle(s)), { sticky: true });
     out.push(line);
     if (s.kind === 'fleche' && s.coords.length >= 2) out.push(arrowHead(s.coords, color, sel));
     return out;
@@ -444,7 +448,7 @@
     if (sel) cls.push('sel');
     return L.divIcon({
       className: 'pin-wrap',
-      html: `<div class="${cls.join(' ')}" style="--c:${c}"><span>${ICON.bridge}</span></div>`,
+      html: `<div class="${cls.join(' ')}" style="--c:${c}"><span>${ICON.bridge}</span>${lock(s)}</div>`,
       iconSize: [36, 36], iconAnchor: [18, 18], tooltipAnchor: [0, -20],
     });
   }
@@ -552,7 +556,7 @@
     if (sel) cls.push('sel');
     return L.divIcon({
       className: 'pin-wrap',
-      html: `<div class="${cls.join(' ')}" style="--c:${t.color}"><span>${t.icon}</span></div>`,
+      html: `<div class="${cls.join(' ')}" style="--c:${t.color}"><span>${t.icon}</span>${lock(p)}</div>`,
       iconSize: [36, 36], iconAnchor: [18, 18], tooltipAnchor: [0, -20],
     });
   }
@@ -648,7 +652,7 @@
           bientot: '<span class="badge soon">Bientôt</span>' }[due.state] || '';
         return `<button class="item${s.id === selId ? ' sel' : ''}" data-kind="structure" data-id="${s.id}">
           <span class="ico sq" style="--c:${c.color}">${ICON.bridge}</span>
-          <span class="txt"><b>${esc(structTitle(s))}</b><small><span class="dot" style="--c:${c.color}"></span>${c.label} · ${meta.join(' · ')}</small></span>
+          <span class="txt"><b>${lock(s)}${esc(structTitle(s))}</b><small><span class="dot" style="--c:${c.color}"></span>${c.label} · ${meta.join(' · ')}</small></span>
           ${flag}
         </button>`;
       }).join('');
@@ -672,7 +676,7 @@
         meta.push(fmtDate(s.updated));
         return `<button class="item${s.id === selId ? ' sel' : ''}" data-kind="shape" data-id="${s.id}">
           <span class="swatch" style="--c:${s.color}">${k.icon}</span>
-          <span class="txt"><b>${esc(shapeTitle(s))}</b><small>${meta.join(' · ')}</small></span>
+          <span class="txt"><b>${lock(s)}${esc(shapeTitle(s))}</b><small>${meta.join(' · ')}</small></span>
         </button>`;
       }).join('');
       return;
@@ -701,7 +705,7 @@
         const done = work && p.status === 'termine';
         return `<button class="item${done ? ' done' : ''}${p.id === selId ? ' sel' : ''}" data-kind="point" data-id="${p.id}">
           <span class="ico" style="--c:${t.color}">${t.icon}</span>
-          <span class="txt"><b>${esc(p.title || t.label)}</b><small>${meta.join(' · ')}</small></span>
+          <span class="txt"><b>${lock(p)}${esc(p.title || t.label)}</b><small>${meta.join(' · ')}</small></span>
           ${work ? `<span class="badge ${p.status}">${STATUSES[p.status] || ''}</span>` : ''}
         </button>`;
       }).join('');
@@ -721,7 +725,7 @@
         if (open) meta.push(`${open} à faire`);
         return `<button class="item${t.id === selId ? ' sel' : ''}" data-kind="trail" data-id="${t.id}">
           <span class="swatch" style="--c:${d.color}">${ICON.route}</span>
-          <span class="txt"><b>${esc(t.name || 'Sentier sans nom')}</b><small>${meta.filter(Boolean).join(' · ')}</small></span>
+          <span class="txt"><b>${lock(t)}${esc(t.name || 'Sentier sans nom')}</b><small>${meta.filter(Boolean).join(' · ')}</small></span>
           <span class="badge ${t.status}">${TRAIL_STATUSES[t.status]?.label || ''}</span>
         </button>`;
       }).join('');
@@ -1483,6 +1487,19 @@
     '</div>';
 
   /* ---------- Formulaire point ---------- */
+  // Choix Partagé / Privé, proposé une fois l'appareil relié au réseau partagé.
+  const VISIBILITY = { partage: { label: 'Partagé', icon: ICON.share }, prive: { label: 'Privé', icon: ICON.lock } };
+  function visibilityHTML(f) {
+    if (!state.linked) return '';
+    const r = f.data;
+    if (f.id && !Sync.mine(r)) {
+      return `<div class="field"><span class="label">Visibilité</span><span class="hint">Partagé. Seul le créateur (${esc(Sync.name(r._cby) || 'un autre membre')}) peut rendre cette fiche privée.</span></div>`;
+    }
+    const via = !r.private && r.trailId && state.trails.get(r.trailId)?.private;
+    return `<div class="field"><span class="label">Visibilité</span>${seg('visibility', VISIBILITY, r.private ? 'prive' : 'partage')}
+      <span class="hint">${r.private ? `Visible par vous seul, sur tous vos appareils.${f.photos ? ' Les photos aussi.' : ''}` : 'Visible et modifiable par tous les membres.'}${via ? ' Le sentier lié est privé : les autres ne verront pas son nom.' : ''}</span></div>`;
+  }
+
   function nearestTrailId(lat, lng) {
     let best = null, min = 60;
     state.trails.forEach(t => {
@@ -1550,6 +1567,7 @@
         <div class="field"><span class="label">Type</span>${seg('type', TYPES, p.type)}</div>
         <div class="field"><label for="f-title">Titre</label>
           <input type="text" id="f-title" data-field="title" value="${esc(p.title)}" placeholder="${work ? 'Ex. : arbre en travers du sentier' : 'Ex. : belvédère, source…'}"></div>
+        ${visibilityHTML(f)}
         ${work ? `
         <div class="field"><label for="f-cat">Catégorie</label>
           <select id="f-cat" data-field="category"><option value="">— Choisir —</option>
@@ -2049,6 +2067,7 @@
       <div class="panel-body">
         <div class="field"><label for="f-name">Nom</label>
           <input type="text" id="f-name" data-field="name" value="${esc(t.name)}" placeholder="Ex. : Boucle du lac"></div>
+        ${visibilityHTML(f)}
         <div class="field"><span class="label">Difficulté</span>${seg('difficulty', DIFFICULTIES, t.difficulty)}</div>
         <div class="field"><span class="label">État</span>${seg('status', TRAIL_STATUSES, t.status)}</div>
         <div class="field"><label for="f-act">Activité</label>
@@ -2154,6 +2173,7 @@
         <div class="field"><label for="f-label">${s.kind === 'texte' ? 'Texte affiché' : 'Nom (affiché sur la carte)'}</label>
           <input type="text" id="f-label" data-field="label" value="${esc(s.label)}" maxlength="80"
             placeholder="${s.kind === 'texte' ? 'Ex. : Parking conseillé' : s.kind === 'zone' ? 'Ex. : Coupe ONF jusqu\'au 30 mars' : 'Ex. : Déviation'}"></div>
+        ${visibilityHTML(f)}
         ${s.kind === 'zone' ? `<div class="field"><span class="label">Catégorie</span>${seg('category', ZONE_CATS, s.category)}</div>` : ''}
         <div class="field"><span class="label">Couleur</span><div class="color-row big">${SHAPE_COLORS.map(c =>
           `<button type="button" data-color="${c}" class="${c === s.color ? 'on' : ''}" style="--c:${c}" aria-label="Couleur ${c}"></button>`).join('')}</div></div>
@@ -2276,6 +2296,7 @@
           <select id="f-skind" data-field="kind">${Object.entries(STRUCT_TYPES).map(([k, v]) => `<option value="${k}" ${s.kind === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>
         <div class="field"><label for="f-sname">Nom ou repère</label>
           <input type="text" id="f-sname" data-field="name" value="${esc(s.name)}" placeholder="Ex. : passerelle du moulin, panneau P12"></div>
+        ${visibilityHTML(f)}
         <div class="field"><span class="label">État</span>${seg('condition', CONDITIONS, s.condition)}</div>
         <div class="field"><label for="f-strail">Sentier</label>
           <select id="f-strail" data-field="trailId"><option value="">— Aucun —</option>
@@ -2425,7 +2446,7 @@
     await openPointForm(null, { lat: s.lat, lng: s.lng }, {
       type: 'tache', title: `${STRUCT_TYPES[s.kind]?.label || 'Ouvrage'} : ${structTitle(s)}`,
       category: 'Passerelle / structure', priority, trailId: s.trailId || null,
-      description: lastI?.notes || '', structureId: s.id,
+      description: lastI?.notes || '', structureId: s.id, ...(s.private ? { private: true } : {}),
     });
   }
 
@@ -2437,7 +2458,10 @@
     const segBtn = e.target.closest('.seg button[data-v]');
     if (segBtn) {
       const field = segBtn.closest('.seg').dataset.field;
-      f.data[field] = segBtn.dataset.v;
+      if (field === 'visibility') {
+        if (segBtn.dataset.v === 'prive') f.data.private = true; else delete f.data.private;
+        if (f.kind === 'point') f.marker?.setIcon(pointIcon(f.data, true));
+      } else f.data[field] = segBtn.dataset.v;
       f.dirty = true;
       if (f.kind === 'point' && field === 'type') f.marker?.setIcon(pointIcon(f.data, true));
       if (f.kind === 'point' && field === 'priority') f.marker?.setIcon(pointIcon(f.data, true));
@@ -2922,6 +2946,7 @@
     const photos = (data.photos || []).filter(ph => ph.dataUrl)
       .map(ph => ({ id: ph.id, pointId: ph.pointId, created: ph.created, updated: ph.updated || ph.created, blob: dataURLToBlob(ph.dataUrl) }));
     const incoming = { trails: data.trails, points: data.points, shapes, structures, projects, checklists, rounds };
+    Object.values(incoming).flat().forEach(o => Object.keys(o).forEach(k => { if (k[0] === '_') delete o[k]; })); // champs internes
     let kept = 0;
     const keptParents = new Set();
     if (choice === 'merge') {
@@ -2971,7 +2996,7 @@
           id: ph.id, pointId: ph.pointId, created: ph.created, updated: ph.updated || ph.created, dataUrl: await blobToDataURL(ph.blob),
         }))),
       };
-      download(`vigitrail-sauvegarde-${today()}.json`, JSON.stringify(out, (k, v) => k === '_by' ? undefined : v), 'application/json');
+      download(`vigitrail-sauvegarde-${today()}.json`, JSON.stringify(out, (k, v) => k[0] === '_' ? undefined : v), 'application/json');
       localStorage.setItem('jalon.lastBackup', String(Date.now()));
       const left = all.length - photos.length;
       toast(left ? `Sauvegarde exportée, sans ${plural(left, 'photo')} pas encore téléchargée${left > 1 ? 's' : ''}` : 'Sauvegarde exportée');
@@ -3119,9 +3144,10 @@
         <div class="two-cols" id="r-dates" hidden><div><label for="r-from">Du</label><input type="date" id="r-from"></div>
           <div><label for="r-to">Au</label><input type="date" id="r-to" value="${today()}"></div></div>
         <div class="field"><label for="r-org">Organisme (en-tête)</label><input type="text" id="r-org" value="${esc(localStorage.getItem('jalon.org') || '')}" placeholder="Club, commune…"></div>
-        <label class="check"><input type="checkbox" id="r-photos" checked><span>Inclure les photos</span></label></div>`,
+        <label class="check"><input type="checkbox" id="r-photos" checked><span>Inclure les photos</span></label>
+        ${['trails', 'points', 'structures'].some(k => [...state[k].values()].some(r => r.private)) ? '<label class="check"><input type="checkbox" id="r-private"><span>Inclure mes fiches privées</span></label>' : ''}</div>`,
       read: () => ({
-        trailId: $('#r-trail').value || null, org: $('#r-org').value.trim(), photos: $('#r-photos').checked,
+        trailId: $('#r-trail').value || null, org: $('#r-org').value.trim(), photos: $('#r-photos').checked, priv: !!$('#r-private')?.checked,
         range: reportRange($('#r-period').value, $('#r-from').value, $('#r-to').value),
       }),
     });
@@ -3192,20 +3218,22 @@
   }
 
   const report = { urls: [], title: '' };
-  async function showReport({ trailId, org, photos, range: [from, to] }) {
+  async function showReport({ trailId, org, photos, priv, range: [from, to] }) {
+    const seen = r => priv || !r?.private; // sans l'option, les fiches privées restent hors du rapport
+    const trailName = id => { const t = state.trails.get(id); return t && (seen(t) || id === trailId) ? t.name || '' : ''; };
     const inRange = day => !!day && (!from || day >= from) && day <= to;
     const trail = trailId ? state.trails.get(trailId) : null;
     const scope = x => !trail || x.trailId === trail.id;
-    const trails = trail ? [trail] : [...state.trails.values()].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr'));
-    const work = [...state.points.values()].filter(p => isWork(p.type) && scope(p));
+    const trails = trail ? [trail] : [...state.trails.values()].filter(seen).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr'));
+    const work = [...state.points.values()].filter(p => isWork(p.type) && scope(p) && seen(p));
     const open = work.filter(p => p.status !== 'termine')
       .sort((a, b) => (PRIORITIES[a.priority]?.rank ?? 4) - (PRIORITIES[b.priority]?.rank ?? 4) || (a.due || '9').localeCompare(b.due || '9'));
     const done = work.filter(p => p.status === 'termine' && p.doneAt && inRange(dayOf(p.doneAt))).sort((a, b) => a.doneAt - b.doneAt);
     const created = work.filter(p => p.created && inRange(dayOf(p.created))).length;
-    const structures = [...state.structures.values()].filter(scope).sort((a, b) => structTitle(a).localeCompare(structTitle(b), 'fr'));
+    const structures = [...state.structures.values()].filter(s => scope(s) && seen(s)).sort((a, b) => structTitle(a).localeCompare(structTitle(b), 'fr'));
     const insp = structures.flatMap(s => (s.inspections || []).filter(i => inRange(i.date)));
-    const rounds = [...state.rounds.values()].filter(r => r.doneAt && inRange(dayOf(r.doneAt)) && (!trail || r.target === trail.id)).sort((a, b) => a.doneAt - b.doneAt);
-    const times = timeEntries().filter(e => scope(e) && inRange(e.date));
+    const rounds = [...state.rounds.values()].filter(r => r.doneAt && inRange(dayOf(r.doneAt)) && (trail ? r.target === trail.id : seen(state.trails.get(r.target)))).sort((a, b) => a.doneAt - b.doneAt);
+    const times = timeEntries().filter(e => scope(e) && inRange(e.date) && seen(state.points.get(e.pointId)));
     const hours = times.reduce((s, e) => s + e.total, 0);
     const hoursFor = id => times.filter(e => e.pointId === id).reduce((s, e) => s + e.total, 0);
     const title = trail ? `Sentier : ${trail.name || 'sans nom'}` : 'Bilan du réseau de sentiers';
@@ -3410,6 +3438,18 @@
         error = err.message;
       }
     }
+    if (await Sync.otherAccount()) {
+      const n = (await DB.getAll('outbox')).length;
+      const ok = await confirmBox('Changer de compte ?',
+        `Cet appareil contient les données d'un autre compte. Elles seront retirées d'ici, puis remplacées par celles de votre compte.${n ? ` <b>${plural(n, 'changement')} pas encore envoyé${n > 1 ? 's' : ''} ${n > 1 ? 'seront perdus' : 'sera perdu'}.</b>` : ''}`, 'Changer de compte', !!n);
+      if (!ok) { await Sync.logout(); toast('Connexion annulée'); return; }
+      if (state.mode) exitMode();
+      if (state.form) { state.form.dirty = false; closePanel(); }
+      await Sync.idle();
+      await DB.clearAll();
+      await loadData();
+      renderAll();
+    }
     let empty = false;
     if (!(await Sync.linked())) {
       const n = ['trails', 'points', 'shapes', 'structures', 'projects', 'checklists', 'rounds'].reduce((t, k) => t + state[k].size, 0);
@@ -3439,7 +3479,8 @@
     if (!news.length) return;
 
     const edited = state.edit && (state.edit.shapeId ? !state.shapes.has(state.edit.shapeId) : !state.trails.has(state.edit.trailId));
-    if (edited) { exitMode(); toast('Cet élément vient d\'être supprimé sur un autre appareil.', 'error'); }
+    const gone = state.draw?.trailId && news.some(a => a.hidden && a.id === state.draw.trailId);
+    if (edited || gone) { exitMode(); toast('Cet élément vient d\'être supprimé ou rendu privé sur un autre appareil.', 'error'); }
     if (state.draw?.trailId && !state.trails.has(state.draw.trailId)) state.draw.trailId = null; // le tracé devient un nouveau sentier
 
     const f = state.form;
@@ -3447,7 +3488,11 @@
     if (hit) {
       const who = Sync.name(hit.by) || 'Un autre appareil';
       const typing = document.activeElement?.closest('#panel')?.contains(document.activeElement) && document.activeElement.matches('input, textarea, select');
-      if (f.dirty || typing) {
+      if (hit.hidden) {
+        f.dirty = false;
+        closePanel();
+        toast(`${who} a rendu cette fiche privée : elle n'est plus disponible ici.`, 'error');
+      } else if (f.dirty || typing) {
         toast(hit.deleted ? `${who} vient de supprimer cette fiche. L'enregistrer la recréera.` : `${who} vient de modifier cette fiche. L'enregistrer remplacera sa version.`, 'error');
       } else if (hit.deleted) {
         closePanel();
@@ -3455,7 +3500,8 @@
       } else await refreshForm(f);
     }
     renderAll();
-    const lost = list.filter(a => a.lost).length;
+    const lost = list.filter(a => a.lost && !a.hidden).length;
+    if (list.some(a => a.lost && a.hidden)) toast('Une fiche que vous aviez modifiée est devenue privée : votre changement n\'a pas été gardé.', 'error');
     if (lost) toast(`${plural(lost, 'fiche')} modifiée${lost > 1 ? 's' : ''} aussi ailleurs, plus récemment : cette version a été gardée.`, 'error');
   }
 
@@ -3512,7 +3558,7 @@
   async function init() {
     // Sur un réseau lent, l'ancienne page peut être servie avec le nouveau script : on recharge une seule fois.
     // À chaque version, tester ici l'élément le plus récent d'index.html.
-    if (!$('#btn-sync') || typeof Sync === 'undefined' || !DB.applyRemote) {
+    if (!$('#btn-sync') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal) {
       if (!sessionStorage.getItem('jalon.reload')) { sessionStorage.setItem('jalon.reload', '1'); location.reload(); return; }
       toast('Mise à jour incomplète : rechargez la page avec un meilleur réseau.', 'error');
       return;

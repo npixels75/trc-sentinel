@@ -43,42 +43,106 @@ create table if not exists public.records (
 );
 create unique index if not exists records_rev on public.records (rev);
 
--- Le serveur fixe lui-même l'auteur, l'heure et l'ordre : l'app ne peut pas les falsifier.
+-- Fiches privées : visibles par leur propriétaire seulement, sur tous ses appareils.
+alter table public.records
+  add column if not exists private    boolean not null default false,
+  add column if not exists owner      uuid references auth.users (id) on delete set null,
+  add column if not exists was_shared boolean not null default true; -- a déjà été visible par les autres membres
+create index if not exists records_photo_point on public.records ((data ->> 'pointId')) where store = 'photos';
+create index if not exists records_round_trail on public.records ((data ->> 'target')) where store = 'rounds';
+
+-- Le serveur fixe lui-même l'auteur, l'heure, l'ordre et la visibilité : l'app ne peut pas les falsifier.
 create or replace function private.stamp_record() returns trigger
 language plpgsql security definer set search_path = ''
 as $$
+declare
+  me uuid := auth.uid();
+  parent public.records;
 begin
   -- Les écritures passent une par une : un appareil qui lit « tout après rev N » n'en manque aucune.
   perform pg_advisory_xact_lock(727274);
   new.rev := nextval('private.record_rev');
   new.server_at := now();
   -- Sans session (suppression d'un compte par exemple), les auteurs restent tels quels.
-  if auth.uid() is not null then
-    new.updated_by := auth.uid();
-    new.created_by := case when tg_op = 'INSERT' then auth.uid() else old.created_by end;
+  if me is not null then
+    new.updated_by := me;
+    new.created_by := case when tg_op = 'INSERT' then me else old.created_by end;
+    new.owner := case when tg_op = 'INSERT' then me else old.owner end;
   end if;
+
+  if new.store in ('points', 'trails', 'shapes', 'structures') then
+    -- Seul le propriétaire peut rendre sa fiche privée.
+    if tg_op = 'UPDATE' and me is not null and old.owner is distinct from me then
+      new.data := new.data - 'private';
+    end if;
+    new.private := coalesce(new.data ->> 'private', '') = 'true';
+  elsif new.store in ('photos', 'rounds') then
+    -- Une photo suit son point ou son ouvrage ; une tournée suit son sentier.
+    select * into parent from public.records p
+      where (new.store = 'photos' and p.store in ('points', 'structures') and p.id = new.data ->> 'pointId')
+         or (new.store = 'rounds' and p.store = 'trails' and p.id = new.data ->> 'target')
+      limit 1;
+    new.private := coalesce(parent.private, false);
+    if me is not null then
+      new.owner := case when new.private then parent.owner else new.created_by end;
+    end if;
+  else
+    new.private := false;
+    new.data := new.data - 'private';
+  end if;
+  new.was_shared := not new.private or (tg_op = 'UPDATE' and old.was_shared);
   return new;
 end $$;
 
 drop trigger if exists stamp_record on public.records;
+update public.records set owner = created_by where owner is null and created_by is not null;
 create trigger stamp_record before insert or update on public.records
 for each row execute function private.stamp_record();
 
--- Envoi groupé. La version la plus récente gagne ; une version plus ancienne est ignorée.
--- items : [{store, id, data, updated, deleted}]. Renvoie, pour chaque fiche, si elle a été retenue.
-create or replace function public.push_records(items jsonb)
-returns table (r_store text, r_id text, applied boolean)
-language sql volatile security invoker set search_path = ''
+-- Quand une fiche change de visibilité, ses photos ou ses tournées changent avec elle.
+create or replace function private.spread_privacy() returns trigger
+language plpgsql security definer set search_path = ''
 as $$
+begin
+  if tg_op = 'INSERT' and not new.private then return null; end if;
+  if tg_op = 'UPDATE' and new.private = old.private then return null; end if;
+  if new.store in ('points', 'structures') then
+    update public.records set store = store where store = 'photos' and data ->> 'pointId' = new.id;
+  elsif new.store = 'trails' then
+    update public.records set store = store where store = 'rounds' and data ->> 'target' = new.id;
+  end if;
+  return null;
+end $$;
+
+drop trigger if exists spread_privacy on public.records;
+create trigger spread_privacy after insert or update on public.records
+for each row when (new.store in ('points', 'structures', 'trails')) execute function private.spread_privacy();
+
+-- Envoi groupé. La version la plus récente gagne ; une version plus ancienne est ignorée.
+-- items : [{store, id, data, updated, deleted}].
+-- applied : fiche retenue. refused : fiche privée de quelqu'un d'autre, à retirer de l'appareil.
+drop function if exists public.push_records(jsonb);
+create function public.push_records(items jsonb)
+returns table (r_store text, r_id text, applied boolean, refused boolean)
+language plpgsql volatile security definer set search_path = ''
+as $$
+begin
+  if not private.is_member() then
+    raise exception 'Accès réservé aux membres' using errcode = '42501';
+  end if;
+  perform pg_advisory_xact_lock(727274);
+  return query
   with incoming as (
     select distinct on (i.store, i.id) i.store, i.id, i.data, coalesce(i.deleted, false) as deleted,
       -- Horloge d'appareil en avance : on plafonne, sinon sa version gagnerait toujours.
-      least(i.updated, (extract(epoch from now()) * 1000)::bigint + 300000) as updated
+      least(i.updated, (extract(epoch from now()) * 1000)::bigint + 300000) as updated,
+      exists (select 1 from public.records h where h.store = i.store and h.id = i.id
+        and h.private and h.owner is distinct from auth.uid()) as hidden
     from jsonb_to_recordset(items) as i (store text, id text, data jsonb, updated bigint, deleted boolean)
     order by i.store, i.id, i.updated desc
   ), saved as (
-    insert into public.records as r (store, id, data, updated, deleted)
-    select n.store, n.id, n.data, n.updated, n.deleted from incoming n
+    insert into public.records as r (store, id, data, updated, deleted, rev)
+    select n.store, n.id, n.data, n.updated, n.deleted, 0 from incoming n where not n.hidden
     on conflict (store, id) do update
       set data = coalesce(excluded.data, r.data), -- une suppression garde le dernier contenu connu
           updated = excluded.updated,
@@ -86,25 +150,51 @@ as $$
       where excluded.updated > r.updated
     returning r.store, r.id
   )
-  select n.store, n.id, s.id is not null
-  from incoming n left join saved s on s.store = n.store and s.id = n.id
+  select n.store, n.id, s.id is not null, n.hidden
+  from incoming n left join saved s on s.store = n.store and s.id = n.id;
+end $$;
+
+-- Réception de tout ce qui a changé après la révision donnée.
+-- Une fiche devenue privée est signalée aux autres membres (hidden), sans son contenu, pour qu'ils la retirent.
+-- Une fiche privée depuis sa création ne leur est jamais signalée.
+create or replace function public.pull_records(after bigint, max integer default 200)
+returns table (store text, id text, data jsonb, updated bigint, deleted boolean, rev bigint,
+  created_by uuid, updated_by uuid, hidden boolean)
+language sql stable security definer set search_path = ''
+as $$
+  select r.store, r.id, case when v.hidden then null else r.data end, r.updated, r.deleted or v.hidden, r.rev,
+    r.owner, r.updated_by, v.hidden
+  from public.records r
+  cross join lateral (select r.private and r.owner is distinct from auth.uid() as hidden) v
+  where private.is_member() and r.rev > after and (not v.hidden or r.was_shared)
+  order by r.rev
+  limit least(greatest(max, 1), 500)
+$$;
+
+-- Vrai si cette photo appartient à une fiche privée de quelqu'un d'autre.
+create or replace function private.photo_hidden(photo text) returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select exists (select 1 from public.records r where r.store = 'photos' and r.id = photo
+    and r.private and r.owner is distinct from (select auth.uid()))
 $$;
 
 -- ---------- Droits ----------
--- Membres : lire, ajouter, modifier. Pas d'effacement réel : une suppression est une mise à jour.
+-- Membres : lire les fiches partagées et les leurs. Toute écriture passe par push_records.
+-- Pas d'effacement réel : une suppression est une mise à jour.
 alter table public.members enable row level security;
 alter table public.records enable row level security;
 
 revoke all on public.members, public.records from anon, authenticated;
 grant select on public.members to authenticated;
-grant select, insert, update on public.records to authenticated;
+grant select on public.records to authenticated;
 
 revoke all on schema private from public, anon;
 grant usage on schema private to authenticated;
 revoke all on all functions in schema private from public, anon, authenticated;
-grant execute on function private.is_member() to authenticated;
-revoke all on function public.push_records(jsonb) from public, anon;
-grant execute on function public.push_records(jsonb) to authenticated;
+grant execute on function private.is_member(), private.photo_hidden(text) to authenticated;
+revoke all on function public.push_records(jsonb), public.pull_records(bigint, integer) from public, anon;
+grant execute on function public.push_records(jsonb), public.pull_records(bigint, integer) to authenticated;
 
 drop policy if exists members_read on public.members;
 create policy members_read on public.members for select to authenticated
@@ -112,16 +202,12 @@ create policy members_read on public.members for select to authenticated
 
 drop policy if exists records_read on public.records;
 create policy records_read on public.records for select to authenticated
-  using ((select private.is_member()));
+  using ((select private.is_member()) and (not private or owner = (select auth.uid())));
 drop policy if exists records_add on public.records;
-create policy records_add on public.records for insert to authenticated
-  with check ((select private.is_member()));
 drop policy if exists records_edit on public.records;
-create policy records_edit on public.records for update to authenticated
-  using ((select private.is_member())) with check ((select private.is_member()));
 
 -- ---------- Photos ----------
--- Espace privé : aucune photo n'est accessible par simple lien.
+-- Espace privé : aucune photo n'est accessible par simple lien. Les photos d'une fiche privée suivent sa visibilité.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('photos', 'photos', false, 10485760, array['image/jpeg', 'image/png', 'image/webp'])
 on conflict (id) do update set public = false,
@@ -129,8 +215,8 @@ on conflict (id) do update set public = false,
 
 drop policy if exists vigitrail_photos on storage.objects;
 create policy vigitrail_photos on storage.objects for all to authenticated
-  using (bucket_id = 'photos' and (select private.is_member()))
-  with check (bucket_id = 'photos' and (select private.is_member()));
+  using (bucket_id = 'photos' and (select private.is_member()) and not private.photo_hidden(name))
+  with check (bucket_id = 'photos' and (select private.is_member()) and not private.photo_hidden(name));
 
 commit;
 

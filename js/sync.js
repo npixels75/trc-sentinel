@@ -13,6 +13,7 @@ const Sync = (() => {
   const EVERY = 60000;       // vérification régulière, app ouverte
 
   let members = {};
+  let owner = null; // compte auquel les données de cet appareil sont rattachées
   let timer = null;
   let running = null;
   let again = false;
@@ -132,9 +133,13 @@ const Sync = (() => {
 
   /* ---------- Réception ---------- */
   async function pull(quiet) {
-    let { rev = 0 } = await DB.meta('sync');
+    let { rev = 0, v } = await DB.meta('sync');
+    if (v !== 2) { // ancienne version : tout relire une fois, pour connaître le propriétaire de chaque fiche
+      rev = 0;
+      await DB.setMeta('sync', { v: 2, rev });
+    }
     for (;;) {
-      const rows = await api(`/rest/v1/records?select=store,id,data,updated,deleted,rev,updated_by&rev=gt.${rev}&order=rev.asc&limit=${PAGE}`);
+      const rows = await api('/rest/v1/rpc/pull_records', asJSON({ after: rev, max: PAGE }));
       if (!rows.length) return;
       rev = rows[rows.length - 1].rev;
       const applied = await DB.applyRemote(rows, rev);
@@ -152,7 +157,8 @@ const Sync = (() => {
     const { store, id } = entry;
     const o = await DB.get(store, id);
     if (o) {
-      const { blob, _by, _up, ...data } = o;
+      const { blob, ...data } = o;
+      Object.keys(data).forEach(k => { if (k[0] === '_') delete data[k]; }); // champs internes
       return { store, id, data, updated: o.updated || o.created || 1, deleted: false };
     }
     const d = await DB.get('deletions', entry.key);
@@ -168,6 +174,13 @@ const Sync = (() => {
       const gone = res.filter(x => x.applied && x.r_store === 'photos' && batch.find(b => b.item.id === x.r_id)?.item.deleted).map(x => x.r_id);
       for (const id of gone) await api(`/storage/v1/object/photos/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
       await DB.clearOutbox(batch.map(b => b.entry));
+      // Fiche privée d'un autre membre : elle n'a rien à faire ici.
+      const refused = res.filter(x => x.refused).map(x => ({ store: x.r_store, id: x.r_id, deleted: true, hidden: true, lost: true }));
+      if (refused.length) {
+        await DB.dropLocal(refused);
+        await onChange(refused);
+        channel?.postMessage(refused);
+      }
     } catch (err) {
       const data = err instanceof HttpError && [400, 409, 413, 422].includes(err.code);
       if (!data) throw err;
@@ -244,8 +257,11 @@ const Sync = (() => {
   }
 
   async function cycle() {
-    const { linked, quiet } = await DB.meta('sync');
+    const { linked, quiet, uid } = await DB.meta('sync');
     if (!session() || !linked) return;
+    if (!uid) await DB.setMeta('sync', { uid: session().uid });
+    else if (uid !== session().uid) return; // données d'un autre compte : l'app demande d'abord quoi en faire
+    owner = session().uid;
     setStatus({ state: 'busy', message: '', refused: 0 });
     try {
       if (!Object.keys(members).length) await loadMembers();
@@ -262,7 +278,11 @@ const Sync = (() => {
       if (!session()) setStatus({ state: 'off' });
       else if (err instanceof AuthError) setStatus({ state: 'auth', message: 'Session expirée : reconnectez-vous.' });
       else if (err instanceof NetError) setStatus({ state: 'offline', message: '' });
-      else { console.error(err); setStatus({ state: 'error', message: err.message }); }
+      else {
+        console.error(err);
+        const old = err instanceof HttpError && err.code === 404;
+        setStatus({ state: 'error', message: old ? 'la base partagée doit être mise à jour (script Supabase)' : err.message });
+      }
     }
   }
 
@@ -288,18 +308,23 @@ const Sync = (() => {
     login, logout, run, session,
     idle: () => Promise.resolve(running),
     name: id => members[id] || '',
+    // Vrai si la fiche appartient au compte de cet appareil (ou n'a pas encore été envoyée).
+    mine: r => !r._cby || r._cby === owner,
+    // Vrai si les données de l'appareil viennent d'un autre compte que celui connecté.
+    otherAccount: async () => { const { uid } = await DB.meta('sync'); return !!uid && uid !== session()?.uid; },
     status: () => ({ ...status }),
     linked: async () => !!(await DB.meta('sync')).linked,
     // Rattache l'appareil au réseau partagé : toutes ses fiches seront envoyées.
     async link() {
       await DB.enqueueAll();
-      await DB.setMeta('sync', { linked: true, quiet: true, rev: 0 });
+      await DB.setMeta('sync', { linked: true, quiet: true, rev: 0, v: 2, uid: session().uid });
     },
     async start(handlers) {
       onChange = handlers.onChange;
       onStatus = handlers.onStatus;
       members = (await DB.meta('members')).list || {};
-      const { last = 0 } = await DB.meta('sync');
+      const { last = 0, uid = null } = await DB.meta('sync');
+      owner = uid || session()?.uid || null;
       setStatus({ last, state: session() ? 'busy' : 'off' });
       window.addEventListener('db-changed', () => {
         if (!session()) return;
