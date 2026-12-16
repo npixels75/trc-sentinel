@@ -60,6 +60,8 @@ L'app est hébergée par GitHub Pages en https. C'est nécessaire pour que le GP
 
 Mise en place de la base : coller `supabase/schema.sql` dans Supabase → SQL Editor, après avoir créé les comptes. Pour un compte ajouté plus tard, ou si le script a changé, le relancer avant de publier l'app. La clé présente dans `js/sync.js` est publique ; la clé secrète ne doit jamais être dans ce dépôt.
 
+Réveil de la base : l'offre gratuite de Supabase met en pause une base peu utilisée pendant 7 jours. `.github/workflows/reveil-base.yml` l'appelle toutes les 4 heures pour l'éviter. GitHub arrête cette tâche après 60 jours sans activité dans le dépôt : la réactiver dans l'onglet Actions.
+
 ## Limites de cette version
 
 - Sans compte, les données sont liées à **un navigateur, sur un appareil** : il faut passer par l'export et l'import d'une sauvegarde.

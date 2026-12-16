@@ -218,6 +218,15 @@ create policy vigitrail_photos on storage.objects for all to authenticated
   using (bucket_id = 'photos' and (select private.is_member()) and not private.photo_hidden(name))
   with check (bucket_id = 'photos' and (select private.is_member()) and not private.photo_hidden(name));
 
+-- ---------- Réveil ----------
+-- Appelée chaque jour par GitHub (.github/workflows/reveil-base.yml) pour éviter la mise en pause.
+-- Seule fonction ouverte sans compte : elle répond « true » et ne touche à aucune donnée.
+create or replace function public.ping() returns boolean
+language sql stable set search_path = ''
+as $$ select true $$;
+revoke all on function public.ping() from public;
+grant execute on function public.ping() to anon, authenticated;
+
 commit;
 
 -- Contrôle : doit afficher les deux comptes.
