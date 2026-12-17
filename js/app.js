@@ -1668,6 +1668,7 @@
     p.trailId = p.trailId || null;
     try {
       await DB.bulkPut('photos', newFiles(f, p.id, now));
+      await saveMarks(f, now);
       await DB.del('photos', f.removed);
       p.photoIds = f.photos.map(ph => ph.id);
       keepVoiceIds(p, f);
@@ -1743,10 +1744,28 @@
   async function loadPhoto(id) {
     const ph = await DB.get('photos', id);
     if (!ph?.blob && !state.linked) return null;
-    return { id, blob: ph?.blob || null, url: ph?.blob ? URL.createObjectURL(ph.blob) : '', missing: !ph?.blob, isNew: false };
+    return { id, marks: ph?.marks, blob: ph?.blob || null, url: ph?.blob ? URL.createObjectURL(ph.blob) : '', missing: !ph?.blob, isNew: false };
   }
-  const photoImg = ph => ph.missing ? `<div class="photo-wait" data-wait="${ph.id}">Photo à venir</div>`
-    : `<img src="${ph.url}" alt="" data-act="view" data-pid="${ph.id}">`;
+  const photoImg = ph => ph.missing ? `<div class="photo-wait" data-pic="${ph.id}">Photo à venir</div>`
+    : `<div class="pic" data-pic="${ph.id}"><img src="${ph.url}" alt="" data-act="view" data-pid="${ph.id}">${Annot.layer(ph.marks)}</div>`;
+  const showPhoto = ph => document.querySelectorAll('#panel [data-pic]').forEach(el => { if (el.dataset.pic === ph.id) el.outerHTML = photoImg(ph); });
+  // Plein écran. Les annotations rejoignent la fiche et sont enregistrées avec elle.
+  function viewPhoto(ph) {
+    if (!ph?.url) return;
+    Annot.open({
+      url: ph.url, marks: ph.marks,
+      confirm: () => confirmBox('Abandonner les annotations ?', 'Les changements faits sur cette photo seront perdus.', 'Abandonner', true),
+      onSave: marks => {
+        const cur = state.form?.photos?.find(x => x.id === ph.id); // la fiche a pu être rechargée entre-temps
+        if (!cur) { toast('La fiche a été fermée : annotations non gardées.', 'error'); return; }
+        cur.marks = marks;
+        cur.marked = true;
+        state.form.dirty = true;
+        showPhoto(cur);
+        toast('Annotations prêtes : touchez « Enregistrer » pour les garder.');
+      },
+    });
+  }
   const thumbHTML = (ph, stage) => `<div class="thumb">${photoImg(ph)}
     <button type="button" data-act="rm-photo" data-pid="${ph.id}" aria-label="Retirer la photo">✕</button>
     ${stage ? `<button type="button" class="move" data-act="stage-photo" data-pid="${ph.id}" aria-label="Déplacer vers « ${stage === 'apres' ? 'avant' : 'après'} »">⇄</button>` : ''}</div>`;
@@ -1846,9 +1865,20 @@
   }
   // Fichiers à ajouter au magasin des photos, qui contient aussi les notes vocales.
   const newFiles = (f, parentId, now) => [
-    ...f.photos.filter(ph => ph.isNew).map(ph => ({ id: ph.id, pointId: parentId, blob: ph.blob, created: now, updated: now })),
+    ...f.photos.filter(ph => ph.isNew).map(ph => ({ id: ph.id, pointId: parentId, ...(ph.marks ? { marks: ph.marks } : {}), blob: ph.blob, created: now, updated: now })),
     ...f.voices.filter(v => v.isNew).map(v => ({ id: v.id, pointId: parentId, kind: 'audio', dur: v.dur, blob: v.blob, created: v.created, updated: now })),
   ];
+  // Annotations changées sur des photos déjà enregistrées. Le fichier de la photo n'est pas renvoyé.
+  async function saveMarks(f, now) {
+    for (const ph of f.photos.filter(x => x.marked && !x.isNew)) {
+      const rec = await DB.get('photos', ph.id);
+      if (!rec) continue;
+      if (ph.marks) rec.marks = ph.marks; else delete rec.marks;
+      rec.updated = now;
+      await DB.put('photos', rec);
+    }
+    f.photos.forEach(x => { x.marked = false; });
+  }
   function keepVoiceIds(r, f) {
     if (f.voices.length) r.voiceIds = f.voices.map(v => v.id); else delete r.voiceIds;
   }
@@ -2605,6 +2635,7 @@
     s.updated = now;
     try {
       await DB.bulkPut('photos', newFiles(f, s.id, now));
+      await saveMarks(f, now);
       await DB.del('photos', f.removed);
       [...f.photos, ...f.voices].forEach(x => { x.isNew = false; });
       f.removed = [];
@@ -2731,7 +2762,7 @@
     if (!b) return;
     const act = b.dataset.act;
     if (act === 'close') return requestClosePanel();
-    if (act === 'view') return showLightbox(f.photos.find(ph => ph.id === b.dataset.pid)?.url);
+    if (act === 'view') return viewPhoto(f.photos.find(ph => ph.id === b.dataset.pid));
     if (act === 'rm-photo') {
       const i = f.photos.findIndex(ph => ph.id === b.dataset.pid);
       if (i >= 0) {
@@ -2891,15 +2922,6 @@
   });
 
   const slug = s => (s || 'sentier').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'sentier';
-
-  /* ================= Photos en plein écran ================= */
-  function showLightbox(url) {
-    if (!url) return;
-    const lb = $('#lightbox');
-    lb.querySelector('img').src = url;
-    lb.hidden = false;
-  }
-  $('#lightbox').addEventListener('click', () => { $('#lightbox').hidden = true; });
 
   /* ================= GPS ================= */
   function gpsAvailable() {
@@ -3190,8 +3212,8 @@
     document.addEventListener('keydown', e => {
       if (e.key !== 'Escape') return;
       if (!$('#report').hidden) { closeReport(); return; }
-      if (!$('#lightbox').hidden) { $('#lightbox').hidden = true; return; }
       if (!$('#modal').hidden) return;
+      if (Annot.isOpen()) { Annot.leave(); return; }
       if (state.mode === 'draw') cancelDraw();
       else if (state.mode === 'edit') cancelEdit();
       else if (state.mode === 'shape') cancelShape();
@@ -3292,7 +3314,7 @@
     });
     if (!choice) return;
     const photos = (data.photos || []).filter(ph => ph.dataUrl)
-      .map(ph => ({ id: ph.id, pointId: ph.pointId, created: ph.created, updated: ph.updated || ph.created, ...(ph.kind === 'audio' ? { kind: 'audio', dur: Number(ph.dur) || 0 } : {}), blob: dataURLToBlob(ph.dataUrl) }));
+      .map(ph => ({ id: ph.id, pointId: ph.pointId, created: ph.created, updated: ph.updated || ph.created, ...(ph.kind === 'audio' ? { kind: 'audio', dur: Number(ph.dur) || 0 } : {}), ...(Annot.has(ph.marks) ? { marks: ph.marks } : {}), blob: dataURLToBlob(ph.dataUrl) }));
     const incoming = { trails: data.trails, points: data.points, shapes, structures, projects, checklists, rounds };
     Object.values(incoming).flat().forEach(o => Object.keys(o).forEach(k => { if (k[0] === '_') delete o[k]; })); // champs internes
     let kept = 0;
@@ -3310,8 +3332,8 @@
         });
       }
     }
-    const here = new Set(choice === 'merge' ? (await DB.getAll('photos')).filter(ph => ph.blob).map(ph => ph.id) : []);
-    incoming.photos = photos.filter(ph => !keptParents.has(ph.pointId) && !here.has(ph.id));
+    const here = new Map(choice === 'merge' ? (await DB.getAll('photos')).filter(ph => ph.blob).map(ph => [ph.id, ph.updated || 0]) : []);
+    incoming.photos = photos.filter(ph => !keptParents.has(ph.pointId) && !(here.get(ph.id) >= (ph.updated || 0)));
     // Une fiche supprimée puis restaurée est datée de maintenant, pour l'emporter sur sa suppression.
     const now = Date.now();
     const deleted = new Set((await DB.getAll('deletions')).map(d => d.key));
@@ -3341,7 +3363,7 @@
         checklists: [...state.checklists.values()],
         rounds: [...state.rounds.values()],
         photos: await Promise.all(photos.map(async ph => ({
-          id: ph.id, pointId: ph.pointId, created: ph.created, updated: ph.updated || ph.created, kind: ph.kind, dur: ph.dur, dataUrl: await blobToDataURL(ph.blob),
+          id: ph.id, pointId: ph.pointId, created: ph.created, updated: ph.updated || ph.created, kind: ph.kind, dur: ph.dur, marks: ph.marks, dataUrl: await blobToDataURL(ph.blob),
         }))),
       };
       download(`vigitrail-sauvegarde-${today()}.json`, JSON.stringify(out, (k, v) => k[0] === '_' ? undefined : v), 'application/json');
@@ -3610,12 +3632,12 @@
           if (!ph?.blob) continue;
           const url = URL.createObjectURL(ph.blob);
           urls.push(url);
-          list.push({ url, after: after.has(pid) });
+          list.push({ url, after: after.has(pid), marks: ph.marks });
         }
         if (list.length) {
           list.sort((a, b) => a.after - b.after);
           pics.push(`<div class="pic-set"><h3>${ptTitle(p)} <small>${p.status === 'termine' ? `terminé le ${fmtDate(p.doneAt)}` : STATUSES[p.status]}</small></h3>
-            <div class="pics">${list.map(x => `<figure><img src="${x.url}" alt=""><figcaption>${x.after ? 'Après' : 'Avant'}</figcaption></figure>`).join('')}</div></div>`);
+            <div class="pics">${list.map(x => `<figure><div class="pic${Annot.has(x.marks) ? ' whole' : ''}"><img src="${x.url}" alt="">${Annot.layer(x.marks, true)}</div><figcaption>${x.after ? 'Après' : 'Avant'}</figcaption></figure>`).join('')}</div></div>`);
         }
       }
     }
@@ -3901,12 +3923,13 @@
       if (row) row.outerHTML = voiceRow(v);
       return;
     }
-    const ph = state.form?.photos?.find(x => x.id === id && x.missing);
-    if (!ph) return;
+    const ph = state.form?.photos?.find(x => x.id === id);
+    if (!ph || ph.marked) return; // annotations en cours ici : elles seront enregistrées avec la fiche
     const rec = await DB.get('photos', id);
     if (!rec?.blob) return;
-    Object.assign(ph, { blob: rec.blob, url: URL.createObjectURL(rec.blob), missing: false });
-    document.querySelectorAll('#panel [data-wait]').forEach(el => { if (el.dataset.wait === id) el.outerHTML = photoImg(ph); });
+    if (ph.missing) Object.assign(ph, { blob: rec.blob, url: URL.createObjectURL(rec.blob), missing: false });
+    ph.marks = rec.marks;
+    showPhoto(ph);
   }
 
   async function startSync() {
@@ -3937,7 +3960,7 @@
   async function init() {
     // Sur un réseau lent, l'ancienne page peut être servie avec le nouveau script : on recharge une seule fois.
     // À chaque version, tester ici l'élément le plus récent d'index.html.
-    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || !DB.patch) {
+    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || typeof Annot === 'undefined' || !DB.patch) {
       if (!sessionStorage.getItem('jalon.reload')) { sessionStorage.setItem('jalon.reload', '1'); location.reload(); return; }
       toast('Mise à jour incomplète : rechargez la page avec un meilleur réseau.', 'error');
       return;
