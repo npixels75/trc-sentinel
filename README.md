@@ -39,6 +39,7 @@ L'app est hébergée par GitHub Pages en https. C'est nécessaire pour que le GP
   Pour en créer un : `＋ Point`, puis toucher la carte (ou « À ma position »). On peut déplacer le marqueur en le faisant glisser.
 - **Sentiers** : `✏️ Sentier`, puis toucher la carte point par point, ou « Suivre au GPS » en marchant. Chaque sentier a un nom, un type (sentier ou liaison), une difficulté (couleur), un état (ouvert, travaux, fermé), une activité et des notes. La longueur est calculée. Une liaison est toujours tracée en orange et en pointillés.
   Pour modifier un tracé : ouvrir le sentier, puis « Modifier le tracé ». On peut déplacer, ajouter ou supprimer des sommets, prolonger ou simplifier le tracé.
+  La fiche montre le **profil d'altitude** : courbe, montée, descente, point haut et point bas. Glisser sur la courbe situe l'endroit sur la carte. Les altitudes viennent d'un relief mondial libre ([Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), environ 30 m de précision au sol) : ce sont des estimations. Le calcul demande du réseau une fois par tracé, puis le profil reste disponible hors ligne.
 - **Ouvrages** : `＋ Point` puis « Ouvrage » (ou l'onglet Ouvrages). Passerelle, panneau, escalier, barrière, caillebotis, buse, mobilier, abri… avec un état (bon, à surveiller, dégradé, dangereux), une fréquence d'inspection, un matériau, une année de pose, des notes et des photos. Chaque inspection (date, inspecteur, état constaté, observations) met à jour l'état ; l'app signale les inspections en retard (« ! » sur la carte, compteur « À inspecter ») et peut créer une tâche de réparation liée.
 - **Calendrier des travaux** (tableau de bord) : chaque tâche avec une « date prévue » apparaît comme une pastille de couleur le jour prévu, selon sa priorité (P) ou sa catégorie (C). Les prochaines inspections d'ouvrages y figurent aussi (pastille carrée). Jours en retard encadrés en rouge ; touchez un jour pour voir ses travaux ou ajouter une tâche ce jour-là. « Exporter vers un agenda (.ics) » (ou ⋯ → Exporter le calendrier) crée un fichier à importer dans Calendrier (iPhone), Google Agenda ou Outlook : tâches non terminées et inspections à venir, en événements sur la journée.
 - **Photos avant / après** : sur un problème ou une tâche, les photos sont rangées en « avant » et « après » travaux (⇄ pour déplacer une photo). La fiche les affiche côte à côte, avec la date de fin.
@@ -83,6 +84,7 @@ js/db.js        stockage local (IndexedDB)
 js/sync.js      connexion et synchronisation (Supabase)
 js/geo.js       distances, simplification, lecture et écriture GPX / KML
 js/voice.js     enregistrement et lecture des notes vocales
+js/relief.js    profil d'altitude d'un tracé
 js/app.js       carte, points, sentiers, formulaires, import / export
 supabase/       script de la base partagée
 lancer.command  lanceur pour macOS

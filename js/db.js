@@ -164,10 +164,11 @@ const DB = (() => {
         });
       });
     },
-    // Complète une photo sans la considérer comme modifiée.
-    patchPhoto(id, values) {
-      return write(['photos'], tx => {
-        const s = tx.objectStore('photos');
+    // Complète une fiche sans la considérer comme modifiée : rien n'est à envoyer.
+    patchPhoto(id, values) { return this.patch('photos', id, values); },
+    patch(store, id, values) {
+      return write([store], tx => {
+        const s = tx.objectStore(store);
         s.get(id).onsuccess = e => { if (e.target.result) s.put({ ...e.target.result, ...values }); };
       });
     },

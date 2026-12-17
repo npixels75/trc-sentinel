@@ -251,6 +251,7 @@
   const editGroup = L.layerGroup().addTo(map);
   const tempGroup = L.layerGroup().addTo(map);
   const gpsGroup = L.layerGroup().addTo(map);
+  const profileGroup = L.layerGroup().addTo(map);
 
   L.control.layers(BASES, { 'Sentiers': trailGroup, 'Points': pointGroup, 'Ouvrages': structGroup, 'Dessins': shapeGroup }, { position: 'topright' }).addTo(map);
   L.control.zoom({ position: 'topright', zoomInTitle: 'Zoomer', zoomOutTitle: 'Dézoomer' }).addTo(map);
@@ -1418,6 +1419,7 @@
       toast('Échec de l\'enregistrement : ' + err.message, 'error');
     }
     renderAll();
+    planProfiles();
   }
 
   // Clic sur la carte ou un objet pendant un mode : renvoie true si le mode l'a consommé.
@@ -1475,6 +1477,7 @@
     document.body.classList.remove('panel-open');
     $('#panel').innerHTML = '';
     tempGroup.clearLayers();
+    profileGroup.clearLayers();
     if (f?.recording) Voice.cancel();
     Voice.stop();
     if (f?.photos) [...f.photos, ...f.voices].forEach(x => URL.revokeObjectURL(x.url));
@@ -1499,12 +1502,14 @@
   function renderForm() {
     const f = state.form;
     if (!f) return;
+    profileGroup.clearLayers();
     const body = $('#panel .panel-body');
     const scroll = body ? body.scrollTop : 0;
     $('#panel').innerHTML = ({
       point: pointFormHTML, shape: shapeFormHTML, structure: structureFormHTML, trail: trailFormHTML,
       project: projectFormHTML, checklist: checklistFormHTML, round: roundFormHTML,
     })[f.kind](f);
+    if (f.kind === 'trail') renderProfile();
     const nb = $('#panel .panel-body');
     if (nb) nb.scrollTop = scroll;
   }
@@ -2164,6 +2169,132 @@
     openPanel();
     renderAll();
     if (!id && !isMobile()) fitCoords(coords);
+    loadProfile(state.form);
+  }
+
+  /* ---------- Profil d'altitude ---------- */
+  // Le profil se déduit du tracé : chaque appareil le calcule lui-même, sans que la fiche compte comme modifiée.
+  async function ensureProfile(t) {
+    if (Relief.fresh(t)) return;
+    const profile = await Relief.compute(t.coords);
+    t.profile = profile;
+    const cur = t.id && state.trails.get(t.id);
+    if (!cur) return;
+    cur.profile = profile;
+    await DB.patch('trails', t.id, { profile });
+  }
+
+  async function loadProfile(f) {
+    const show = () => { if (state.form === f) renderProfile(); };
+    f.profileError = '';
+    show();
+    if (Relief.fresh(f.data)) return;
+    try {
+      await ensureProfile(f.data);
+    } catch (err) {
+      console.warn('Profil :', err.message);
+      f.profileError = !Relief.supported ? 'Profil indisponible : mettez à jour votre téléphone ou votre navigateur.'
+        : err instanceof TypeError || err.name === 'AbortError' ? 'Le profil demande du réseau, une seule fois.'
+          : 'Profil indisponible pour ce tracé.';
+    }
+    show();
+  }
+
+  // Prépare en arrière-plan les profils manquants, pour les avoir ensuite sans réseau.
+  let profileTimer = null, profileBusy = false;
+  function planProfiles() {
+    clearTimeout(profileTimer);
+    profileTimer = setTimeout(fillProfiles, 3000);
+  }
+  async function fillProfiles() {
+    if (profileBusy || !Relief.supported || !navigator.onLine) return;
+    profileBusy = true;
+    try {
+      for (const t of [...state.trails.values()]) {
+        if (state.trails.get(t.id) !== t) continue;
+        try { await ensureProfile(t); } catch (err) {
+          if (err instanceof TypeError || err.name === 'AbortError') break; // réseau coupé : au prochain retour
+        }
+      }
+    } finally { profileBusy = false; }
+  }
+
+  const fmtAlt = m => `${Math.round(m).toLocaleString('fr-FR')} m`;
+  const niceStep = (span, steps, max) => steps.find(s => span / s <= max) || steps[steps.length - 1];
+  const profileSums = p => `<div class="profile-sums">${[['↗', 'Montée', p.up], ['↘', 'Descente', p.down], ['▲', 'Point haut', p.hi], ['▼', 'Point bas', p.lo]]
+    .map(([s, label, v]) => `<div><small><i aria-hidden="true">${s}</i> ${label}</small><b>${fmtAlt(v)}</b></div>`).join('')}</div>`;
+
+  function profileSVG(p, len, W, H) {
+    const x0 = 46, x1 = W - 14, y0 = H - 22, y1 = 10;
+    const step = niceStep(Math.max(40, p.hi - p.lo), [10, 20, 50, 100, 200, 500, 1000], 4);
+    const lo = Math.floor(p.lo / step) * step;
+    const hi = Math.max(lo + 40, Math.ceil(p.hi / step) * step);
+    const X = d => x0 + (x1 - x0) * d / len, Y = e => y0 - (y0 - y1) * (e - lo) / (hi - lo);
+    const km = niceStep(len / 1000, [.1, .2, .5, 1, 2, 5, 10, 20, 50], W > 500 ? 8 : 5);
+    let grid = '';
+    for (let e = lo; e <= hi; e += step) grid += `<line x1="${x0}" x2="${x1}" y1="${Y(e)}" y2="${Y(e)}"/><text x="${x0 - 6}" y="${Y(e) + 4}" text-anchor="end">${e.toLocaleString('fr-FR')}</text>`;
+    for (let i = 0; i * km * 1000 <= len; i++) {
+      const last = (i + 1) * km * 1000 > len, x = X(i * km * 1000);
+      grid += `<text x="${last && i ? Math.min(x, x1 - 12) : x}" y="${H - 5}" text-anchor="middle">${(i * km).toLocaleString('fr-FR', { maximumFractionDigits: 1 })}${last ? ' km' : ''}</text>`;
+    }
+    const pts = p.e.map((e, i) => `${X(len * i / (p.e.length - 1)).toFixed(1)} ${Y(e).toFixed(1)}`).join('L');
+    return `<svg viewBox="0 0 ${W} ${H}" data-x0="${x0}" data-x1="${x1}" data-y0="${y0}" data-y1="${y1}" data-lo="${lo}" data-hi="${hi}" aria-hidden="true">
+      ${grid}<path class="area" d="M${pts}L${x1} ${y0}L${x0} ${y0}Z"/><path class="line" d="M${pts}"/>
+      <g class="cursor" hidden><line y1="${y1}" y2="${y0}"/><circle r="5"/></g></svg>`;
+  }
+
+  const PROFILE_HINT = 'Glissez sur la courbe pour situer un endroit.';
+  function renderProfile() {
+    const f = state.form, box = $('#trail-profile');
+    if (!box || f?.kind !== 'trail') return;
+    const p = f.data.profile;
+    box.innerHTML = `<span class="label">Profil</span>` + (Relief.fresh(f.data)
+      ? `<div class="profile-plot" tabindex="0" role="slider" aria-label="Altitude le long du sentier" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="${fmtAlt(p.e[0])} au départ">${profileSVG(p, Geo.length(f.data.coords), 340, 150)}</div>
+        <p class="hint profile-read">${PROFILE_HINT}</p>${profileSums(p)}<p class="hint">Estimation d'après un relief mondial (Mapzen, Copernicus, SRTM).</p>`
+      : f.profileError ? `<p class="hint">${f.profileError}</p>${Relief.supported ? '<button class="btn" type="button" data-act="profile">Réessayer</button>' : ''}`
+        : '<p class="hint">Calcul du profil…</p>');
+  }
+
+  // Montre un endroit du profil (r : 0 au départ, 1 à l'arrivée) sur la courbe et sur la carte.
+  function pointProfile(plot, r) {
+    const f = state.form;
+    if (f?.kind !== 'trail' || !Relief.fresh(f.data)) return;
+    r = Math.min(1, Math.max(0, r));
+    const { e } = f.data.profile, at = r * (e.length - 1), i = Math.min(e.length - 2, Math.floor(at));
+    const alt = e[i] + (e[i + 1] - e[i]) * (at - i);
+    const w = Relief.walker(f.data.coords), d = w.len * r, ll = w.point(d);
+    const svgEl = $('svg', plot), n = k => Number(svgEl.dataset[k]);
+    const x = n('x0') + (n('x1') - n('x0')) * r, y = n('y0') - (n('y0') - n('y1')) * (alt - n('lo')) / (n('hi') - n('lo'));
+    const cur = $('.cursor', svgEl);
+    cur.removeAttribute('hidden');
+    $('line', cur).setAttribute('x1', x); $('line', cur).setAttribute('x2', x);
+    $('circle', cur).setAttribute('cx', x); $('circle', cur).setAttribute('cy', y);
+    const text = `${fmtAlt(alt)} à ${d < 1000 ? `${Math.round(d)} m` : `${(d / 1000).toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`} du départ`;
+    $('#trail-profile .profile-read').innerHTML = `<b>${text}</b>`;
+    plot.setAttribute('aria-valuenow', Math.round(r * 100));
+    plot.setAttribute('aria-valuetext', text);
+    plot.dataset.r = r;
+    profileGroup.clearLayers();
+    L.circleMarker(ll, { radius: 9, color: '#fff', weight: 3, fillColor: '#15241b', fillOpacity: 1, interactive: false }).addTo(profileGroup);
+    const v = visibleBox(), q = map.latLngToContainerPoint(ll);
+    if (q.x < v.l + 16 || q.x > v.r - 16 || q.y < v.t + 16 || q.y > v.b - 16) {
+      map.panBy([q.x - (v.l + v.r) / 2, q.y - (v.t + v.b) / 2], { animate: false });
+    }
+  }
+  function profilePointer(ev) {
+    const plot = ev.target.closest?.('.profile-plot');
+    if (!plot) return;
+    const svgEl = $('svg', plot), b = svgEl.getBoundingClientRect(), k = svgEl.viewBox.baseVal.width / b.width;
+    const x0 = Number(svgEl.dataset.x0), x1 = Number(svgEl.dataset.x1);
+    pointProfile(plot, ((ev.clientX - b.left) * k - x0) / (x1 - x0));
+  }
+  function profileKey(ev) {
+    const plot = ev.target.closest?.('.profile-plot');
+    const r = Number(plot?.dataset.r || 0);
+    const to = { ArrowRight: r + .02, ArrowUp: r + .02, ArrowLeft: r - .02, ArrowDown: r - .02, Home: 0, End: 1 }[ev.key];
+    if (!plot || to == null) return;
+    ev.preventDefault();
+    pointProfile(plot, to);
   }
 
   function trailFormHTML(f) {
@@ -2192,6 +2323,7 @@
           ${statCard(ICON.pin, 'Points', linked.length)}
           ${statCard(ICON.tasks, 'À faire', open, open ? 'alert' : '')}
         </div>
+        <div class="field" id="trail-profile"></div>
         ${f.id ? `<div class="actions-row">
           <button class="btn" data-act="edit-geom">✏️ Modifier le tracé</button>
           <button class="btn" data-act="extend">⇢ Prolonger</button>
@@ -2566,6 +2698,8 @@
 
   /* ---------- Événements du panneau ---------- */
   const panel = $('#panel');
+  ['pointerdown', 'pointermove'].forEach(n => panel.addEventListener(n, profilePointer));
+  panel.addEventListener('keydown', profileKey);
   panel.addEventListener('click', async e => {
     const f = state.form;
     if (!f) return;
@@ -2691,6 +2825,7 @@
     if (act === 'round-reopen') return reopenRound();
     if (act === 'round-report') return reportFromRound(Number(b.dataset.i));
     if (act === 'report') return askReport(f.id);
+    if (act === 'profile') return loadProfile(f);
     if (act === 'add-insp') return addInspection();
     if (act === 'make-task') return makeTaskFromStructure();
     if (act === 'rm-insp') {
@@ -3120,6 +3255,7 @@
       };
     });
     trails.forEach(t => state.trails.set(t.id, t));
+    planProfiles();
     points.forEach(p => { p.trailId = nearestTrailId(p.lat, p.lng); state.points.set(p.id, p); });
     await DB.bulkPut('trails', trails);
     await DB.bulkPut('points', points);
@@ -3462,7 +3598,7 @@
     const tcol = trail ? [] : ['Sentier'];
     const tval = p => trail ? [] : [esc(trailName(p.trailId)) || '—'];
 
-    const mapImg = await reportMap(trails, open, structures);
+    const [mapImg] = await Promise.all([reportMap(trails, open, structures), trail && ensureProfile(trail).catch(() => {})]);
     const urls = [];
     const pics = [];
     if (photos) {
@@ -3492,6 +3628,7 @@
       <div class="kpis">${kpi('Signalés', created)}${kpi('Terminés', done.length)}${kpi('À faire', open.length)}${kpi('Heures', fmtHours(hours))}${kpi('Inspections', insp.length)}${kpi(trail ? 'Longueur' : 'Réseau', shortKm(trails.reduce((s, t) => s + trailLen(t), 0)))}</div>
       ${trail ? `<p>${[...(isLiaison(trail) ? ['Type : <b>Liaison</b>'] : []), `État : <b>${TRAIL_STATUSES[trail.status]?.label || '—'}</b>`, `Difficulté : ${DIFFICULTIES[trail.difficulty]?.label || '—'}`, `Activité : ${ACTIVITIES[trail.activity] || '—'}`].join(' · ')}</p>${trail.notes ? `<p class="pre">${esc(trail.notes)}</p>` : ''}` : ''}
       ${mapImg ? `<figure class="r-map"><img src="${mapImg.src}" alt="Carte"><figcaption>${open.length ? 'Les numéros renvoient au tableau « Travaux à faire ». ' : ''}${structures.length ? 'Carrés : ouvrages. ' : ''}${mapImg.credit}</figcaption></figure>` : ''}
+      ${trail && Relief.fresh(trail) ? section('Profil', `<div class="r-profile">${profileSVG(trail.profile, trailLen(trail), 760, 170)}</div>${profileSums(trail.profile)}`) : ''}
       ${section('Travaux à faire', open.length ? table(['N°', 'Travaux', 'Priorité', 'Statut', 'Prévu le', ...tcol], open.map((p, i) => [
         i + 1, `<b>${ptTitle(p)}</b>${p.category ? `<br><small>${esc(p.category)}</small>` : ''}`, PRIORITIES[p.priority]?.label || '—', STATUSES[p.status],
         p.due ? fmtDay(p.due) + (isLateTask(p) ? ' <b>(en retard)</b>' : '') : '—', ...tval(p)])) : none('Aucun travail en attente.'))}
@@ -3706,6 +3843,7 @@
       if (rec) state[a.store].set(a.id, rec); else state[a.store].delete(a.id);
     }
     const news = list.filter(a => a.store !== 'photos' && !a.same);
+    if (list.some(a => a.store === 'trails')) planProfiles();
     if (!news.length) return;
 
     const edited = state.edit && (state.edit.shapeId ? !state.shapes.has(state.edit.shapeId) : !state.trails.has(state.edit.trailId));
@@ -3793,12 +3931,13 @@
     state.projects = new Map(projects.map(p => [p.id, p]));
     state.checklists = new Map(checklists.map(c => [c.id, c]));
     state.rounds = new Map(rounds.map(r => [r.id, r]));
+    planProfiles();
   }
 
   async function init() {
     // Sur un réseau lent, l'ancienne page peut être servie avec le nouveau script : on recharge une seule fois.
     // À chaque version, tester ici l'élément le plus récent d'index.html.
-    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined') {
+    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || !DB.patch) {
       if (!sessionStorage.getItem('jalon.reload')) { sessionStorage.setItem('jalon.reload', '1'); location.reload(); return; }
       toast('Mise à jour incomplète : rechargez la page avec un meilleur réseau.', 'error');
       return;
@@ -3809,6 +3948,10 @@
     window.addEventListener('db-outdated', () =>
       toast('Une version plus récente est ouverte ailleurs : rechargez cette page.', 'error'));
     bindUI();
+    window.addEventListener('online', () => {
+      planProfiles();
+      if (state.form?.kind === 'trail' && state.form.profileError) loadProfile(state.form);
+    });
     try {
       await loadData();
     } catch (err) {

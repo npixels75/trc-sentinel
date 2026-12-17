@@ -710,3 +710,21 @@ body.theme-blason .dock-add { border-color: #f2a71b; }
 .gps-arrow svg { display: block; width: 100%; height: 100%; }
 .gps-arrow path { fill: #2563eb; stroke: #fff; stroke-width: 2.5; stroke-linejoin: round; }
 .gps-arrow.idle { opacity: .4; }
+
+/* ---------- Profil d'altitude ---------- */
+.profile-plot { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md); padding: 6px 4px 2px; cursor: crosshair; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.profile-plot svg, .r-profile svg { display: block; width: 100%; height: auto; }
+.profile-plot line, .r-profile line { stroke: #dfe6dd; stroke-width: 1; }
+.profile-plot text, .r-profile text { font-size: 11px; fill: var(--muted); }
+.profile-plot .area, .r-profile .area { fill: #2f6b4b; opacity: .14; }
+.profile-plot .line, .r-profile .line { fill: none; stroke: #2f6b4b; stroke-width: 2; stroke-linejoin: round; }
+.profile-plot .cursor line { stroke: var(--ink); }
+.profile-plot .cursor circle { fill: var(--ink); stroke: #fff; stroke-width: 2; }
+.profile-plot .cursor[hidden], .r-profile .cursor { display: none; }
+.profile-read { margin: 6px 0 8px; }
+.profile-read b { color: var(--ink); font-size: 14px; }
+.profile-sums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0; }
+.profile-sums small { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.profile-sums i { font-style: normal; }
+.profile-sums b { font-size: 15px; white-space: nowrap; }
+.r-profile { break-inside: avoid; }
