@@ -56,6 +56,15 @@
     difficile: { label: 'Difficile', color: '#dc2626' },
     expert: { label: 'Très difficile', color: '#111827' },
   };
+  const TRAIL_TYPES = {
+    sentier: { label: 'Sentier' },
+    liaison: { label: 'Liaison', color: '#ea7a0c' },
+  };
+  // Aspect d'un sentier : la couleur suit la difficulté, sauf pour une liaison (orange, en pointillés).
+  const isLiaison = t => t.type === 'liaison';
+  const trailLook = t => isLiaison(t)
+    ? { color: TRAIL_TYPES.liaison.color, dashArray: '10 8', lineCap: 'butt' }
+    : { color: (DIFFICULTIES[t.difficulty] || DIFFICULTIES.moyen).color, dashArray: t.status === 'ferme' ? '8 8' : null, lineCap: 'round' };
   const TRAIL_STATUSES = {
     ouvert: { label: 'Ouvert', color: '#16a34a' },
     travaux: { label: 'Travaux', color: '#c2410c' },
@@ -327,16 +336,16 @@
     state.trails.forEach(t => {
       if (t.id === hidden || !trailMatches(t)) return;
       const sel = t.id === selected;
-      const diff = DIFFICULTIES[t.difficulty] || DIFFICULTIES.moyen;
       const casingColor = t.status === 'travaux' ? '#c2410c' : t.status === 'ferme' ? '#ef4444' : '#ffffff';
-      const casing = L.polyline(t.coords, { color: casingColor, weight: sel ? 12 : 8, opacity: .95, interactive: false });
+      // Liaison en travaux ou fermée : un fond blanc garde les pointillés orange lisibles entre les bords colorés.
+      const inner = isLiaison(t) && t.status !== 'ouvert' ? [L.polyline(t.coords, { color: '#fff', weight: sel ? 9 : 7, interactive: false })] : [];
+      const casing = L.polyline(t.coords, { color: casingColor, weight: (sel ? 12 : 8) + (inner.length ? 4 : 0), opacity: .95, interactive: false });
       const line = L.polyline(t.coords, {
-        color: diff.color, weight: sel ? 6 : 4, opacity: 1,
-        dashArray: t.status === 'ferme' ? '8 8' : null, lineCap: 'round',
+        ...trailLook(t), weight: sel ? 6 : 4, opacity: 1,
       });
       line.bindTooltip(lock(t) + esc(t.name || 'Sentier sans nom'), { sticky: true });
       line.on('click', e => { L.DomEvent.stopPropagation(e); onTrailClick(t.id, e.latlng); });
-      L.layerGroup([casing, line]).addTo(trailGroup);
+      L.layerGroup([casing, ...inner, line]).addTo(trailGroup);
     });
   }
 
@@ -730,10 +739,10 @@
       list.innerHTML = arr.map(t => {
         const d = DIFFICULTIES[t.difficulty] || DIFFICULTIES.moyen;
         const open = [...state.points.values()].filter(p => p.trailId === t.id && isWork(p.type) && p.status !== 'termine').length;
-        const meta = [d.label, Geo.fmtLen(trailLen(t)), ACTIVITIES[t.activity] || ''];
+        const meta = [...(isLiaison(t) ? ['Liaison'] : []), d.label, Geo.fmtLen(trailLen(t)), ACTIVITIES[t.activity] || ''];
         if (open) meta.push(`${open} à faire`);
         return `<button class="item${t.id === selId ? ' sel' : ''}" data-kind="trail" data-id="${t.id}">
-          <span class="swatch" style="--c:${d.color}">${ICON.route}</span>
+          <span class="swatch" style="--c:${trailLook(t).color}">${ICON.route}</span>
           <span class="txt"><b>${lock(t)}${esc(t.name || 'Sentier sans nom')}</b><small>${meta.filter(Boolean).join(' · ')}</small></span>
           <span class="badge ${t.status}">${TRAIL_STATUSES[t.status]?.label || ''}</span>
         </button>`;
@@ -2144,12 +2153,12 @@
   function openTrailForm(id, coords) {
     const t = id
       ? { ...state.trails.get(id) }
-      : { id: null, name: '', difficulty: 'moyen', status: 'ouvert', activity: 'rando', notes: '', coords };
+      : { id: null, name: '', type: 'sentier', difficulty: 'moyen', status: 'ouvert', activity: 'rando', notes: '', coords };
     state.form = { kind: 'trail', id: id || null, data: t, dirty: !id };
     tempGroup.clearLayers();
     if (!id) {
       L.polyline(coords, { color: '#fff', weight: 10, interactive: false }).addTo(tempGroup);
-      state.form.tempLine = L.polyline(coords, { color: DIFFICULTIES[t.difficulty].color, weight: 5, interactive: false }).addTo(tempGroup);
+      state.form.tempLine = L.polyline(coords, { ...trailLook(t), weight: 5, interactive: false }).addTo(tempGroup);
     }
     renderForm();
     openPanel();
@@ -2169,6 +2178,8 @@
         <div class="field"><label for="f-name">Nom</label>
           <input type="text" id="f-name" data-field="name" value="${esc(t.name)}" placeholder="Ex. : Boucle du lac"></div>
         ${visibilityHTML(f)}
+        <div class="field"><span class="label">Type</span>${seg('type', TRAIL_TYPES, t.type || 'sentier')}
+          ${isLiaison(t) ? '<span class="hint">Tracé en orange et en pointillés sur la carte, quelle que soit la difficulté.</span>' : ''}</div>
         <div class="field"><span class="label">Difficulté</span>${seg('difficulty', DIFFICULTIES, t.difficulty)}</div>
         <div class="field"><span class="label">État</span>${seg('status', TRAIL_STATUSES, t.status)}</div>
         <div class="field"><label for="f-act">Activité</label>
@@ -2203,7 +2214,7 @@
     const f = state.form;
     const t = f.data;
     const now = Date.now();
-    t.name = (t.name || '').trim() || `Sentier ${state.trails.size + (t.id ? 0 : 1)}`;
+    t.name = (t.name || '').trim() || `${isLiaison(t) ? 'Liaison' : 'Sentier'} ${state.trails.size + (t.id ? 0 : 1)}`;
     if (!t.id) { t.id = uid(); t.created = now; }
     t.updated = now;
     try {
@@ -2569,7 +2580,7 @@
       if (f.kind === 'point' && field === 'type') f.marker?.setIcon(pointIcon(f.data, true));
       if (f.kind === 'point' && field === 'priority') f.marker?.setIcon(pointIcon(f.data, true));
       if (f.kind === 'structure') f.marker?.setIcon(structIcon(f.data, true));
-      if (f.kind === 'trail' && field === 'difficulty' && f.tempLine) f.tempLine.setStyle({ color: DIFFICULTIES[f.data.difficulty].color });
+      if (f.kind === 'trail' && f.tempLine) f.tempLine.setStyle(trailLook(f.data));
       renderForm();
       if (f.kind === 'shape') renderShapes();
       return;
@@ -3360,12 +3371,15 @@
     g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(0, 0, W, H);
     const at = c => { const p = map.project(c, z); return [p.x - ox, p.y - oy]; };
     g.lineJoin = g.lineCap = 'round';
-    const line = (t, color, width) => {
+    const line = (t, color, width, dash) => {
+      g.setLineDash(dash ? [12, 9] : []);
+      g.lineCap = dash ? 'butt' : 'round';
       g.beginPath();
       t.coords.forEach((c, i) => { const [x, y] = at(c); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
       g.strokeStyle = color; g.lineWidth = width; g.stroke();
     };
-    trails.forEach(t => { line(t, '#fff', 10); line(t, (DIFFICULTIES[t.difficulty] || DIFFICULTIES.moyen).color, 5); });
+    trails.forEach(t => { line(t, '#fff', 10); line(t, trailLook(t).color, 5, isLiaison(t)); });
+    g.setLineDash([]);
     structures.forEach(s => {
       const [x, y] = at([s.lat, s.lng]);
       g.fillStyle = (CONDITIONS[s.condition] || CONDITIONS.bon).color; g.strokeStyle = '#fff'; g.lineWidth = 3;
@@ -3440,7 +3454,7 @@
 
     const html = `<header><img src="icons/logo.png" alt=""><div><h1>${esc(title)}</h1><p>${org ? `<b>${esc(org)}</b> · ` : ''}${period}</p></div></header>
       <div class="kpis">${kpi('Signalés', created)}${kpi('Terminés', done.length)}${kpi('À faire', open.length)}${kpi('Heures', fmtHours(hours))}${kpi('Inspections', insp.length)}${kpi(trail ? 'Longueur' : 'Réseau', shortKm(trails.reduce((s, t) => s + trailLen(t), 0)))}</div>
-      ${trail ? `<p>${[`État : <b>${TRAIL_STATUSES[trail.status]?.label || '—'}</b>`, `Difficulté : ${DIFFICULTIES[trail.difficulty]?.label || '—'}`, `Activité : ${ACTIVITIES[trail.activity] || '—'}`].join(' · ')}</p>${trail.notes ? `<p class="pre">${esc(trail.notes)}</p>` : ''}` : ''}
+      ${trail ? `<p>${[...(isLiaison(trail) ? ['Type : <b>Liaison</b>'] : []), `État : <b>${TRAIL_STATUSES[trail.status]?.label || '—'}</b>`, `Difficulté : ${DIFFICULTIES[trail.difficulty]?.label || '—'}`, `Activité : ${ACTIVITIES[trail.activity] || '—'}`].join(' · ')}</p>${trail.notes ? `<p class="pre">${esc(trail.notes)}</p>` : ''}` : ''}
       ${mapImg ? `<figure class="r-map"><img src="${mapImg.src}" alt="Carte"><figcaption>${open.length ? 'Les numéros renvoient au tableau « Travaux à faire ». ' : ''}${structures.length ? 'Carrés : ouvrages. ' : ''}${mapImg.credit}</figcaption></figure>` : ''}
       ${section('Travaux à faire', open.length ? table(['N°', 'Travaux', 'Priorité', 'Statut', 'Prévu le', ...tcol], open.map((p, i) => [
         i + 1, `<b>${ptTitle(p)}</b>${p.category ? `<br><small>${esc(p.category)}</small>` : ''}`, PRIORITIES[p.priority]?.label || '—', STATUSES[p.status],
