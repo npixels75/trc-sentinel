@@ -1,10 +1,10 @@
 /* Service worker de VigiTrail : l'app s'ouvre sans réseau, et les tuiles de carte déjà vues restent en cache. */
-const VERSION = 'jalon-v34'; // identifiant interne conservé
+const VERSION = 'jalon-v35'; // identifiant interne conservé
 const TILE_CACHE = 'jalon-tiles';
 const MAX_TILES = 3000;
 const LEAFLET = 'https://unpkg.com/leaflet@1.9.4/dist/';
 const SHELL = [
-  './', './index.html', './css/app.css', './js/app.js', './js/db.js', './js/sync.js', './js/geo.js', './js/voice.js', './js/relief.js', './js/annot.js',
+  './', './index.html', './css/app.css', './js/app.js', './js/db.js', './js/sync.js', './js/geo.js', './js/voice.js', './js/relief.js', './js/annot.js', './js/track.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
   './icons/apple-touch-icon.png', './icons/logo.png', './icons/favicon-64.png',
   LEAFLET + 'leaflet.css', LEAFLET + 'leaflet.js', LEAFLET + 'images/layers.png', LEAFLET + 'images/layers-2x.png',

@@ -141,6 +141,9 @@
     <button id="btn-draw">
       <svg viewBox="0 0 24 24" class="i"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h6a3.5 3.5 0 0 0 0-7h-4a3.5 3.5 0 0 1 0-7h6"/></svg><span>Sentier</span>
     </button>
+    <button id="btn-record" class="only-mobile">
+      <svg viewBox="0 0 24 24" class="i"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg><span>Mon parcours</span>
+    </button>
     <button id="btn-shape">
       <svg viewBox="0 0 24 24" class="i"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><span>Dessin</span>
     </button>
@@ -150,6 +153,7 @@
     </button>
   </nav>
 
+  <div id="trackbar" class="trackbar" role="region" aria-label="Parcours en cours d'enregistrement" hidden></div>
   <aside id="panel" class="panel" hidden></aside>
 
   <div id="report" class="report" hidden></div>
@@ -165,6 +169,7 @@
   <script src="js/voice.js"></script>
   <script src="js/relief.js"></script>
   <script src="js/annot.js"></script>
+  <script src="js/track.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

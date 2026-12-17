@@ -255,6 +255,7 @@
   const tempGroup = L.layerGroup().addTo(map);
   const gpsGroup = L.layerGroup().addTo(map);
   const profileGroup = L.layerGroup().addTo(map);
+  const trackGroup = L.layerGroup().addTo(map);
 
   L.control.layers(BASES, { 'Sentiers': trailGroup, 'Points': pointGroup, 'Ouvrages': structGroup, 'Dessins': shapeGroup }, { position: 'topright' }).addTo(map);
   L.control.zoom({ position: 'topright', zoomInTitle: 'Zoomer', zoomOutTitle: 'Dézoomer' }).addTo(map);
@@ -274,7 +275,7 @@
     const W = window.innerWidth, H = window.innerHeight;
     const box = { l: 0, t: 0, r: W, b: H };
     const panel = $('#panel'), side = $('#sidebar'), brand = $('.brandbar');
-    box.t = brand.getBoundingClientRect().bottom;
+    box.t = Math.max(brand.getBoundingClientRect().bottom, $('#trackbar').getBoundingClientRect().bottom);
     if (isMobile()) {
       if (!panel.hidden) box.b = Math.min(box.b, sheetForm() ? H - snapHeight(state.form.snap) : panel.getBoundingClientRect().top);
       else if (side.classList.contains('open')) box.b = Math.min(box.b, side.getBoundingClientRect().top);
@@ -1105,7 +1106,6 @@
   }
 
   function exitMode() {
-    if (state.draw?.watchId != null) navigator.geolocation.clearWatch(state.draw.watchId);
     state.draw = null;
     state.edit = null;
     state.shape = null;
@@ -1164,7 +1164,7 @@
     closeSidebar();
     const t = trailId ? state.trails.get(trailId) : null;
     const base = coords || (t ? t.coords : []);
-    state.draw = { trailId, coords: base.map(c => [...c]), base: base.length, watchId: null };
+    state.draw = { trailId, coords: base.map(c => [...c]), base: base.length };
     setMode('draw');
     renderTrails();
     renderDraw();
@@ -1183,15 +1183,11 @@
         L.circleMarker(c, { radius: last ? 7 : 4, color: '#e11d48', weight: 2, fillColor: last ? '#e11d48' : '#fff', fillOpacity: 1, interactive: false }).addTo(editGroup);
       });
     }
-    const gps = d.watchId != null;
     showModebar(
-      `<b>${d.trailId ? 'Prolonger le sentier' : 'Nouveau sentier'}</b> — touchez la carte pour ajouter des points` +
-      `${gps ? ', ou marchez : le GPS enregistre le tracé' : ''}.<br><small>${plural(n, 'point')} · ${Geo.fmtLen(Geo.length(d.coords))}` +
-      `${gps ? ' · <span class="rec">● GPS actif</span>' : ''}</small>`,
+      `<b>${d.trailId ? 'Prolonger le sentier' : 'Nouveau sentier'}</b> — touchez la carte pour ajouter des points.<br><small>${plural(n, 'point')} · ${Geo.fmtLen(Geo.length(d.coords))}</small>`,
       [
         { label: '↶ Retirer', fn: undoVertex, disabled: n <= d.base },
-        { label: gps ? '■ Arrêter GPS' : '● Suivre au GPS', fn: toggleTrack },
-        ...(gps && !state.gps.follow ? [{ label: '◎ Me suivre', fn: resumeFollow }] : []),
+        ...(state.track ? [] : [{ label: '● Suivre au GPS', fn: trackFromDraw }]),
         { label: '✓ Terminer', cls: 'primary', fn: finishDraw, disabled: n < 2 },
         { label: 'Annuler', cls: 'ghost', fn: cancelDraw },
       ]);
@@ -1205,32 +1201,6 @@
   function undoVertex() {
     const d = state.draw;
     if (d.coords.length > d.base) { d.coords.pop(); renderDraw(); }
-  }
-
-  function toggleTrack() {
-    const d = state.draw;
-    if (d.watchId != null) {
-      navigator.geolocation.clearWatch(d.watchId);
-      d.watchId = null;
-      renderDraw();
-      return;
-    }
-    if (!gpsAvailable()) return;
-    state.gps.follow = true;
-    renderFollow();
-    d.watchId = navigator.geolocation.watchPosition(pos => {
-      updateGpsDot(pos);
-      followMe();
-      if (!state.draw || pos.coords.accuracy > 40) return;
-      const c = [Geo.round6(pos.coords.latitude), Geo.round6(pos.coords.longitude)];
-      const last = d.coords[d.coords.length - 1];
-      if (!last || Geo.dist(last, c) >= 5) {
-        d.coords.push(c);
-        renderDraw();
-      }
-    }, gpsError, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
-    toast('GPS actif : gardez l\'écran allumé et l\'app ouverte.');
-    renderDraw();
   }
 
   async function finishDraw() {
@@ -1254,6 +1224,248 @@
     const trailId = d?.trailId;
     exitMode();
     if (trailId) openTrailForm(trailId);
+  }
+
+  // --- Parcours enregistré au GPS ---
+  // Indépendant des modes : on peut noter un point ou un ouvrage en route.
+  // Sauvegardé à chaque position dans « meta » : rien n'est perdu si l'app se ferme.
+  let wakeLock = null, trackTimer = null, releaseTab = null, trackFailed = false;
+
+  async function keepAwake() {
+    if (!state.track?.since || wakeLock || document.hidden || !navigator.wakeLock) return;
+    try {
+      const l = await navigator.wakeLock.request('screen');
+      if (!state.track?.since || wakeLock) { l.release(); return; }
+      wakeLock = l;
+      l.addEventListener('release', () => { if (wakeLock === l) wakeLock = null; });
+    } catch (_) { /* refusé (économie d'énergie) : nouvel essai au prochain toucher */ }
+  }
+  function letSleep() { wakeLock?.release().catch(() => {}); wakeLock = null; }
+
+  function saveTrack(done = false) {
+    const t = state.track;
+    if (!t) return Promise.resolve();
+    const { started, trailId, head, pts, gaps } = t;
+    return DB.setMeta('track', { on: true, done, started, trailId, head, pts, gaps, ms: Track.elapsed(t), at: Date.now() }).catch(err => {
+      if (!trackFailed) toast('Sauvegarde du parcours impossible : ' + err.message, 'error');
+      trackFailed = true;
+    });
+  }
+  const clearTrack = () => DB.setMeta('track', { on: false, trailId: null, head: [], pts: [], gaps: [] }).catch(err => console.warn(err));
+
+  const trackTrail = t => t.trailId ? state.trails.get(t.trailId) : null;
+  const trackOrigin = t => t.head[t.head.length - 1] || trackTrail(t)?.coords.slice(-1)[0] || null;
+
+  async function startTrack(trailId = null, head = []) {
+    if (state.track || !gpsAvailable()) return;
+    if (await offerTrack()) return;
+    const t = { started: Date.now(), trailId, head, pts: [], gaps: [], ms: 0 };
+    t.cut = !!trackOrigin(t); // on part peut-être d'un autre endroit que la fin du tracé
+    runTrack(t);
+    toast(navigator.wakeLock ? 'Parcours lancé : gardez l\'app ouverte, écran allumé.'
+      : 'Parcours lancé. Cet appareil peut éteindre l\'écran : le suivi s\'arrêterait.');
+  }
+  function trackFromDraw() {
+    const { trailId, coords, base } = state.draw;
+    if (!gpsAvailable()) return;
+    exitMode();
+    startTrack(trailId, coords.slice(base));
+  }
+
+  function watchTrack(t) {
+    if (t.watchId != null) navigator.geolocation.clearWatch(t.watchId);
+    t.watchId = navigator.geolocation.watchPosition(pos => {
+      if (state.track !== t || !t.since) return;
+      t.lost = false;
+      updateGpsDot(pos);
+      followMe();
+      const { latitude: lat, longitude: lng, accuracy: acc } = pos.coords;
+      const r = Track.add(t, { lat, lng, acc, time: Date.now() }, trackOrigin(t));
+      if (r) {
+        saveTrack();
+        renderTrackLine();
+        if (r.gap) toast(`Suivi coupé : ${Geo.fmtLen(r.gap)} reliés en ligne droite.`, 'error');
+      }
+      renderTrackBar();
+    }, err => {
+      if (state.track !== t) return;
+      if (err.code === 1) { pauseTrack(); gpsError(err); return; }
+      t.lost = true;
+      renderTrackBar();
+    }, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
+  }
+  function runTrack(t) {
+    state.track = t;
+    t.since = t.begun = Date.now();
+    t.acc = null;
+    t.lost = false;
+    state.gps.follow = state.gps.zoomIn = true;
+    document.body.classList.add('tracking');
+    watchTrack(t);
+    keepAwake();
+    // Signale aux autres fenêtres que ce parcours est suivi ici.
+    if (!releaseTab && navigator.locks) navigator.locks.request('vigitrail-track', () => new Promise(r => { releaseTab = r; })).catch(() => {});
+    clearInterval(trackTimer);
+    trackTimer = setInterval(renderTrackBar, 1000);
+    saveTrack();
+    renderFollow();
+    renderTrackLine();
+    renderTrackBar();
+  }
+  function haltTrack(t) {
+    t.ms = Track.elapsed(t);
+    t.since = null;
+    if (t.watchId != null) navigator.geolocation.clearWatch(t.watchId);
+    t.watchId = null;
+    clearInterval(trackTimer);
+    letSleep();
+    renderFollow();
+  }
+  function pauseTrack() {
+    const t = state.track;
+    if (!t?.since) return;
+    Track.close(t);
+    haltTrack(t);
+    t.cut = true;
+    saveTrack();
+    renderTrackLine();
+    renderTrackBar();
+  }
+  function endTrack() {
+    haltTrack(state.track);
+    state.track = null;
+    releaseTab?.();
+    releaseTab = null;
+    document.body.classList.remove('tracking');
+    trackGroup.clearLayers();
+    renderTrackBar();
+  }
+
+  async function finishTrack() {
+    const t = state.track;
+    if (!t) return;
+    const ok = t.pts.length > 0 && t.pts.length + t.head.length + (trackTrail(t) ? 1 : 0) > 1;
+    const choice = await modal({
+      title: 'Terminer le parcours ?',
+      html: ok
+        ? `<p><b>${Geo.fmtLen(Geo.length(t.pts))}</b> en ${Track.words(Track.elapsed(t))}.${t.gaps.length ? ` Le suivi a été coupé ${t.gaps.length} fois : ces passages sont en ligne droite, à vérifier ensuite avec « Modifier le tracé ».` : ''}</p>`
+        : '<p>Trop peu de positions pour faire un tracé. Continuez à marcher à découvert, ou abandonnez.</p>',
+      buttons: [
+        { label: 'Continuer', cls: 'ghost', value: null },
+        { label: 'Abandonner', cls: 'ghost danger-text', value: 'drop' },
+        ...(ok ? [{ label: trackTrail(t) ? 'Prolonger le sentier' : 'Créer le sentier', cls: 'primary', value: 'make' }] : []),
+      ],
+    });
+    if (!choice || state.track !== t) return;
+    if (choice === 'drop') {
+      if (ok && !(await confirmDrop())) return;
+      endTrack();
+      await clearTrack();
+      return;
+    }
+    if (!(await guard())) return;
+    if (t.since) Track.close(t);
+    await saveTrack(true);
+    endTrack();
+    await trackToTrail(t);
+  }
+  const confirmDrop = () => confirmBox('Abandonner le parcours ?', 'Le tracé enregistré sera perdu.', 'Abandonner', true);
+
+  // Le parcours sauvegardé n'est effacé qu'une fois le sentier enregistré.
+  async function trackToTrail(t) {
+    const tr = trackTrail(t);
+    const coords = [...(tr ? tr.coords : []), ...t.head, ...Track.clean(t.pts, t.gaps)];
+    if (tr) {
+      if (!(await updateTrailGeometry(tr.id, coords))) return;
+      await clearTrack();
+      openTrailForm(tr.id);
+    } else {
+      openTrailForm(null, coords);
+      state.form.fromTrack = true;
+    }
+    showOnMap(coords);
+  }
+
+  // Un parcours n'a pas été terminé (app fermée, téléphone éteint) : renvoie true s'il reste à traiter ou a été repris.
+  async function offerTrack(atStart = false) {
+    const s = await DB.meta('track');
+    if (!s.on) return false;
+    const held = (await navigator.locks?.query?.())?.held || [];
+    if (held.some(l => l.name === 'vigitrail-track')) {
+      if (!atStart) toast('Un parcours est déjà en cours dans une autre fenêtre.', 'error');
+      return true;
+    }
+    if (s.pts.length < 2) { await clearTrack(); return false; }
+    const choice = await modal({
+      title: 'Parcours non terminé',
+      html: `<p><b>${Geo.fmtLen(Geo.length(s.pts))}</b> en ${Track.words(s.ms)}, jusqu'au ${fmtDateTime(s.at)}.</p>${s.done ? '' : '<p class="hint">Si vous reprenez ailleurs, les deux bouts seront reliés en ligne droite.</p>'}`,
+      buttons: [
+        { label: 'Abandonner', cls: 'ghost danger-text', value: 'drop' },
+        { label: 'Créer le sentier', cls: s.done ? 'primary' : '', value: 'make' },
+        ...(s.done ? [] : [{ label: 'Reprendre', cls: 'primary', value: 'resume' }]),
+      ],
+    });
+    if (choice === 'drop') {
+      if (!(await confirmDrop())) return true;
+      await clearTrack();
+      return false;
+    }
+    const t = { started: s.started, trailId: s.trailId, head: s.head, pts: s.pts, gaps: s.gaps, ms: s.ms, cut: true };
+    if (choice === 'resume' && gpsAvailable()) runTrack(t);
+    else if (choice === 'make') await trackToTrail(t);
+    return true;
+  }
+
+  function renderTrackLine() {
+    const t = state.track;
+    trackGroup.clearLayers();
+    if (!t) return;
+    const o = trackOrigin(t), all = [...(t.head.length ? t.head : o ? [o] : []), ...t.pts], off = all.length - t.pts.length;
+    const cuts = t.gaps.map(i => i + off);
+    const line = (pts, opt) => {
+      L.polyline(pts, { color: '#fff', weight: 8, interactive: false }).addTo(trackGroup);
+      L.polyline(pts, { color: '#e11d48', weight: 4, interactive: false, ...opt }).addTo(trackGroup);
+    };
+    let from = 0;
+    [...cuts, all.length].forEach(i => {
+      if (i - from > 1) line(all.slice(from, i));
+      if (i < all.length && i > 0) line([all[i - 1], all[i]], { dashArray: '2 9' });
+      from = i;
+    });
+    if (all.length) L.circleMarker(all[0], { radius: 6, color: '#e11d48', weight: 3, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(trackGroup);
+  }
+  function renderTrackBar() {
+    const bar = $('#trackbar'), t = state.track;
+    bar.hidden = !t;
+    if (!t) { bar.innerHTML = ''; return; }
+    if (!bar.firstChild) {
+      bar.innerHTML = `<div class="tb-info"><b></b><small></small></div>
+        <button type="button" class="btn" data-track="pause"></button><button type="button" class="btn primary" data-track="stop">Terminer</button>`;
+    }
+    const on = !!t.since;
+    const gps = !on ? 'En pause' : t.lost ? 'GPS perdu' : t.acc == null ? 'Recherche GPS…' : t.acc > Track.MAX_ACC ? 'GPS faible' : '';
+    bar.classList.toggle('on', on);
+    bar.classList.toggle('weak', !!gps);
+    bar.querySelector('b').textContent = Geo.fmtLen(Geo.length(t.pts));
+    bar.querySelector('small').textContent = [Track.clock(Track.elapsed(t)), gps].filter(Boolean).join(' · ');
+    const b = bar.querySelector('[data-track="pause"]');
+    const label = on ? 'Mettre en pause' : 'Reprendre';
+    if (b.getAttribute('aria-label') !== label) { b.setAttribute('aria-label', label); b.textContent = on ? '❚❚' : '▶︎'; }
+  }
+  function bindTrack() {
+    $('#trackbar').addEventListener('click', e => {
+      const act = e.target.closest('[data-track]')?.dataset.track;
+      if (act === 'stop') finishTrack();
+      else if (act === 'pause') { if (state.track.since) pauseTrack(); else runTrack(state.track); }
+    });
+    document.addEventListener('visibilitychange', () => {
+      const t = state.track;
+      if (!t?.since) return;
+      if (document.hidden) { saveTrack(); return; }
+      keepAwake();
+      watchTrack(t); // iOS n'envoie parfois plus rien après un passage en arrière-plan
+    });
+    document.addEventListener('pointerdown', keepAwake, { passive: true });
   }
 
   // --- Dessin libre (zone, ligne, flèche, texte) ---
@@ -1471,9 +1683,12 @@
       toast('Tracé enregistré');
     } catch (err) {
       toast('Échec de l\'enregistrement : ' + err.message, 'error');
+      return false;
+    } finally {
+      renderAll();
     }
-    renderAll();
     planProfiles();
+    return true;
   }
 
   // Clic sur la carte ou un objet pendant un mode : renvoie true si le mode l'a consommé.
@@ -1686,6 +1901,7 @@
     applySnap();
     tempGroup.clearLayers();
     profileGroup.clearLayers();
+    if (f?.fromTrack) clearTrack(); // sentier enregistré, ou abandonné après confirmation
     if (f?.recording) Voice.cancel();
     Voice.stop();
     if (f?.photos) [...f.photos, ...f.voices].forEach(x => URL.revokeObjectURL(x.url));
@@ -3245,7 +3461,7 @@
   }
   function locate() {
     if (isMobile()) closeSidebar();
-    if (state.gps.watchId != null) { resumeFollow(); return; }
+    if (state.gps.watchId != null || state.track?.watchId != null) { resumeFollow(); return; }
     if (!gpsAvailable()) return;
     toast('Recherche de la position…');
     let found = false, lost = false;
@@ -3273,7 +3489,7 @@
 
   // Suivi : la carte avance avec la position, jusqu'à ce qu'on la déplace soi-même.
   function renderFollow() {
-    const on = state.gps.follow && state.gps.watchId != null;
+    const on = state.gps.follow && (state.gps.watchId != null || state.track?.watchId != null);
     const b = $('#btn-locate');
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', on);
@@ -3283,20 +3499,18 @@
     if (!state.gps.follow) return;
     state.gps.follow = false;
     renderFollow();
-    if (state.draw?.watchId != null) renderDraw(); // propose « Me suivre »
   }
   function resumeFollow() {
     state.gps.follow = true;
     if (map.getZoom() < 13) state.gps.zoomIn = true;
     renderFollow();
-    if (state.draw?.watchId != null) renderDraw();
     followMe(true);
   }
   function followMe(force = false) {
     const { latlng, follow } = state.gps;
     if (!follow || !latlng) return;
-    // En pause pendant une saisie, un dessin ou un geste de zoom. Le tracé au GPS, lui, suit la marche.
-    if (!$('#panel').hidden || (state.mode && state.draw?.watchId == null)) return;
+    // En pause pendant une saisie, un dessin ou un geste de zoom.
+    if (!$('#panel').hidden || state.mode) return;
     if (isMobile() && $('#sidebar').classList.contains('open')) return;
     if (map._animatingZoom || map.touchZoom?._zooming) return;
     const v = visibleBox();
@@ -3401,6 +3615,8 @@
     document.addEventListener('keydown', e => { if (e.key === 'Escape') toggleAdd(false); });
     $('#btn-add-point').addEventListener('click', () => startPlace());
     $('#btn-draw').addEventListener('click', () => startDraw());
+    $('#btn-record').addEventListener('click', async () => { if (!state.mode && await guard()) startTrack(); });
+    bindTrack();
     $('#btn-shape').addEventListener('click', startShape);
     $('#modebar').addEventListener('click', e => {
       const pk = e.target.closest('[data-place-kind]');
@@ -4204,7 +4420,7 @@
   async function init() {
     // Sur un réseau lent, l'ancienne page peut être servie avec le nouveau script : on recharge une seule fois.
     // À chaque version, tester ici l'élément le plus récent d'index.html.
-    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || typeof Annot === 'undefined' || !DB.patch) {
+    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || typeof Annot === 'undefined' || !DB.patch || typeof Track === 'undefined' || !$('#btn-record')) {
       if (!sessionStorage.getItem('jalon.reload')) { sessionStorage.setItem('jalon.reload', '1'); location.reload(); return; }
       toast('Mise à jour incomplète : rechargez la page avec un meilleur réseau.', 'error');
       return;
@@ -4230,6 +4446,7 @@
     else fitAll();
     renderAll();
     applyTheme(localStorage.getItem('jalon.theme'));
+    await offerTrack(true).catch(err => console.error(err));
     await startSync().catch(err => console.error(err));
   }
 

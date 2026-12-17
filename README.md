@@ -35,10 +35,11 @@ L'app est hébergée par GitHub Pages en https. C'est nécessaire pour que le GP
 - **Fonds de carte** : topographique (OpenTopoMap) ou OpenStreetMap. Choix avec le bouton des calques, en haut à droite.
 - **Barre du bas** : sur smartphone, elle se limite à Liste, ＋ et Ma position. Le ＋ déplie Point, Sentier et Dessin. Sur ordinateur, tous les boutons restent visibles.
 - **Fiche sur smartphone** : trois hauteurs, à changer en glissant ou en touchant la poignée. Réduite, elle garde l'essentiel et laisse voir la carte ; moyenne, elle montre par exemple le profil sous le sentier ; haute, elle sert à remplir les champs. La glisser tout en bas la ferme.
+- **Mon parcours** (＋ sur smartphone) : enregistre le chemin parcouru, avec la distance, la durée, une pause et « Terminer », qui crée le sentier et nettoie le tracé. On peut ajouter des points en route. Le parcours est sauvegardé au fur et à mesure : si l'app se ferme, elle propose de le reprendre. Une coupure du suivi est reliée en ligne droite, en pointillés.
 - **Ma position** : la carte se centre sur vous et vous suit. La déplacer au doigt arrête le suivi ; retoucher le bouton le reprend. En marchant, une flèche sur le point bleu montre la direction ; elle pâlit à l'arrêt. Le suivi est en pause quand une fiche est ouverte ou pendant un dessin à la main.
 - **Points** : problème, tâche, photo ou point d'intérêt. Chacun a un titre, une catégorie, une priorité, un statut, un sentier lié, une description et des photos. Les photos sont réduites à 1600 px.
   Pour en créer un : `＋ Point`, puis toucher la carte (ou « À ma position »). On peut déplacer le marqueur en le faisant glisser.
-- **Sentiers** : `✏️ Sentier`, puis toucher la carte point par point, ou « Suivre au GPS » en marchant. Chaque sentier a un nom, un type (sentier ou liaison), une difficulté (couleur), un état (ouvert, travaux, fermé), une activité et des notes. La longueur est calculée. Une liaison est toujours tracée en orange et en pointillés.
+- **Sentiers** : `✏️ Sentier`, puis toucher la carte point par point, ou « Suivre au GPS » pour continuer en marchant. Chaque sentier a un nom, un type (sentier ou liaison), une difficulté (couleur), un état (ouvert, travaux, fermé), une activité et des notes. La longueur est calculée. Une liaison est toujours tracée en orange et en pointillés.
   Pour modifier un tracé : ouvrir le sentier, puis « Modifier le tracé ». On peut déplacer, ajouter ou supprimer des sommets, prolonger ou simplifier le tracé.
   **Sens** : double sens ou sens unique (flèches le long du tracé, sur la carte et dans le rapport). Quand la fiche est ouverte, « D » et « A » marquent le départ et l'arrivée ; « Inverser le sens » les échange et retourne le profil.
   La fiche montre le **profil d'altitude** : courbe, montée, descente, point haut et point bas. Glisser sur la courbe situe l'endroit sur la carte. Les altitudes viennent d'un relief mondial libre ([Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), environ 30 m de précision au sol) : ce sont des estimations. Le calcul demande du réseau une fois par tracé, puis le profil reste disponible hors ligne.
@@ -76,7 +77,7 @@ Réveil de la base : l'offre gratuite de Supabase met en pause une base peu util
 - Vider les données du navigateur efface ce qui n'a pas été synchronisé. **Exportez une sauvegarde régulièrement** (menu ⋯).
 - Le fond de carte demande une connexion Internet. Les données saisies restent disponibles sans réseau.
 - **GPS sur téléphone** : le navigateur n'autorise la position que sur `localhost` ou en `https`. Depuis un téléphone qui ouvre `http://IP-du-Mac:8000`, l'app fonctionne mais sans GPS. Pour avoir le GPS, il faut héberger les fichiers en https (GitHub Pages, Netlify…). Les données restent locales au téléphone.
-- L'enregistrement GPS ne fonctionne que si l'écran reste allumé et l'app ouverte.
+- L'enregistrement d'un parcours ne fonctionne que si l'écran reste allumé et l'app ouverte. L'app demande au téléphone de garder l'écran allumé, ce que l'économie d'énergie peut refuser.
 
 ## Fichiers
 
@@ -87,6 +88,7 @@ js/db.js        stockage local (IndexedDB)
 js/sync.js      connexion et synchronisation (Supabase)
 js/geo.js       distances, simplification, lecture et écriture GPX / KML
 js/voice.js     enregistrement et lecture des notes vocales
+js/track.js     parcours enregistré au GPS : tri des positions, coupures, nettoyage
 js/relief.js    profil d'altitude d'un tracé
 js/annot.js     photo en plein écran et annotations
 js/app.js       carte, points, sentiers, formulaires, import / export

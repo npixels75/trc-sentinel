@@ -647,7 +647,7 @@ body.theme-blason .dock { border-color: #f2a71b; }
   .dock-add.open { visibility: visible; opacity: 1; transform: translate(-50%, 0); }
   .dock-add button, .dock-add button.primary { width: 100%; min-width: 150px; justify-content: flex-start; gap: 12px; padding: 0 20px; background: none; color: #fff; }
   .dock-add button:active { background: rgba(255, 255, 255, .14) !important; }
-  .dock-add button span { display: inline; }
+  .dock-add button span { display: inline; white-space: nowrap; }
 }
 body.theme-blason .dock-add { border-color: #f2a71b; }
 @media (prefers-reduced-motion: reduce) { .dock-add, #btn-add .i { transition: none; } }
@@ -795,3 +795,24 @@ body.theme-blason .dock-add { border-color: #f2a71b; }
   body.panel-open .toasts { bottom: calc(var(--panel-h, 80px) + 12px); }
 }
 @media (prefers-reduced-motion: reduce) { .panel[data-snap] { transition: none; } }
+
+/* ---------- Parcours en cours d'enregistrement ---------- */
+.trackbar {
+  position: fixed; top: calc(var(--gap) + var(--safe-t)); z-index: 930; left: calc(50% + (var(--side-w) + var(--gap)) / 2); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 18px;
+  background: var(--panel-bg); border: var(--panel-border); border-radius: 999px; box-shadow: var(--shadow);
+}
+.trackbar .tb-info { flex: 1; min-width: 96px; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.trackbar b { display: block; font-size: 16px; }
+.trackbar b::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 50%; background: var(--muted); }
+.trackbar.on b::before { background: #b3261e; animation: rec 1s infinite alternate; }
+.trackbar small { color: var(--muted); font-size: 12.5px; }
+.trackbar.weak small { color: #a15c07; font-weight: 600; }
+.trackbar .btn { min-height: 44px; min-width: 44px; padding: 0 14px; }
+.trackbar .btn[data-track="pause"] { padding: 0; font-size: 13px; }
+body.has-mode .trackbar { display: none; }
+body.tracking #btn-record { display: none !important; }
+@media (max-width: 800px) {
+  .trackbar { left: var(--gap); right: calc(var(--gap) + 58px); top: calc(var(--gap) + 66px + var(--safe-t)); transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .trackbar.on b::before { animation: none; } }
