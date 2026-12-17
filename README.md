@@ -34,6 +34,7 @@ L'app est hébergée par GitHub Pages en https. C'est nécessaire pour que le GP
 
 - **Fonds de carte** : topographique (OpenTopoMap) ou OpenStreetMap. Choix avec le bouton des calques, en haut à droite.
 - **Barre du bas** : sur smartphone, elle se limite à Liste, ＋ et Ma position. Le ＋ déplie Point, Sentier et Dessin. Sur ordinateur, tous les boutons restent visibles.
+- **Fiche sur smartphone** : trois hauteurs, à changer en glissant ou en touchant la poignée. Réduite, elle garde l'essentiel et laisse voir la carte ; moyenne, elle montre par exemple le profil sous le sentier ; haute, elle sert à remplir les champs. La glisser tout en bas la ferme.
 - **Ma position** : la carte se centre sur vous et vous suit. La déplacer au doigt arrête le suivi ; retoucher le bouton le reprend. En marchant, une flèche sur le point bleu montre la direction ; elle pâlit à l'arrêt. Le suivi est en pause quand une fiche est ouverte ou pendant un dessin à la main.
 - **Points** : problème, tâche, photo ou point d'intérêt. Chacun a un titre, une catégorie, une priorité, un statut, un sentier lié, une description et des photos. Les photos sont réduites à 1600 px.
   Pour en créer un : `＋ Point`, puis toucher la carte (ou « À ma position »). On peut déplacer le marqueur en le faisant glisser.

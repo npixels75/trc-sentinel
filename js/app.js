@@ -276,7 +276,7 @@
     const panel = $('#panel'), side = $('#sidebar'), brand = $('.brandbar');
     box.t = brand.getBoundingClientRect().bottom;
     if (isMobile()) {
-      if (!panel.hidden) box.b = Math.min(box.b, panel.getBoundingClientRect().top);
+      if (!panel.hidden) box.b = Math.min(box.b, sheetForm() ? H - snapHeight(state.form.snap) : panel.getBoundingClientRect().top);
       else if (side.classList.contains('open')) box.b = Math.min(box.b, side.getBoundingClientRect().top);
     } else {
       box.l = side.getBoundingClientRect().right;
@@ -296,12 +296,13 @@
   }
   function fitPadding() {
     const v = visibleBox();
-    // Smartphone : la fiche ne laisse qu'une bande de carte. Cadrer dedans dézoomerait
+    const sheet = sheetForm(), side = isMobile() ? 22 : 40;
+    // Smartphone : une fiche haute ne laisse qu'une bande de carte. Cadrer dedans dézoomerait
     // beaucoup trop, donc on cadre sur toute la carte, visible une fois la fiche fermée.
-    if (isMobile() && v.b - v.t < 300) v.b = window.innerHeight;
+    if (isMobile() && v.b - v.t < 300 && (!sheet || sheet.snap === 'high')) v.b = window.innerHeight;
     return {
-      paddingTopLeft: [v.l + 40, v.t + 30],
-      paddingBottomRight: [window.innerWidth - v.r + 40, window.innerHeight - v.b + 90],
+      paddingTopLeft: [v.l + side, v.t + 30],
+      paddingBottomRight: [window.innerWidth - v.r + side, window.innerHeight - v.b + (sheet && sheet.snap !== 'high' ? 30 : 90)],
       maxZoom: 17,
     };
   }
@@ -1520,6 +1521,159 @@
     $('#panel').hidden = false;
     document.body.classList.add('panel-open');
     closeSidebar();
+    applySnap();
+  }
+
+  /* ---------- Fiche à trois hauteurs (smartphone) ---------- */
+  // Pour ce qui se trouve sur la carte : réduite (low), moyenne (mid) ou haute (high).
+  const MAP_KINDS = new Set(['trail', 'point', 'shape', 'structure']);
+  const SNAPS = ['low', 'mid', 'high'];
+  const sheetForm = () => isMobile() && MAP_KINDS.has(state.form?.kind) ? state.form : null;
+
+  function snapHeight(snap) {
+    const H = window.innerHeight, high = Math.round(H * .76);
+    if (snap === 'high') return high;
+    if (snap === 'mid') return Math.min(high, Math.max(Math.round(H * .5), 260));
+    const parts = ['.panel-grab', '.panel-head', '.panel-peek', ...(state.form.dirty ? ['.panel-foot'] : [])];
+    return parts.reduce((h, s) => h + ($('#panel ' + s)?.offsetHeight || 0), 2);
+  }
+  function applySnap() {
+    const p = $('#panel'), f = sheetForm();
+    if (!f) {
+      delete p.dataset.snap;
+      p.style.height = '';
+      document.body.style.removeProperty('--panel-h');
+      return;
+    }
+    p.classList.toggle('dirty', f.dirty); // fiche réduite : « Enregistrer » n'apparaît que s'il y a un changement
+    p.dataset.snap = f.snap;
+    const h = snapHeight(f.snap);
+    p.style.height = `${h}px`;
+    document.body.style.setProperty('--panel-h', `${f.snap === 'high' ? 80 : h}px`);
+  }
+  function setSnap(snap) {
+    const f = sheetForm();
+    if (!f) return;
+    f.snap = snap;
+    applySnap();
+    keepInView();
+  }
+  function watchForm(f) {
+    if (f.snap) return;
+    f.snap = f.id ? 'low' : 'mid';
+    let dirty = f.dirty;
+    Object.defineProperty(f, 'dirty', {
+      get: () => dirty,
+      set(v) { if (v === dirty) return; dirty = v; if (state.form === f) applySnap(); },
+    });
+  }
+
+  const formCoords = f => f.data.coords || [[f.data.lat, f.data.lng]];
+  function overflow(coords) {
+    const v = visibleBox(), pts = coords.map(c => map.latLngToContainerPoint(c)), m = 16;
+    const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+    const l = Math.min(...xs) - v.l - m, r = Math.max(...xs) - v.r + m, t = Math.min(...ys) - v.t - m, b = Math.max(...ys) - v.b + m;
+    return { in: l >= 0 && r <= 0 && t >= 0 && b <= 0, fits: r - l <= 0 && b - t <= 0, dx: l < 0 ? l : Math.max(0, r), dy: t < 0 ? t : Math.max(0, b) };
+  }
+  // Garde l'élément visible au-dessus de la fiche. Le zoom n'est changé que si la personne n'a pas touché à la carte.
+  function keepInView() {
+    const f = sheetForm();
+    if (!f || f.snap === 'high') return;
+    const coords = formCoords(f), o = overflow(coords);
+    if (o.in) return;
+    if (o.fits) map.panBy([o.dx, o.dy]);
+    else if (f.fitted) fitCoords(coords);
+  }
+  // Cadre un élément qu'on vient d'ouvrir. Touché sur la carte et déjà visible : rien ne bouge.
+  function showOnMap(coords, keepView) {
+    if (!keepView || !overflow(coords).in) fitCoords(coords);
+    if (state.form) state.form.fitted = true;
+  }
+  ['pointerdown', 'wheel'].forEach(n => map.getContainer().addEventListener(n, () => { if (state.form) state.form.fitted = false; }, { passive: true, capture: true }));
+
+  // Fiche réduite : l'essentiel et les actions sur la carte.
+  function peekHTML(f) {
+    const d = f.data, full = '<button type="button" class="btn" data-act="snap-full">Fiche</button>';
+    let info = [], acts = full, hint = '';
+    if (f.kind === 'trail') {
+      const p = Relief.fresh(d) ? d.profile : null;
+      info = [TRAIL_STATUSES[d.status]?.label, isLiaison(d) && 'Liaison', shortKm(trailLen(d)), p && `↗ ${fmtAlt(p.up)} ↘ ${fmtAlt(p.down)}`, d.direction === 'unique' && 'Sens unique'];
+      acts = `<button type="button" class="btn" data-act="edit-geom">✏️ Tracé</button><button type="button" class="btn" data-act="reverse" aria-label="Inverser le sens">⇄ Sens</button><button type="button" class="btn" data-act="snap-profile">Profil</button>${full}`;
+    } else if (f.kind === 'shape') {
+      const k = SHAPE_KINDS[d.kind] || SHAPE_KINDS.ligne;
+      info = [k.label, d.kind === 'zone' ? Geo.fmtArea(Geo.area(d.coords)) : d.kind === 'texte' ? '' : shortKm(Geo.length(d.coords))];
+      if (d.kind === 'texte') hint = 'Faites glisser le texte pour le déplacer.';
+      else acts = `<button type="button" class="btn" data-act="edit-geom">✏️ Modifier la forme</button>${full}`;
+    } else {
+      hint = 'Faites glisser le marqueur pour le déplacer.';
+      info = f.kind === 'structure'
+        ? [STRUCT_TYPES[d.kind]?.label, CONDITIONS[d.condition]?.label, dueLabel(inspectionDue(d))]
+        : [TYPES[d.type]?.label, ...(isWork(d.type) ? [PRIORITIES[d.priority]?.label, STATUSES[d.status], d.due && `prévu le ${fmtDay(d.due)}`] : [])];
+    }
+    return `<p>${info.filter(Boolean).map(esc).join(' · ')}</p>${hint ? `<div class="peek-row"><span class="hint">${hint}</span>${acts}</div>` : `<div class="peek-row">${acts}</div>`}`;
+  }
+  function renderPeek() {
+    const box = $('#panel .panel-peek');
+    if (!box) return;
+    box.innerHTML = peekHTML(state.form);
+    if (!$('#panel').hidden) applySnap();
+  }
+  // Profil et sentier visibles ensemble.
+  function showProfile() {
+    if (sheetForm()) setSnap('mid');
+    const body = $('#panel .panel-body'), el = $('#trail-profile');
+    if (body && el) body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - 6;
+  }
+
+  // Glisser la poignée ou le titre change la hauteur ; le contenu, lui, défile normalement.
+  function bindSheet(panel) {
+    let drag = null, skipClick = false;
+    panel.addEventListener('pointerdown', e => {
+      skipClick = false;
+      const zone = e.target.closest('.panel-grab, .panel-head');
+      if (!zone || !sheetForm() || e.button > 0 || e.target.closest('.round-btn')) return;
+      drag = { id: e.pointerId, y: e.clientY, h: panel.offsetHeight, low: snapHeight('low'), moved: false, last: e.clientY, at: e.timeStamp, v: 0 };
+      try { zone.setPointerCapture(e.pointerId); } catch (_) { /* pointeur déjà levé */ }
+    });
+    panel.addEventListener('pointermove', e => {
+      if (!drag || e.pointerId !== drag.id || !sheetForm()) return;
+      if (!drag.moved && Math.abs(e.clientY - drag.y) < 7) return;
+      drag.moved = true;
+      panel.classList.add('dragging');
+      const dt = Math.max(1, e.timeStamp - drag.at);
+      drag.v = .6 * drag.v + .4 * (drag.last - e.clientY) / dt; // px/ms, positif vers le haut
+      drag.last = e.clientY;
+      drag.at = e.timeStamp;
+      const h = Math.min(snapHeight('high'), Math.max(drag.low - 90, drag.h + drag.y - e.clientY));
+      panel.dataset.snap = h < drag.low + 40 ? 'low' : 'mid';
+      panel.style.height = `${h}px`;
+    });
+    const end = e => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const d = drag;
+      drag = null;
+      panel.classList.remove('dragging');
+      if (!d.moved || !sheetForm()) return;
+      skipClick = true;
+      if (e.type === 'pointercancel') return applySnap();
+      const v = e.timeStamp - d.at > 120 ? 0 : d.v; // doigt immobile avant de lâcher : pas d'élan
+      const goal = d.h + d.y - d.last + v * 180;
+      if (goal < d.low - 60) { applySnap(); requestClosePanel(); return; }
+      setSnap(SNAPS.reduce((a, b) => Math.abs(snapHeight(b) - goal) < Math.abs(snapHeight(a) - goal) ? b : a));
+    };
+    panel.addEventListener('pointerup', end);
+    panel.addEventListener('pointercancel', end);
+    panel.addEventListener('click', e => {
+      const f = sheetForm();
+      if (skipClick || !f) { skipClick = false; return; }
+      if (e.target.closest('.panel-grab')) setSnap(SNAPS[(SNAPS.indexOf(f.snap) + 1) % 3]);
+      else if (f.snap === 'low' && e.target.closest('.panel-head') && !e.target.closest('button')) setSnap('mid');
+    });
+    // Le clavier prend la moitié de l'écran : la fiche monte pour laisser voir le champ.
+    panel.addEventListener('focusin', e => {
+      if (sheetForm() && state.form.snap !== 'high' && e.target.matches('textarea, input[type="text"], input[type="number"], input:not([type])')) setSnap('high');
+    });
+    window.addEventListener('resize', applySnap);
   }
 
   function closePanel() {
@@ -1529,6 +1683,7 @@
     $('#panel').hidden = true;
     document.body.classList.remove('panel-open');
     $('#panel').innerHTML = '';
+    applySnap();
     tempGroup.clearLayers();
     profileGroup.clearLayers();
     if (f?.recording) Voice.cancel();
@@ -1558,13 +1713,17 @@
     profileGroup.clearLayers();
     const body = $('#panel .panel-body');
     const scroll = body ? body.scrollTop : 0;
-    $('#panel').innerHTML = ({
+    watchForm(f);
+    const sheet = MAP_KINDS.has(f.kind);
+    $('#panel').innerHTML = (sheet ? '<button type="button" class="panel-grab" aria-label="Changer la hauteur de la fiche"><i></i></button>' : '') + ({
       point: pointFormHTML, shape: shapeFormHTML, structure: structureFormHTML, trail: trailFormHTML,
       project: projectFormHTML, checklist: checklistFormHTML, round: roundFormHTML,
     })[f.kind](f);
+    if (sheet) $('#panel .panel-head').insertAdjacentHTML('afterend', `<div class="panel-peek">${peekHTML(f)}</div>`);
     if (f.kind === 'trail') renderProfile();
     const nb = $('#panel .panel-body');
     if (nb) nb.scrollTop = scroll;
+    if (!$('#panel').hidden) applySnap();
   }
 
   const seg = (field, options, current) => `<div class="seg" data-field="${field}">` +
@@ -2235,7 +2394,7 @@
     if (!(await guard())) return;
     openTrailForm(id);
     const t = state.trails.get(id);
-    if (t && !keepView) fitCoords(t.coords);
+    if (t) showOnMap(t.coords, keepView);
   }
 
   function openTrailForm(id, coords) {
@@ -2251,7 +2410,7 @@
     renderForm();
     openPanel();
     renderAll();
-    if (!id && !isMobile()) fitCoords(coords);
+    if (!id) { if (isMobile()) keepInView(); else fitCoords(coords); }
     loadProfile(state.form);
   }
 
@@ -2344,6 +2503,7 @@
   function renderProfile() {
     const f = state.form, box = $('#trail-profile');
     if (!box || f?.kind !== 'trail') return;
+    renderPeek();
     const p = f.data.profile;
     box.innerHTML = `<span class="label">Profil</span>` + (Relief.fresh(f.data)
       ? `<div class="profile-plot" tabindex="0" role="slider" aria-label="Altitude le long du sentier" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="${fmtAlt(p.e[0])} au départ">${profileSVG(p, Geo.length(f.data.coords), 340, 150)}</div>
@@ -2381,6 +2541,9 @@
   function profilePointer(ev) {
     const plot = ev.target.closest?.('.profile-plot');
     if (!plot) return;
+    // Fiche haute : on l'abaisse pour voir la carte, sauf si le doigt fait seulement défiler.
+    if (ev.type === 'pointerdown') plot.dataset.x = ev.clientX;
+    else if (sheetForm()?.snap === 'high' && Math.abs(ev.clientX - Number(plot.dataset.x)) > 8) showProfile();
     const svgEl = $('svg', plot), b = svgEl.getBoundingClientRect(), k = svgEl.viewBox.baseVal.width / b.width;
     const x0 = Number(svgEl.dataset.x0), x1 = Number(svgEl.dataset.x1);
     pointProfile(plot, ((ev.clientX - b.left) * k - x0) / (x1 - x0));
@@ -2487,10 +2650,9 @@
     if (!(await guard())) return;
     openShapeForm(id);
     const s = state.shapes.get(id);
-    if (s && !keepView) {
-      if (s.coords.length === 1) focusOn(s.coords[0], Math.max(map.getZoom(), 15));
-      else fitCoords(s.coords);
-    }
+    if (s && s.coords.length > 1) showOnMap(s.coords, keepView);
+    else if (s && keepView) keepInView();
+    else if (s) focusOn(s.coords[0], Math.max(map.getZoom(), 15));
   }
 
   function openShapeForm(id, init) {
@@ -2501,6 +2663,7 @@
     renderForm();
     openPanel();
     renderAll();
+    if (!id) keepInView();
   }
 
   function shapeFormHTML(f) {
@@ -2800,6 +2963,7 @@
   const panel = $('#panel');
   ['pointerdown', 'pointermove'].forEach(n => panel.addEventListener(n, profilePointer));
   panel.addEventListener('keydown', profileKey);
+  bindSheet(panel);
   panel.addEventListener('click', async e => {
     const f = state.form;
     if (!f) return;
@@ -2927,6 +3091,8 @@
     if (act === 'report') return askReport(f.id);
     if (act === 'profile') return loadProfile(f);
     if (act === 'reverse') return reverseTrail(f);
+    if (act === 'snap-profile') return showProfile();
+    if (act === 'snap-full') return setSnap('high');
     if (act === 'add-insp') return addInspection();
     if (act === 'make-task') return makeTaskFromStructure();
     if (act === 'rm-insp') {
@@ -3972,6 +4138,7 @@
   }
 
   async function refreshForm(f) {
+    const { snap } = f;
     const scroll = $('#panel .panel-body')?.scrollTop || 0;
     if (f.kind === 'point' || f.kind === 'structure') {
       const round = state.returnRound;
@@ -3985,6 +4152,7 @@
       if (f.kind === 'checklist') f.itemsText = f.data.items.join('\n');
       renderForm();
     }
+    if (snap && state.form) { state.form.snap = snap; applySnap(); }
     const body = $('#panel .panel-body');
     if (body) body.scrollTop = scroll;
   }
