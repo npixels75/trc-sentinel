@@ -62,6 +62,8 @@
   };
   // Aspect d'un sentier : la couleur suit la difficulté, sauf pour une liaison (orange, en pointillés).
   const isLiaison = t => t.type === 'liaison';
+  // Le sens d'un sentier est l'ordre de ses points : départ au premier, arrivée au dernier.
+  const TRAIL_WAYS = { double: { label: 'Double sens' }, unique: { label: 'Sens unique' } };
   const trailLook = t => isLiaison(t)
     ? { color: TRAIL_TYPES.liaison.color, dashArray: '10 8', lineCap: 'butt' }
     : { color: (DIFFICULTIES[t.difficulty] || DIFFICULTIES.moyen).color, dashArray: t.status === 'ferme' ? '8 8' : null, lineCap: 'round' };
@@ -246,6 +248,7 @@
   map.createPane('shapes').style.zIndex = 350;
   const shapeGroup = L.layerGroup().addTo(map);
   const trailGroup = L.layerGroup().addTo(map);
+  const arrowGroup = L.layerGroup(); // sens de parcours, affiché avec les sentiers
   const structGroup = L.layerGroup().addTo(map);
   const pointGroup = L.layerGroup().addTo(map);
   const editGroup = L.layerGroup().addTo(map);
@@ -259,6 +262,7 @@
   map.on('moveend', () => {
     const c = map.getCenter();
     localStorage.setItem('jalon.view', JSON.stringify({ lat: c.lat, lng: c.lng, z: map.getZoom() }));
+    renderArrows();
   });
 
   const VTX_ICON = L.divIcon({ className: 'vtx-wrap', html: '<i></i>', iconSize: [30, 30] });
@@ -347,6 +351,55 @@
       line.bindTooltip(lock(t) + esc(t.name || 'Sentier sans nom'), { sticky: true });
       line.on('click', e => { L.DomEvent.stopPropagation(e); onTrailClick(t.id, e.latlng); });
       L.layerGroup([casing, ...inner, line]).addTo(trailGroup);
+    });
+    arrowGroup.addTo(trailGroup);
+    renderArrows();
+  }
+
+  // Emplacements des flèches le long d'une ligne [[x, y], …] en pixels, espacées régulièrement.
+  function arrowSpots(pts, gap) {
+    const at = [0];
+    for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const len = at[at.length - 1], n = Math.max(1, Math.floor(len / gap)), out = [];
+    if (len < 24) return out;
+    const point = (d, i) => { const r = (d - at[i - 1]) / ((at[i] - at[i - 1]) || 1); return [0, 1].map(k => pts[i - 1][k] + (pts[i][k] - pts[i - 1][k]) * r); };
+    for (let k = 0, i = 1, j = 1; k < n; k++) {
+      // Direction mesurée sur quelques pixels, pour ne pas suivre chaque petit zigzag du GPS.
+      const d = len * (k + .5) / n, a = Math.max(0, d - 8), b = Math.min(len, d + 8);
+      while (at[i] < a) i++;
+      for (j = i; at[j] < b && j < at.length - 1;) j++;
+      let m = i;
+      while (at[m] < d) m++;
+      const p = point(a, i), q = point(b, j), c = point(d, m);
+      out.push({ x: c[0], y: c[1], a: Math.atan2(q[1] - p[1], q[0] - p[0]) });
+    }
+    return out;
+  }
+
+  // Flèches des sentiers à sens unique ; pour le sentier ouvert, toujours le sens, le départ et l'arrivée.
+  function renderArrows() {
+    arrowGroup.clearLayers();
+    if (!map._loaded) return;
+    const hidden = state.draw?.trailId || state.edit?.trailId;
+    const f = state.form?.kind === 'trail' ? state.form : null;
+    const list = [...state.trails.values()].filter(t => t.direction === 'unique' && t.id !== f?.id && t.id !== hidden && trailMatches(t));
+    if (f) list.push(f.data);
+    const view = map.getPixelBounds();
+    const z = map.getZoom();
+    const add = (p, html, size, cls) => L.marker(map.unproject(p, z), {
+      interactive: false, keyboard: false, zIndexOffset: -3000, icon: L.divIcon({ className: cls, html, iconSize: [size, size] }),
+    }).addTo(arrowGroup);
+    const inView = (x, y) => x > view.min.x - 60 && x < view.max.x + 60 && y > view.min.y - 60 && y < view.max.y + 60;
+    list.forEach(t => {
+      const pts = t.coords.map(c => { const p = map.project(c, z); return [p.x, p.y]; });
+      const color = trailLook(t).color;
+      arrowSpots(pts, 90).forEach(s => {
+        if (inView(s.x, s.y)) add([s.x, s.y], `<svg viewBox="-10 -10 20 20" style="transform: rotate(${Math.round(s.a * 180 / Math.PI)}deg)" aria-hidden="true"><path d="M8 0-6 7-2.5 0-6-7Z" fill="${color}"/></svg>`, 20, 'way-arrow');
+      });
+      if (t !== f?.data) return;
+      const a = pts[0], b = pts[pts.length - 1];
+      if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 24) add(a, 'D/A', 34, 'way-end start'); // boucle
+      else { add(b, 'A', 26, 'way-end'); add(a, 'D', 26, 'way-end start'); }
     });
   }
 
@@ -740,7 +793,7 @@
       list.innerHTML = arr.map(t => {
         const d = DIFFICULTIES[t.difficulty] || DIFFICULTIES.moyen;
         const open = [...state.points.values()].filter(p => p.trailId === t.id && isWork(p.type) && p.status !== 'termine').length;
-        const meta = [...(isLiaison(t) ? ['Liaison'] : []), d.label, Geo.fmtLen(trailLen(t)), ACTIVITIES[t.activity] || ''];
+        const meta = [...(isLiaison(t) ? ['Liaison'] : []), d.label, Geo.fmtLen(trailLen(t)), ...(t.direction === 'unique' ? ['Sens unique'] : []), ACTIVITIES[t.activity] || ''];
         if (open) meta.push(`${open} à faire`);
         return `<button class="item${t.id === selId ? ' sel' : ''}" data-kind="trail" data-id="${t.id}">
           <span class="swatch" style="--c:${trailLook(t).color}">${ICON.route}</span>
@@ -2207,9 +2260,11 @@
   async function ensureProfile(t) {
     if (Relief.fresh(t)) return;
     const profile = await Relief.compute(t.coords);
-    t.profile = profile;
+    // Le tracé a pu changer ou être inversé pendant le calcul.
+    const fits = r => Relief.fresh({ coords: r.coords, profile });
+    if (fits(t)) t.profile = profile;
     const cur = t.id && state.trails.get(t.id);
-    if (!cur) return;
+    if (!cur || !fits(cur)) return;
     cur.profile = profile;
     await DB.patch('trails', t.id, { profile });
   }
@@ -2249,6 +2304,18 @@
     } finally { profileBusy = false; }
   }
 
+  // Le départ devient l'arrivée. Enregistré avec la fiche.
+  function reverseTrail(f) {
+    const t = f.data, known = Relief.fresh(t);
+    t.coords = [...t.coords].reverse();
+    if (known) t.profile = Relief.reversed(t.profile, t.coords);
+    f.dirty = true;
+    renderForm();
+    renderArrows();
+    if (!known) loadProfile(f);
+    toast('Sens inversé : touchez « Enregistrer » pour le garder.');
+  }
+
   const fmtAlt = m => `${Math.round(m).toLocaleString('fr-FR')} m`;
   const niceStep = (span, steps, max) => steps.find(s => span / s <= max) || steps[steps.length - 1];
   const profileSums = p => `<div class="profile-sums">${[['↗', 'Montée', p.up], ['↘', 'Descente', p.down], ['▲', 'Point haut', p.hi], ['▼', 'Point bas', p.lo]]
@@ -2273,7 +2340,7 @@
       <g class="cursor" hidden><line y1="${y1}" y2="${y0}"/><circle r="5"/></g></svg>`;
   }
 
-  const PROFILE_HINT = 'Glissez sur la courbe pour situer un endroit.';
+  const PROFILE_HINT = 'Du départ (D) à l\'arrivée (A). Glissez sur la courbe pour situer un endroit.';
   function renderProfile() {
     const f = state.form, box = $('#trail-profile');
     if (!box || f?.kind !== 'trail') return;
@@ -2343,6 +2410,8 @@
           ${isLiaison(t) ? '<span class="hint">Tracé en orange et en pointillés sur la carte, quelle que soit la difficulté.</span>' : ''}</div>
         <div class="field"><span class="label">Difficulté</span>${seg('difficulty', DIFFICULTIES, t.difficulty)}</div>
         <div class="field"><span class="label">État</span>${seg('status', TRAIL_STATUSES, t.status)}</div>
+        <div class="field"><span class="label">Sens</span>${seg('direction', TRAIL_WAYS, t.direction || 'double')}
+          <button class="btn" type="button" data-act="reverse">⇄ Inverser le sens</button></div>
         <div class="field"><label for="f-act">Activité</label>
           <select id="f-act" data-field="activity">${Object.entries(ACTIVITIES).map(([k, v]) => `<option value="${k}" ${t.activity === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
         <div class="field"><label for="f-notes">Notes</label>
@@ -2745,7 +2814,7 @@
       if (f.kind === 'point' && field === 'type') f.marker?.setIcon(pointIcon(f.data, true));
       if (f.kind === 'point' && field === 'priority') f.marker?.setIcon(pointIcon(f.data, true));
       if (f.kind === 'structure') f.marker?.setIcon(structIcon(f.data, true));
-      if (f.kind === 'trail' && f.tempLine) f.tempLine.setStyle(trailLook(f.data));
+      if (f.kind === 'trail') { f.tempLine?.setStyle(trailLook(f.data)); renderArrows(); }
       renderForm();
       if (f.kind === 'shape') renderShapes();
       return;
@@ -2857,6 +2926,7 @@
     if (act === 'round-report') return reportFromRound(Number(b.dataset.i));
     if (act === 'report') return askReport(f.id);
     if (act === 'profile') return loadProfile(f);
+    if (act === 'reverse') return reverseTrail(f);
     if (act === 'add-insp') return addInspection();
     if (act === 'make-task') return makeTaskFromStructure();
     if (act === 'rm-insp') {
@@ -3574,6 +3644,12 @@
     };
     trails.forEach(t => { line(t, '#fff', 10); line(t, trailLook(t).color, 5, isLiaison(t)); });
     g.setLineDash([]);
+    trails.filter(t => t.direction === 'unique').forEach(t => arrowSpots(t.coords.map(at), 90).forEach(s => {
+      g.save(); g.translate(s.x, s.y); g.rotate(s.a);
+      g.beginPath(); g.moveTo(11, 0); g.lineTo(-8, 10); g.lineTo(-3, 0); g.lineTo(-8, -10); g.closePath();
+      g.fillStyle = trailLook(t).color; g.strokeStyle = '#fff'; g.lineWidth = 4; g.stroke(); g.fill();
+      g.restore();
+    }));
     structures.forEach(s => {
       const [x, y] = at([s.lat, s.lng]);
       g.fillStyle = (CONDITIONS[s.condition] || CONDITIONS.bon).color; g.strokeStyle = '#fff'; g.lineWidth = 3;
@@ -3648,7 +3724,7 @@
 
     const html = `<header><img src="icons/logo.png" alt=""><div><h1>${esc(title)}</h1><p>${org ? `<b>${esc(org)}</b> · ` : ''}${period}</p></div></header>
       <div class="kpis">${kpi('Signalés', created)}${kpi('Terminés', done.length)}${kpi('À faire', open.length)}${kpi('Heures', fmtHours(hours))}${kpi('Inspections', insp.length)}${kpi(trail ? 'Longueur' : 'Réseau', shortKm(trails.reduce((s, t) => s + trailLen(t), 0)))}</div>
-      ${trail ? `<p>${[...(isLiaison(trail) ? ['Type : <b>Liaison</b>'] : []), `État : <b>${TRAIL_STATUSES[trail.status]?.label || '—'}</b>`, `Difficulté : ${DIFFICULTIES[trail.difficulty]?.label || '—'}`, `Activité : ${ACTIVITIES[trail.activity] || '—'}`].join(' · ')}</p>${trail.notes ? `<p class="pre">${esc(trail.notes)}</p>` : ''}` : ''}
+      ${trail ? `<p>${[...(isLiaison(trail) ? ['Type : <b>Liaison</b>'] : []), `État : <b>${TRAIL_STATUSES[trail.status]?.label || '—'}</b>`, `Difficulté : ${DIFFICULTIES[trail.difficulty]?.label || '—'}`, `Sens : ${(TRAIL_WAYS[trail.direction] || TRAIL_WAYS.double).label.toLowerCase()}`, `Activité : ${ACTIVITIES[trail.activity] || '—'}`].join(' · ')}</p>${trail.notes ? `<p class="pre">${esc(trail.notes)}</p>` : ''}` : ''}
       ${mapImg ? `<figure class="r-map"><img src="${mapImg.src}" alt="Carte"><figcaption>${open.length ? 'Les numéros renvoient au tableau « Travaux à faire ». ' : ''}${structures.length ? 'Carrés : ouvrages. ' : ''}${mapImg.credit}</figcaption></figure>` : ''}
       ${trail && Relief.fresh(trail) ? section('Profil', `<div class="r-profile">${profileSVG(trail.profile, trailLen(trail), 760, 170)}</div>${profileSums(trail.profile)}`) : ''}
       ${section('Travaux à faire', open.length ? table(['N°', 'Travaux', 'Priorité', 'Statut', 'Prévu le', ...tcol], open.map((p, i) => [

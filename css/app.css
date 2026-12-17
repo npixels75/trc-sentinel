@@ -763,3 +763,10 @@ body.theme-blason .dock-add { border-color: #f2a71b; }
 .an-text { top: calc(72px + var(--safe-t)); z-index: 2; display: flex; gap: 8px; padding: 0 12px; max-width: 520px; margin: 0 auto; }
 .an-text input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 11px 14px; border-radius: 14px; border: 0; background: #fff; color: #15241b; user-select: text; -webkit-user-select: text; }
 @media print { .marks { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
+
+/* ---------- Sens d'un sentier ---------- */
+.way-arrow, .way-end { pointer-events: none; background: none; border: 0; }
+.way-arrow svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.way-arrow path { stroke: #fff; stroke-width: 2.5; stroke-linejoin: round; paint-order: stroke; }
+.way-end { display: grid; place-items: center; border-radius: 999px; border: 2px solid #fff; background: #15241b; color: #fff; font-size: 12px; font-weight: 700; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
+.way-end.start { background: #1f6b41; }

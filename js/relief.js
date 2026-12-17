@@ -142,6 +142,9 @@ const Relief = (() => {
   }
   const fresh = t => !!t.profile?.e?.length && t.profile.k === key(t.coords);
 
+  // Profil du même tracé parcouru à l'envers : pas besoin de réseau.
+  const reversed = (p, coords) => ({ ...p, k: key(coords), e: [...p.e].reverse(), up: p.down, down: p.up });
+
   const jobs = new Map();
   function compute(coords) {
     const k = key(coords);
@@ -160,5 +163,5 @@ const Relief = (() => {
     return { k, e, lo: Math.round(Math.min(...fine)), hi: Math.round(Math.max(...fine)), ...climb(fine) };
   }
 
-  return { compute, fresh, walker, climb, supported: typeof DecompressionStream !== 'undefined' };
+  return { compute, fresh, reversed, walker, climb, supported: typeof DecompressionStream !== 'undefined' };
 })();
