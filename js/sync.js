@@ -11,6 +11,8 @@ const Sync = (() => {
   const BATCH = 100;         // fiches envoyées par requête
   const BATCH_CHARS = 1e6;
   const EVERY = 60000;       // vérification régulière, app ouverte
+  const LOCK = 'vigitrail-sync';
+  const LOCK_WAIT = 60000;   // au-delà, l'onglet qui tient le verrou est considéré comme figé
 
   let members = {};
   let owner = null; // compte auquel les données de cet appareil sont rattachées
@@ -260,9 +262,14 @@ const Sync = (() => {
 
   async function cycle() {
     const { linked, quiet, uid } = await DB.meta('sync');
-    if (!session() || !linked) return;
+    if (!session()) { setStatus({ state: 'off' }); return; }
+    // Connexion interrompue avant la fin (page fermée pendant les questions) : la reprendre.
+    if (!linked) { setStatus({ state: 'auth', message: 'Connexion à terminer : reconnectez-vous.' }); return; }
     if (!uid) await DB.setMeta('sync', { uid: session().uid });
-    else if (uid !== session().uid) return; // données d'un autre compte : l'app demande d'abord quoi en faire
+    else if (uid !== session().uid) { // données d'un autre compte : l'app demande d'abord quoi en faire
+      setStatus({ state: 'auth', message: 'Connexion à terminer : reconnectez-vous.' });
+      return;
+    }
     owner = session().uid;
     setStatus({ state: 'busy', message: '', refused: 0 });
     oldBase = false;
@@ -289,12 +296,24 @@ const Sync = (() => {
     }
   }
 
-  // Un seul échange à la fois, tous onglets confondus.
+  // Un seul échange à la fois, tous onglets confondus. Un onglet figé en arrière-plan peut garder le verrou
+  // sans jamais le rendre : après un délai, on le lui reprend (un échange en double est sans effet).
+  async function exclusive() {
+    if (!navigator.locks) return cycle();
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), LOCK_WAIT);
+    try {
+      return await navigator.locks.request(LOCK, { signal: ctl.signal }, () => { clearTimeout(t); return cycle(); });
+    } catch (err) {
+      if (!ctl.signal.aborted) throw err;
+      return navigator.locks.request(LOCK, { steal: true }, cycle);
+    } finally { clearTimeout(t); }
+  }
   function run() {
     if (!session()) return Promise.resolve();
     if (running) { again = true; return running; }
     clearTimeout(timer);
-    running = (navigator.locks ? navigator.locks.request('vigitrail-sync', cycle) : cycle())
+    running = exclusive()
       .catch(err => console.error(err))
       .finally(() => {
         running = null;
