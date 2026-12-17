@@ -2,7 +2,7 @@
    Le carré rebondit de lettre en lettre, puis se pose en point final. */
 const About = (() => {
   'use strict';
-  const VERSION = '36'; // à changer avec VERSION dans sw.js
+  const VERSION = '0.37'; // « 0. » + le numéro de VERSION dans sw.js : changer les deux ensemble
 
   // Lettres N P I X E L S : [décalage, tracé].
   const LETTERS = [
