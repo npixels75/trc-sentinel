@@ -21,8 +21,10 @@
   <div id="map"></div>
 
   <header class="brandbar">
-    <img class="logo" src="icons/logo.png" alt="" width="44" height="44">
-    <span class="brand-txt"><b>VigiTrail</b><small>Gestion des sentiers</small></span>
+    <button id="btn-about" class="brand-btn" aria-label="À propos de VigiTrail" title="À propos">
+      <img class="logo" src="icons/logo.png" alt="" width="44" height="44">
+      <span class="brand-txt"><b>VigiTrail</b><small>Gestion des sentiers</small></span>
+    </button>
     <button id="btn-sync-now" class="sync-now" hidden aria-label="Synchroniser maintenant" title="Synchroniser maintenant">
       <svg viewBox="0 0 24 24" class="i"><path d="M20 11a8 8 0 0 0-14.3-4L3.5 9.5M3.5 4.5v5h5M4 13a8 8 0 0 0 14.3 4l2.2-2.5M20.5 19.5v-5h-5"/></svg>
     </button>
@@ -51,6 +53,7 @@
     </div>
     <hr>
     <button data-act="storage">Stockage et sauvegarde</button>
+    <button data-act="about">À propos</button>
     <button data-act="wipe" class="danger">Tout effacer…</button>
   </div>
   <input type="file" id="file-import" accept=".json,.gpx,.kml,application/json,application/gpx+xml,application/vnd.google-earth.kml+xml" hidden>
@@ -170,6 +173,7 @@
   <script src="js/relief.js"></script>
   <script src="js/annot.js"></script>
   <script src="js/track.js"></script>
+  <script src="js/about.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

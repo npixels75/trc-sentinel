@@ -3628,6 +3628,7 @@
       else if (c) setShapeTool(null, c.dataset.shapeColor);
     });
     $('#btn-locate').addEventListener('click', locate);
+    $('#btn-about').addEventListener('click', showAbout);
     $('#btn-list').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
     $('#btn-list-close').addEventListener('click', closeSidebar);
 
@@ -3648,6 +3649,7 @@
         'export-ics': exportICS,
         'report': () => askReport(state.form?.kind === 'trail' ? state.form.id || '' : ''),
         'storage': showStorage,
+        'about': showAbout,
         'account': showAccount,
         'wipe': wipeAll,
       })[b.dataset.act]?.();
@@ -4161,6 +4163,28 @@
     download(`vigitrail-${today()}.gpx`, Geo.buildGPX([...state.trails.values()], [...state.points.values()], 'VigiTrail'), 'application/gpx+xml');
   }
 
+  function showAbout() {
+    const mail = `mailto:npixels@protonmail.com?subject=${encodeURIComponent(`VigiTrail, version ${About.VERSION}`)}`;
+    const ext = (href, text) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
+    modal({
+      title: 'À propos',
+      html: `<div class="about">
+        <img src="icons/logo.png" alt="" width="84" height="84">
+        <b class="about-name">VigiTrail</b>
+        <p>Cartographier des sentiers et suivre leur entretien.<br><small>Version ${About.VERSION}</small></p>
+        <button type="button" class="about-npx" aria-label="NPIXELS : rejouer l'animation">${About.logo}</button>
+        <p>© 2026 Benoit Jacoby · NPIXELS<br>Tous droits réservés.</p>
+        <p>${ext('https://www.npixels.be', 'www.npixels.be')}<br><a href="${mail}">npixels@protonmail.com</a></p>
+        <p class="about-credits">Cartes : © ${ext('https://www.openstreetmap.org/copyright', 'OpenStreetMap')}, SRTM, ${ext('https://opentopomap.org', 'OpenTopoMap')} (CC-BY-SA).
+          Altitudes : ${ext('https://github.com/tilezen/joerd/blob/master/docs/attribution.md', 'Terrain Tiles')}. Affichage de la carte : ${ext('https://leafletjs.com', 'Leaflet')}.</p>
+      </div>`,
+      buttons: [{ label: 'Fermer', cls: 'primary', value: true }],
+    });
+    const b = $('#modal .about-npx');
+    b.addEventListener('click', () => About.play(b.firstChild));
+    About.play(b.firstChild);
+  }
+
   async function showStorage() {
     let usage = '—', persisted = 'inconnu';
     try {
@@ -4420,7 +4444,7 @@
   async function init() {
     // Sur un réseau lent, l'ancienne page peut être servie avec le nouveau script : on recharge une seule fois.
     // À chaque version, tester ici l'élément le plus récent d'index.html.
-    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || typeof Annot === 'undefined' || !DB.patch || typeof Track === 'undefined' || !$('#btn-record')) {
+    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || typeof Annot === 'undefined' || !DB.patch || typeof Track === 'undefined' || !$('#btn-record') || typeof About === 'undefined' || !$('#btn-about')) {
       if (!sessionStorage.getItem('jalon.reload')) { sessionStorage.setItem('jalon.reload', '1'); location.reload(); return; }
       toast('Mise à jour incomplète : rechargez la page avec un meilleur réseau.', 'error');
       return;

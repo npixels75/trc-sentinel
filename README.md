@@ -91,6 +91,7 @@ js/voice.js     enregistrement et lecture des notes vocales
 js/track.js     parcours enregistré au GPS : tri des positions, coupures, nettoyage
 js/relief.js    profil d'altitude d'un tracé
 js/annot.js     photo en plein écran et annotations
+js/about.js     version affichée dans « À propos » et logo NPIXELS animé
 js/app.js       carte, points, sentiers, formulaires, import / export
 supabase/       script de la base partagée
 lancer.command  lanceur pour macOS

@@ -816,3 +816,18 @@ body.tracking #btn-record { display: none !important; }
   .trackbar { left: var(--gap); right: calc(var(--gap) + 58px); top: calc(var(--gap) + 66px + var(--safe-t)); transform: none; }
 }
 @media (prefers-reduced-motion: reduce) { .trackbar.on b::before { animation: none; } }
+
+/* ---------- À propos ---------- */
+.brand-btn { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 0; border: 0; border-radius: 999px; background: none; text-align: left; }
+.brand-btn:focus-visible { outline: 3px solid var(--mint-2); outline-offset: 2px; }
+.about { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.about img { border-radius: 50%; }
+.about-name { margin-top: 8px; font-size: 21px; font-weight: 800; letter-spacing: .03em; }
+.about small { color: var(--muted); font-size: 13px; }
+.about a { color: var(--brand); font-weight: 600; }
+/* Marges autour du logo : le carré arrive de l'extérieur et rebondit au-dessus des lettres. */
+.about-npx { width: 100%; max-width: 300px; margin-top: 6px; padding: 40px 44px 14px; border: 0; border-radius: var(--r-md); background: none; overflow: hidden; line-height: 0; }
+.npx-logo { width: 100%; height: auto; overflow: visible; }
+.npx-l path { fill: var(--ink); stroke: #ff6a5c; stroke-opacity: 0; stroke-width: 1.2; }
+.npx-sq rect { fill: #ff3b30; }
+.about .about-credits { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12.5px; }
