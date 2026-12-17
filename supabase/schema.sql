@@ -207,9 +207,10 @@ drop policy if exists records_add on public.records;
 drop policy if exists records_edit on public.records;
 
 -- ---------- Photos ----------
+-- L'espace « photos » contient aussi les notes vocales (audio/mp4, audio/webm).
 -- Espace privé : aucune photo n'est accessible par simple lien. Les photos d'une fiche privée suivent sa visibilité.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('photos', 'photos', false, 10485760, array['image/jpeg', 'image/png', 'image/webp'])
+values ('photos', 'photos', false, 10485760, array['image/jpeg', 'image/png', 'image/webp', 'audio/mp4', 'audio/webm'])
 on conflict (id) do update set public = false,
   file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
 

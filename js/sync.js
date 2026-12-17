@@ -18,6 +18,7 @@ const Sync = (() => {
   let running = null;
   let again = false;
   let photosToCheck = true;
+  let oldBase = false;
   let onChange = () => {};
   let onStatus = () => {};
   const channel = 'BroadcastChannel' in window ? new BroadcastChannel('vigitrail') : null;
@@ -219,7 +220,8 @@ const Sync = (() => {
         } catch (err) {
           if (!(err instanceof HttpError) || ![400, 413, 415, 422].includes(err.code)) throw err;
           status.refused++;
-          console.warn('Photo refusée :', ph.id, err.message);
+          if (ph.kind === 'audio') oldBase = true; // la base n'accepte pas encore les notes vocales
+          console.warn('Fichier refusé :', ph.id, err.message);
           continue;
         }
         await DB.patchPhoto(ph.id, { _up: true });
@@ -263,6 +265,7 @@ const Sync = (() => {
     else if (uid !== session().uid) return; // données d'un autre compte : l'app demande d'abord quoi en faire
     owner = session().uid;
     setStatus({ state: 'busy', message: '', refused: 0 });
+    oldBase = false;
     try {
       if (!Object.keys(members).length) await loadMembers();
       await pull(quiet);
@@ -272,7 +275,7 @@ const Sync = (() => {
       const last = Date.now();
       await DB.setMeta('sync', { last });
       await count();
-      setStatus({ state: status.refused ? 'error' : 'ok', last, message: status.refused ? `${status.refused > 1 ? `${status.refused} fiches refusées` : '1 fiche refusée'} par le serveur` : '' });
+      setStatus({ state: status.refused ? 'error' : 'ok', last, message: oldBase ? 'note vocale refusée : la base partagée doit être mise à jour (script Supabase)' : status.refused ? `${status.refused > 1 ? `${status.refused} fiches refusées` : '1 fiche refusée'} par le serveur` : '' });
     } catch (err) {
       await count().catch(() => {});
       if (!session()) setStatus({ state: 'off' });

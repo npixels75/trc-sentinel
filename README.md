@@ -42,6 +42,7 @@ L'app est hébergée par GitHub Pages en https. C'est nécessaire pour que le GP
 - **Ouvrages** : `＋ Point` puis « Ouvrage » (ou l'onglet Ouvrages). Passerelle, panneau, escalier, barrière, caillebotis, buse, mobilier, abri… avec un état (bon, à surveiller, dégradé, dangereux), une fréquence d'inspection, un matériau, une année de pose, des notes et des photos. Chaque inspection (date, inspecteur, état constaté, observations) met à jour l'état ; l'app signale les inspections en retard (« ! » sur la carte, compteur « À inspecter ») et peut créer une tâche de réparation liée.
 - **Calendrier des travaux** (tableau de bord) : chaque tâche avec une « date prévue » apparaît comme une pastille de couleur le jour prévu, selon sa priorité (P) ou sa catégorie (C). Les prochaines inspections d'ouvrages y figurent aussi (pastille carrée). Jours en retard encadrés en rouge ; touchez un jour pour voir ses travaux ou ajouter une tâche ce jour-là. « Exporter vers un agenda (.ics) » (ou ⋯ → Exporter le calendrier) crée un fichier à importer dans Calendrier (iPhone), Google Agenda ou Outlook : tâches non terminées et inspections à venir, en événements sur la journée.
 - **Photos avant / après** : sur un problème ou une tâche, les photos sont rangées en « avant » et « après » travaux (⇄ pour déplacer une photo). La fiche les affiche côte à côte, avec la date de fin.
+- **Notes vocales** : dans un point ou un ouvrage, « Ajouter une note vocale » enregistre au micro (2 minutes maximum, écran allumé). Elles sont synchronisées comme les photos, mais n'apparaissent ni dans la recherche ni dans le rapport.
 - **Heures passées** : dans la fiche d'une tâche, « Ajouter du temps » (date, durée, nombre de personnes, qui). Totaux par mois et par sentier dans le tableau de bord.
 - **Projets** : regroupent des tâches, avec une échéance et une barre d'avancement.
 - **Checklists** : listes de points à vérifier, par sentier ou pour tout le réseau, avec répétition (1, 3, 6 ou 12 mois). Trois modèles sont fournis. Chaque case cochée est enregistrée ; le triangle signale un problème sur la carte. La prochaine tournée apparaît dans le calendrier et l'export .ics.
@@ -80,6 +81,7 @@ css/app.css     styles (ordinateur et smartphone)
 js/db.js        stockage local (IndexedDB)
 js/sync.js      connexion et synchronisation (Supabase)
 js/geo.js       distances, simplification, lecture et écriture GPX / KML
+js/voice.js     enregistrement et lecture des notes vocales
 js/app.js       carte, points, sentiers, formulaires, import / export
 supabase/       script de la base partagée
 lancer.command  lanceur pour macOS

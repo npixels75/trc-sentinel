@@ -1,5 +1,5 @@
 /* Stockage local dans le navigateur (IndexedDB).
-   Magasins : trails (sentiers), points, photos (Blob), shapes (dessins), structures (ouvrages),
+   Magasins : trails (sentiers), points, photos (Blob, notes vocales comprises), shapes (dessins), structures (ouvrages),
    projects (projets), checklists (modèles), rounds (tournées),
    deletions (registre des suppressions), outbox (fiches modifiées ici, à envoyer),
    meta (état de la synchronisation).

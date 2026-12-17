@@ -27,6 +27,9 @@
     folder: svg('<path d="M3.5 6.5h6l2 2.5h9v10h-17z"/>'),
     lock: svg('<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>'),
     share: svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6.5 6.5-6.5s6.5 2.5 6.5 6.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2c2.2 1 3.5 3 3.5 5.8"/>'),
+    mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>'),
+    play: svg('<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>'),
+    stop: svg('<rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/>'),
     pencil: svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'),
   };
 
@@ -706,6 +709,7 @@
         } else meta.push(t.label);
         if (p.trailId && trailName(p.trailId)) meta.push(esc(trailName(p.trailId)));
         if (p.photoIds?.length) meta.push('📷 ' + p.photoIds.length);
+        if (p.voiceIds?.length) meta.push('🎤 ' + p.voiceIds.length);
         meta.push(fmtDate(p.updated));
         const done = work && p.status === 'termine';
         return `<button class="item${done ? ' done' : ''}${p.id === selId ? ' sel' : ''}" data-kind="point" data-id="${p.id}">
@@ -1462,7 +1466,9 @@
     document.body.classList.remove('panel-open');
     $('#panel').innerHTML = '';
     tempGroup.clearLayers();
-    if (f?.photos) f.photos.forEach(ph => URL.revokeObjectURL(ph.url));
+    if (f?.recording) Voice.cancel();
+    Voice.stop();
+    if (f?.photos) [...f.photos, ...f.voices].forEach(x => URL.revokeObjectURL(x.url));
     renderAll();
   }
 
@@ -1510,7 +1516,7 @@
     }
     const via = !r.private && r.trailId && state.trails.get(r.trailId)?.private;
     return `<div class="field"><span class="label">Visibilité</span>${seg('visibility', VISIBILITY, r.private ? 'prive' : 'partage')}
-      <span class="hint">${r.private ? `Visible par vous seul, sur tous vos appareils.${f.photos ? ' Les photos aussi.' : ''}` : 'Visible et modifiable par tous les membres.'}${via ? ' Le sentier lié est privé : les autres ne verront pas son nom.' : ''}</span></div>`;
+      <span class="hint">${r.private ? `Visible par vous seul, sur tous vos appareils.${f.photos ? ' Les photos et les notes vocales aussi.' : ''}` : 'Visible et modifiable par tous les membres.'}${via ? ' Le sentier lié est privé : les autres ne verront pas son nom.' : ''}</span></div>`;
   }
 
   function nearestTrailId(lat, lng) {
@@ -1550,7 +1556,8 @@
         if (ph) photos.push({ ...ph, stage: after.has(pid) ? 'apres' : 'avant' });
       } catch (_) { /* photo manquante */ }
     }
-    state.form = { kind: 'point', id: id || null, data: p, photos, removed: [], dirty: !id };
+    const voices = await loadVoices(p.voiceIds);
+    state.form = { kind: 'point', id: id || null, data: p, photos, voices, removed: [], dirty: !id };
     const marker = L.marker([p.lat, p.lng], { icon: pointIcon(p, true), draggable: true, zIndexOffset: 1000, keyboard: false }).addTo(tempGroup);
     marker.on('dragend', () => {
       const ll = marker.getLatLng();
@@ -1601,6 +1608,7 @@
         <div class="field"><label for="f-desc">Description</label>
           <textarea id="f-desc" data-field="description" rows="4" placeholder="Détails, matériel nécessaire, accès…">${esc(p.description)}</textarea></div>
         ${pointPhotosHTML(f)}
+        ${voicesHTML(f)}
         <div class="field"><span class="label">Position</span>
           <div class="pos"><span id="pos-text">${fmtPos(p.lat, p.lng)}</span>
             <button type="button" class="btn" data-act="pos-gps">Ma position</button></div>
@@ -1645,10 +1653,10 @@
     if (!p.times?.length) delete p.times;
     p.trailId = p.trailId || null;
     try {
-      const added = f.photos.filter(ph => ph.isNew).map(ph => ({ id: ph.id, pointId: p.id, blob: ph.blob, created: now, updated: now }));
-      await DB.bulkPut('photos', added);
+      await DB.bulkPut('photos', newFiles(f, p.id, now));
       await DB.del('photos', f.removed);
       p.photoIds = f.photos.map(ph => ph.id);
+      keepVoiceIds(p, f);
       p.afterIds = isWork(p.type) ? f.photos.filter(ph => ph.stage === 'apres').map(ph => ph.id) : [];
       await DB.put('points', p);
     } catch (err) {
@@ -1666,8 +1674,8 @@
 
   async function deletePoint() {
     const p = state.form.data;
-    if (!(await confirmBox('Supprimer ce point ?', `« ${esc(p.title || 'Sans titre')} » et ses photos seront supprimés définitivement.`, 'Supprimer', true))) return;
-    await DB.del('photos', p.photoIds || []);
+    if (!(await confirmBox('Supprimer ce point ?', `« ${esc(p.title || 'Sans titre')} », avec ses photos et notes vocales, sera supprimé définitivement.`, 'Supprimer', true))) return;
+    await DB.del('photos', [...(p.photoIds || []), ...(p.voiceIds || [])]);
     await DB.del('points', p.id);
     state.points.delete(p.id);
     state.form.dirty = false;
@@ -1749,6 +1757,86 @@
       return `<div class="compare"><figure>${img(before)}<figcaption>Avant</figcaption></figure><figure>${img(after)}<figcaption>Après</figcaption></figure></div>`;
     }
     return `<div class="hero">${img(f.photos[0])}</div>`;
+  }
+
+  /* ---------- Notes vocales (points et ouvrages) ---------- */
+  const fmtDur = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  async function loadVoices(ids) {
+    const list = [];
+    for (const id of ids || []) {
+      const v = await DB.get('photos', id).catch(() => null);
+      if (!v?.blob && !state.linked) continue;
+      list.push({ id, dur: v?.dur || 0, created: v?.created, _cby: v?._cby, blob: v?.blob || null, url: v?.blob ? URL.createObjectURL(v.blob) : '', missing: !v?.blob });
+    }
+    return list;
+  }
+  const voiceRow = v => {
+    const on = Voice.playing() === v.id;
+    const info = [v.dur ? fmtDur(v.dur) : '', v.created ? fmtDateTime(v.created) : '', esc(Sync.name(v._cby))].filter(Boolean).join(' · ');
+    return `<div class="voice" data-voice="${v.id}">
+      <button type="button" class="play" data-act="play-voice" data-vid="${v.id}" aria-label="${on ? 'Arrêter la lecture' : 'Écouter la note vocale'}" ${v.missing ? 'disabled' : ''}>${on ? ICON.stop : ICON.play}</button>
+      <div class="vtxt"><div class="vbar"><i></i></div><small>${v.missing ? 'Note vocale à venir' : info}</small></div>
+      <button type="button" class="link-btn" data-act="rm-voice" data-vid="${v.id}" aria-label="Retirer la note vocale">✕</button></div>`;
+  };
+  function voicesHTML(f) {
+    if (!f.voices.length && !Voice.supported()) return '';
+    const button = !Voice.supported() ? '' : f.recording
+      ? `<button type="button" class="btn rec-on" data-act="stop-voice"><i></i>Terminer la note · <span id="rec-time">${fmtDur(f.recTime || 0)}</span> / ${fmtDur(Voice.MAX)}</button>`
+      : `<button type="button" class="btn" data-act="rec-voice">${ICON.mic} Ajouter une note vocale</button>`;
+    return `<div class="field"><span class="label">Notes vocales</span><div class="voices">${f.voices.map(voiceRow).join('')}</div>
+      <div class="actions-row">${button}</div></div>`;
+  }
+  async function recordVoice(f) {
+    if (f.recording) return;
+    f.recording = true;
+    f.recTime = 0;
+    f.dirty = true;
+    const job = (async () => {
+      try {
+        const { done } = await Voice.record(s => {
+          if (state.form !== f) return false; // fiche fermée : le micro est coupé
+          f.recTime = s;
+          const el = $('#rec-time');
+          if (el) el.textContent = fmtDur(s);
+        });
+        if (state.form !== f) Voice.cancel(); else renderForm();
+        const note = await done;
+        if (state.form !== f) return;
+        if (note) f.voices.push({ id: uid(), ...note, created: Date.now(), url: URL.createObjectURL(note.blob), isNew: true });
+        else toast('Rien n\'a été enregistré.', 'error');
+      } catch (err) {
+        if (state.form === f) toast(err.message, 'error');
+      } finally {
+        f.recording = false;
+        if (state.form === f) renderForm();
+      }
+    })();
+    f.pending = Promise.all([f.pending, job]); // « Enregistrer » attend la fin de la note
+  }
+  function playVoice(v) {
+    if (!v?.url) return;
+    if (Voice.playing() === v.id) { Voice.stop(); return; }
+    let shown = null;
+    Voice.play(v.id, v.url, v.dur, at => {
+      const row = document.querySelector(`#panel [data-voice="${v.id}"]`);
+      if (!row) return;
+      const on = at != null;
+      if (on !== shown) {
+        shown = on;
+        const b = row.querySelector('.play');
+        b.innerHTML = on ? ICON.stop : ICON.play;
+        b.setAttribute('aria-label', on ? 'Arrêter la lecture' : 'Écouter la note vocale');
+      }
+      row.querySelector('.vbar i').style.width = `${(at || 0) * 100}%`;
+    }, () => toast('Cet appareil ne sait pas lire cette note vocale.', 'error'));
+  }
+  // Fichiers à ajouter au magasin des photos, qui contient aussi les notes vocales.
+  const newFiles = (f, parentId, now) => [
+    ...f.photos.filter(ph => ph.isNew).map(ph => ({ id: ph.id, pointId: parentId, blob: ph.blob, created: now, updated: now })),
+    ...f.voices.filter(v => v.isNew).map(v => ({ id: v.id, pointId: parentId, kind: 'audio', dur: v.dur, blob: v.blob, created: v.created, updated: now })),
+  ];
+  function keepVoiceIds(r, f) {
+    if (f.voices.length) r.voiceIds = f.voices.map(v => v.id); else delete r.voiceIds;
   }
 
   /* ---------- Formulaire projet ---------- */
@@ -2278,7 +2366,8 @@
         if (ph) photos.push(ph);
       } catch (_) { /* photo manquante */ }
     }
-    state.form = { kind: 'structure', id: id || null, data: s, photos, removed: [], dirty: !id };
+    const voices = await loadVoices(s.voiceIds);
+    state.form = { kind: 'structure', id: id || null, data: s, photos, voices, removed: [], dirty: !id };
     const marker = L.marker([s.lat, s.lng], { icon: structIcon(s, true), draggable: true, zIndexOffset: 1000, keyboard: false }).addTo(tempGroup);
     marker.on('dragend', () => {
       const ll = marker.getLatLng();
@@ -2346,6 +2435,7 @@
             ${f.photos.map(ph => thumbHTML(ph)).join('')}
             <label class="add-photo">＋ Ajouter<br>une photo<input type="file" accept="image/*" multiple hidden data-act-file="photos"></label>
           </div></div>
+        ${voicesHTML(f)}
         <div class="field"><span class="label">Position</span>
           <div class="pos"><span id="pos-text">${fmtPos(s.lat, s.lng)}</span>
             <button type="button" class="btn" data-act="pos-gps">Ma position</button></div>
@@ -2371,12 +2461,12 @@
     if (!s.id) { s.id = uid(); s.created = now; }
     s.updated = now;
     try {
-      const added = f.photos.filter(ph => ph.isNew).map(ph => ({ id: ph.id, pointId: s.id, blob: ph.blob, created: now, updated: now }));
-      await DB.bulkPut('photos', added);
+      await DB.bulkPut('photos', newFiles(f, s.id, now));
       await DB.del('photos', f.removed);
-      f.photos.forEach(ph => { ph.isNew = false; });
+      [...f.photos, ...f.voices].forEach(x => { x.isNew = false; });
       f.removed = [];
       s.photoIds = f.photos.map(ph => ph.id);
+      keepVoiceIds(s, f);
       await DB.put('structures', s);
     } catch (err) {
       toast('Échec de l\'enregistrement : ' + (err.name === 'QuotaExceededError' ? 'stockage plein' : err.message), 'error');
@@ -2391,8 +2481,8 @@
 
   async function deleteStructure() {
     const s = state.form.data;
-    if (!(await confirmBox('Supprimer cet ouvrage ?', `« ${esc(structTitle(s))} », ses inspections et ses photos seront supprimés définitivement.`, 'Supprimer', true))) return;
-    await DB.del('photos', s.photoIds || []);
+    if (!(await confirmBox('Supprimer cet ouvrage ?', `« ${esc(structTitle(s))} », ses inspections, ses photos et ses notes vocales seront supprimés définitivement.`, 'Supprimer', true))) return;
+    await DB.del('photos', [...(s.photoIds || []), ...(s.voiceIds || [])]);
     await DB.del('structures', s.id);
     state.structures.delete(s.id);
     state.form.dirty = false;
@@ -2508,6 +2598,20 @@
       }
       return;
     }
+    if (act === 'rec-voice') return recordVoice(f);
+    if (act === 'stop-voice') return Voice.finish();
+    if (act === 'play-voice') return playVoice(f.voices.find(v => v.id === b.dataset.vid));
+    if (act === 'rm-voice') {
+      const i = f.voices.findIndex(v => v.id === b.dataset.vid);
+      if (i < 0) return;
+      if (Voice.playing() === b.dataset.vid) Voice.stop();
+      const [v] = f.voices.splice(i, 1);
+      URL.revokeObjectURL(v.url);
+      if (!v.isNew) f.removed.push(v.id);
+      f.dirty = true;
+      renderForm();
+      return;
+    }
     if (act === 'pos-gps') {
       return withGPS(ll => {
         f.data.lat = Geo.round6(ll.lat); f.data.lng = Geo.round6(ll.lng);
@@ -2522,7 +2626,8 @@
       f.saving = true;
       panel.querySelectorAll('.panel-foot button').forEach(btn => { btn.disabled = true; });
       try {
-        await f.pending; // une photo ajoutée juste avant est encore en cours de compression
+        if (f.recording) Voice.finish();
+        await f.pending; // photo en cours de compression, ou note vocale qui se termine
         if (f.kind === 'point') await savePoint();
         else if (f.kind === 'shape') { if (await saveShape()) { closePanel(); toast('Dessin enregistré'); } }
         else if (f.kind === 'project') { if (await saveProject()) { closePanel(); toast('Projet enregistré'); } }
@@ -2989,10 +3094,11 @@
     const projects = Array.isArray(data.projects) ? data.projects.filter(x => x?.id && typeof x.name === 'string') : [];
     const checklists = Array.isArray(data.checklists) ? data.checklists.filter(x => x?.id && Array.isArray(x.items) && Array.isArray(x.targets)) : [];
     const rounds = Array.isArray(data.rounds) ? data.rounds.filter(x => x?.id && Array.isArray(x.items)) : [];
-    const nPhotos = data.photos?.length || 0;
+    const nVoices = (data.photos || []).filter(ph => ph.kind === 'audio').length;
+    const nPhotos = (data.photos?.length || 0) - nVoices;
     const choice = await modal({
       title: 'Importer la sauvegarde',
-      html: `<p>${plural(data.trails.length, 'sentier')}, ${plural(data.points.length, 'point')}, ${plural(nPhotos, 'photo')}, ${plural(structures.length, 'ouvrage')}, ${plural(shapes.length, 'dessin')}, ${plural(projects.length, 'projet')}, ${plural(checklists.length, 'checklist')}` +
+      html: `<p>${plural(data.trails.length, 'sentier')}, ${plural(data.points.length, 'point')}, ${plural(nPhotos, 'photo')}, ${nVoices ? `${nVoices} note${nVoices > 1 ? 's' : ''} vocale${nVoices > 1 ? 's' : ''}, ` : ''}${plural(structures.length, 'ouvrage')}, ${plural(shapes.length, 'dessin')}, ${plural(projects.length, 'projet')}, ${plural(checklists.length, 'checklist')}` +
         ` — exportée le ${fmtDateTime(Date.parse(data.exportedAt))}.</p>` +
         (state.linked ? '<p>Elles seront ajoutées au réseau partagé, sans remplacer les fiches plus récentes.</p>' : '<p>Que faire des données actuelles ?</p>'),
       buttons: [
@@ -3003,7 +3109,7 @@
     });
     if (!choice) return;
     const photos = (data.photos || []).filter(ph => ph.dataUrl)
-      .map(ph => ({ id: ph.id, pointId: ph.pointId, created: ph.created, updated: ph.updated || ph.created, blob: dataURLToBlob(ph.dataUrl) }));
+      .map(ph => ({ id: ph.id, pointId: ph.pointId, created: ph.created, updated: ph.updated || ph.created, ...(ph.kind === 'audio' ? { kind: 'audio', dur: Number(ph.dur) || 0 } : {}), blob: dataURLToBlob(ph.dataUrl) }));
     const incoming = { trails: data.trails, points: data.points, shapes, structures, projects, checklists, rounds };
     Object.values(incoming).flat().forEach(o => Object.keys(o).forEach(k => { if (k[0] === '_') delete o[k]; })); // champs internes
     let kept = 0;
@@ -3052,13 +3158,13 @@
         checklists: [...state.checklists.values()],
         rounds: [...state.rounds.values()],
         photos: await Promise.all(photos.map(async ph => ({
-          id: ph.id, pointId: ph.pointId, created: ph.created, updated: ph.updated || ph.created, dataUrl: await blobToDataURL(ph.blob),
+          id: ph.id, pointId: ph.pointId, created: ph.created, updated: ph.updated || ph.created, kind: ph.kind, dur: ph.dur, dataUrl: await blobToDataURL(ph.blob),
         }))),
       };
       download(`vigitrail-sauvegarde-${today()}.json`, JSON.stringify(out, (k, v) => k[0] === '_' ? undefined : v), 'application/json');
       localStorage.setItem('jalon.lastBackup', String(Date.now()));
       const left = all.length - photos.length;
-      toast(left ? `Sauvegarde exportée, sans ${plural(left, 'photo')} pas encore téléchargée${left > 1 ? 's' : ''}` : 'Sauvegarde exportée');
+      toast(left ? `Sauvegarde exportée, sans ${plural(left, 'fichier')} (photo ou note vocale) pas encore téléchargé${left > 1 ? 's' : ''}` : 'Sauvegarde exportée');
     } catch (err) {
       toast('Échec de l\'export : ' + err.message, 'error');
     }
@@ -3410,7 +3516,7 @@
   async function wipeAll() {
     const pending = state.linked ? (await DB.getAll('outbox')).length : 0;
     const ok = await confirmBox('Tout effacer ?',
-      `${plural(state.trails.size, 'sentier')}, ${plural(state.points.size, 'point')} (avec leurs photos), ${plural(state.structures.size, 'ouvrage')}, ${plural(state.shapes.size, 'dessin')}, ${plural(state.projects.size, 'projet')} et ${plural(state.checklists.size, 'checklist')} seront supprimés définitivement de ce navigateur. ` +
+      `${plural(state.trails.size, 'sentier')}, ${plural(state.points.size, 'point')} (avec leurs photos et notes vocales), ${plural(state.structures.size, 'ouvrage')}, ${plural(state.shapes.size, 'dessin')}, ${plural(state.projects.size, 'projet')} et ${plural(state.checklists.size, 'checklist')} seront supprimés définitivement de ce navigateur. ` +
       (state.linked ? `Le réseau partagé n'est pas touché, et vous serez déconnecté.${pending ? ` <b>${plural(pending, 'changement')} pas encore envoyé${pending > 1 ? 's' : ''} ${pending > 1 ? 'seront perdus' : 'sera perdu'}.</b>` : ''}` : 'Exportez une sauvegarde avant si besoin.'),
       'Tout effacer', true);
     if (!ok) return;
@@ -3431,7 +3537,7 @@
     const when = st.last ? `dernier échange le ${fmtDateTime(st.last)}` : '';
     return ({
       off: 'Non connecté',
-      busy: st.photos ? `Téléchargement de ${plural(st.photos, 'photo')}…` : 'Synchronisation en cours…',
+      busy: st.photos ? `Téléchargement de ${plural(st.photos, 'fichier')}…` : 'Synchronisation en cours…',
       ok: ['À jour', wait, when].filter(Boolean).join(' · '),
       offline: ['Hors ligne', wait || 'rien à envoyer', when].filter(Boolean).join(' · '),
       auth: st.message,
@@ -3516,7 +3622,7 @@
       if (n) {
         const nPhotos = (await DB.getAll('photos')).length;
         const ok = await confirmBox('Partager les données de cet appareil ?',
-          `Cet appareil contient ${plural(n, 'fiche')} et ${plural(nPhotos, 'photo')}. Elles seront ajoutées au réseau partagé, visibles et modifiables par tous ses membres. Si une fiche existe déjà, la version la plus récente est gardée.`, 'Partager');
+          `Cet appareil contient ${plural(n, 'fiche')} et ${plural(nPhotos, 'fichier')} (photos et notes vocales). Elles seront ajoutées au réseau partagé, visibles et modifiables par tous ses membres. Si une fiche existe déjà, la version la plus récente est gardée.`, 'Partager');
         if (!ok) { await Sync.logout(); toast('Connexion annulée : rien n\'a été envoyé.'); return; }
       }
       await Sync.link();
@@ -3583,6 +3689,15 @@
   }
 
   async function photoArrived(id) {
+    const v = state.form?.voices?.find(x => x.id === id && x.missing);
+    if (v) {
+      const rec = await DB.get('photos', id);
+      if (!rec?.blob) return;
+      Object.assign(v, { blob: rec.blob, dur: rec.dur || 0, created: rec.created, _cby: rec._cby, url: URL.createObjectURL(rec.blob), missing: false });
+      const row = document.querySelector(`#panel [data-voice="${v.id}"]`);
+      if (row) row.outerHTML = voiceRow(v);
+      return;
+    }
     const ph = state.form?.photos?.find(x => x.id === id && x.missing);
     if (!ph) return;
     const rec = await DB.get('photos', id);
@@ -3617,7 +3732,7 @@
   async function init() {
     // Sur un réseau lent, l'ancienne page peut être servie avec le nouveau script : on recharge une seule fois.
     // À chaque version, tester ici l'élément le plus récent d'index.html.
-    if (!$('#btn-sync') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal) {
+    if (!$('#btn-sync') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined') {
       if (!sessionStorage.getItem('jalon.reload')) { sessionStorage.setItem('jalon.reload', '1'); location.reload(); return; }
       toast('Mise à jour incomplète : rechargez la page avec un meilleur réseau.', 'error');
       return;
