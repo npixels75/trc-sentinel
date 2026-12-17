@@ -3547,7 +3547,7 @@
 
   function renderSync(st) {
     const b = $('#btn-sync'), n = $('#sync-count');
-    b.hidden = st.state === 'off';
+    b.hidden = $('#btn-sync-now').hidden = st.state === 'off';
     b.className = 'sync-btn ' + st.state;
     b.title = syncText(st);
     b.setAttribute('aria-label', 'Synchronisation : ' + syncText(st));
@@ -3556,6 +3556,21 @@
     $('#menu-account').textContent = st.state === 'off' ? 'Se connecter' : 'Compte et synchronisation';
   }
 
+  async function syncNow() {
+    const b = $('#btn-sync-now');
+    if (b.classList.contains('spin')) return;
+    if (Sync.status().state === 'auth') return showLogin(Sync.session()?.email);
+    b.classList.add('spin');
+    try {
+      await Promise.all([Sync.now(), new Promise(r => setTimeout(r, 600))]); // assez long pour voir que ça tourne
+    } finally {
+      b.classList.remove('spin');
+    }
+    const st = Sync.status();
+    if (st.state === 'ok' || st.state === 'busy') toast('Tout est synchronisé');
+    else if (st.state === 'offline') toast(st.pending ? `Pas de réseau : ${plural(st.pending, 'changement')} en attente, envoi au retour du réseau.` : 'Pas de réseau. Réessayez plus tard.', 'error');
+    else if (st.state !== 'off') toast('Synchronisation incomplète : ' + (st.message || 'réessayez plus tard.'), 'error');
+  }
   async function showAccount() {
     const s = Sync.session();
     const st = Sync.status();
@@ -3570,7 +3585,7 @@
         { label: 'Synchroniser', cls: 'primary', value: 'run' },
       ],
     });
-    if (choice === 'run') Sync.run();
+    if (choice === 'run') syncNow();
     if (choice === 'out' && await confirmBox('Se déconnecter ?', `Les données restent sur cet appareil${st.pending ? `, avec ${plural(st.pending, 'changement')} pas encore envoyé${st.pending > 1 ? 's' : ''}` : ''}. Elles ne seront plus synchronisées.`, 'Se déconnecter')) {
       await Sync.logout();
       toast('Déconnecté');
@@ -3709,6 +3724,7 @@
   async function startSync() {
     state.linked = await Sync.linked();
     $('#btn-sync').addEventListener('click', showAccount);
+    $('#btn-sync-now').addEventListener('click', syncNow);
     await Sync.start({ onChange: remoteChange, onStatus: renderSync });
     // Première ouverture : on propose la connexion une seule fois.
     if (!Sync.session() && !localStorage.getItem('jalon.loginAsked')) {
@@ -3732,7 +3748,7 @@
   async function init() {
     // Sur un réseau lent, l'ancienne page peut être servie avec le nouveau script : on recharge une seule fois.
     // À chaque version, tester ici l'élément le plus récent d'index.html.
-    if (!$('#btn-sync') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined') {
+    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined') {
       if (!sessionStorage.getItem('jalon.reload')) { sessionStorage.setItem('jalon.reload', '1'); location.reload(); return; }
       toast('Mise à jour incomplète : rechargez la page avec un meilleur réseau.', 'error');
       return;

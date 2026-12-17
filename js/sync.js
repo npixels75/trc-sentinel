@@ -309,6 +309,8 @@ const Sync = (() => {
 
   return {
     login, logout, run, session,
+    // Échange demandé à la main : retente aussi les photos et notes vocales qui manquent.
+    now: () => { photosToCheck = true; return run(); },
     idle: () => Promise.resolve(running),
     name: id => members[id] || '',
     // Vrai si la fiche appartient au compte de cet appareil (ou n'a pas encore été envoyée).

@@ -56,6 +56,7 @@ L'app est hébergée par GitHub Pages en https. C'est nécessaire pour que le GP
 - **Connexion** : menu ⋯ → « Se connecter » (e-mail et mot de passe). Elle est facultative : sans compte, les données restent sur l'appareil. Les comptes se créent dans Supabase, les inscriptions sont fermées.
 - **Première connexion** : l'app propose d'envoyer les fiches déjà présentes sur l'appareil.
 - **Ensuite** : les changements partent dès qu'il y a du réseau, app ouverte. Le nuage en haut montre l'état et le nombre de changements en attente.
+- **Synchroniser maintenant** : bouton aux flèches tournantes, à gauche du nuage. Sinon, l'échange se fait seul, environ une fois par minute quand l'app est ouverte.
 - **Conflit** : la version la plus récente d'une fiche est gardée.
 - **Partagé ou privé** : un point, un sentier, un dessin ou un ouvrage peut être rendu privé par son créateur. Il reste synchronisé sur ses appareils, mais les autres membres ne le reçoivent pas. Les photos suivent leur fiche, les tournées suivent leur sentier. Projets et checklists sont toujours partagés. Un cadenas signale les fiches privées, et le rapport les laisse de côté sauf demande contraire.
 - **« Tout effacer »** vide seulement cet appareil et déconnecte. Le réseau partagé n'est pas touché.
