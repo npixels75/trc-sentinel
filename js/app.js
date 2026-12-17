@@ -222,7 +222,7 @@
     form: null,
     tab: 'points',
     filters: { q: '', types: new Set(Object.keys(TYPES)), status: 'all', sort: 'priority', qt: '', trailStatus: 'all', qs: '', qo: '', structState: 'all', qp: '', qc: '' },
-    gps: { watchId: null, latlng: null, acc: null, ts: 0, follow: false, zoomIn: false }, // follow : la carte suit la position
+    gps: { watchId: null, latlng: null, acc: null, ts: 0, follow: false, zoomIn: false, heading: null, headingTs: 0, from: null }, // follow : la carte suit la position
   };
 
   /* ================= Carte ================= */
@@ -2797,12 +2797,48 @@
       : `<p>Le navigateur bloque la localisation pour ce site. Autorisez-la dans les réglages du site (icône à gauche de l'adresse), et vérifiez que la localisation de l'appareil est activée, puis rechargez la page.</p>`;
     modal({ title: 'Localisation refusée', html, buttons: [{ label: 'Compris', cls: 'primary', value: true }] });
   }
+  // Sens de la marche, en degrés depuis le nord. Donné par le GPS en mouvement ;
+  // sinon calculé entre deux positions assez éloignées pour que l'imprécision ne compte pas.
+  function updateHeading({ latitude, longitude, accuracy, heading, speed }) {
+    const g = state.gps;
+    if (accuracy > 50) return;
+    const here = [latitude, longitude];
+    let h = null;
+    if (Number.isFinite(heading) && heading >= 0 && speed > .5) h = heading;
+    else if (g.from && Geo.dist(g.from, here) >= Math.max(10, accuracy)) {
+      const rad = Math.PI / 180;
+      const [a, b] = [g.from[0] * rad, latitude * rad], d = (longitude - g.from[1]) * rad;
+      h = (Math.atan2(Math.sin(d) * Math.cos(b), Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(d)) / rad + 360) % 360;
+    }
+    if (h != null || !g.from) g.from = here;
+    if (h == null) return;
+    g.heading = h;
+    g.headingTs = Date.now();
+  }
+  const HEADING_IDLE = 10000; // à l'arrêt, la flèche pâlit : elle montre la dernière direction connue
+  let headingTimer = null;
+  function drawHeading(ll) {
+    clearTimeout(headingTimer);
+    const { heading, headingTs } = state.gps;
+    if (heading == null) return;
+    const left = HEADING_IDLE - (Date.now() - headingTs);
+    const arrow = L.marker(ll, {
+      interactive: false, keyboard: false, zIndexOffset: -2000,
+      icon: L.divIcon({
+        className: 'gps-arrow' + (left > 0 ? '' : ' idle'), iconSize: [56, 56],
+        html: `<svg viewBox="0 0 56 56" style="transform: rotate(${Math.round(heading)}deg)" aria-hidden="true"><path d="M28 3 40 20Q28 13 16 20Z"/></svg>`,
+      }),
+    }).addTo(gpsGroup);
+    if (left > 0) headingTimer = setTimeout(() => arrow.getElement()?.classList.add('idle'), left);
+  }
   function updateGpsDot(pos) {
     const ll = L.latLng(pos.coords.latitude, pos.coords.longitude);
     state.gps.latlng = ll;
     state.gps.acc = pos.coords.accuracy;
     state.gps.ts = Date.now();
+    updateHeading(pos.coords);
     gpsGroup.clearLayers();
+    drawHeading(ll);
     L.circle(ll, { radius: pos.coords.accuracy, color: '#2563eb', weight: 1, fillOpacity: .1, interactive: false }).addTo(gpsGroup);
     L.circleMarker(ll, { radius: 7, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1, interactive: false }).addTo(gpsGroup);
     return ll;

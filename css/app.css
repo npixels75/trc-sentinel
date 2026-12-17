@@ -704,3 +704,9 @@ body.theme-blason .dock-add { border-color: #f2a71b; }
 @media (prefers-reduced-motion: reduce) { .btn.rec-on i { animation: none; } }
 .btn[data-act="rec-voice"], .btn.rec-on { display: inline-flex; align-items: center; min-height: 44px; }
 .btn[data-act="rec-voice"] .i { width: 20px; height: 20px; margin-right: 6px; }
+
+/* ---------- Flèche de direction (position GPS) ---------- */
+.gps-arrow { pointer-events: none; background: none; border: 0; transition: opacity .4s; }
+.gps-arrow svg { display: block; width: 100%; height: 100%; }
+.gps-arrow path { fill: #2563eb; stroke: #fff; stroke-width: 2.5; stroke-linejoin: round; }
+.gps-arrow.idle { opacity: .4; }
