@@ -1,0 +1,696 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>VigiTrail · Guide de l'utilisateur</title>
+<link rel="icon" href="../icons/favicon-64.png" />
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png" />
+<link rel="stylesheet" href="manuel.css" />
+</head>
+<body>
+<nav class="toc" aria-label="Sommaire">
+  <a class="npx" href="https://www.npixels.be" target="_blank" rel="noopener"><!--NPX--></a>
+  <div class="logo"><img src="../icons/logo.png" alt="" />VigiTrail</div>
+  <div class="sub">Guide de l'utilisateur</div>
+  <ol id="toc"></ol>
+  <a class="pdf" href="manuel-vigitrail.pdf" download><b>PDF</b> Télécharger le guide</a>
+</nav>
+<main>
+
+<header class="cover">
+  <div class="wrap">
+    <a class="npx" href="https://www.npixels.be" target="_blank" rel="noopener"><!--NPX--></a>
+    <div class="logo"><img src="../icons/logo.png" alt="" />VigiTrail</div>
+    <div class="kicker">Guide de l'utilisateur</div>
+    <h1>Vos sentiers, <em>du terrain au bureau</em>.</h1>
+    <p class="intro">Cartographier les sentiers, signaler ce qui ne va pas, suivre les travaux et les inspections, seul ou en équipe, même sans réseau.</p>
+    <ul class="facts"><li><b>17</b>chapitres</li><li><b>34</b>captures annotées</li><li><b>2</b>formats : téléphone et ordinateur</li><li><b>0</b>installation</li></ul>
+    <div class="meta">Édition du <!--DATE--> · version <!--VERSION--> de l'app<span class="noprint"> · <a href="manuel-vigitrail.pdf" download>Version PDF</a> · <a href="../">Ouvrir VigiTrail</a></span></div>
+  </div>
+  <div class="hero"><img src="img/pc-accueil.jpg" alt="VigiTrail sur ordinateur : la carte des sentiers et le tableau de bord" /></div>
+</header>
+<div class="wrap">
+
+<!-- ───────────────────────── 1 -->
+<section class="ch" id="bienvenue">
+<h2><span class="n">01</span> Bienvenue</h2>
+<p class="lead">Ce que fait VigiTrail, et ce qu'il vous faut pour commencer.</p>
+
+<p><b>VigiTrail</b> sert à gérer un réseau de sentiers. Sur le terrain, vous signalez un arbre tombé, une passerelle abîmée ou un balisage effacé, avec une photo et sa position exacte. Au bureau, vous voyez ce qui est à faire, en retard ou à inspecter, et vous organisez les travaux.</p>
+<ul>
+  <li><b>Sentiers</b> : tracés sur la carte ou enregistrés en marchant, avec leur difficulté, leur état, leur sens et leur profil d'altitude.</li>
+  <li><b>Points</b> : problèmes, tâches, photos et points d'intérêt, avec photos annotées et notes vocales.</li>
+  <li><b>Ouvrages</b> : passerelles, panneaux, escaliers… et leurs inspections régulières.</li>
+  <li><b>Organisation</b> : calendrier des travaux, heures passées, projets, checklists de tournée, rapport imprimable.</li>
+  <li><b>Sur le terrain</b> : position suivie, alertes à l'approche d'un problème, fonctionnement sans réseau.</li>
+</ul>
+
+<h3>Ce qu'il vous faut</h3>
+<ul>
+  <li>Un <b>téléphone</b> (iPhone ou Android) ou un <b>ordinateur</b> avec un navigateur récent : Safari, Chrome, Edge ou Firefox.</li>
+  <li>L'adresse de l'app : <a href="https://npixels75.github.io/trc-sentinel/">npixels75.github.io/trc-sentinel</a>. Ouvrez-la une première fois <b>avec du réseau</b>.</li>
+  <li>Pour travailler à plusieurs : un compte, créé par la personne qui gère l'app (chapitre 13). Sans compte, tout fonctionne, mais les données restent sur l'appareil.</li>
+</ul>
+
+<h3>Installer l'app sur le téléphone</h3>
+<ol class="steps">
+  <li><b>iPhone</b> : ouvrez l'adresse dans <b>Safari</b>, touchez <span class="ui">Partager</span>, puis <span class="ui">Sur l'écran d'accueil</span>.</li>
+  <li><b>Android</b> : ouvrez l'adresse dans <b>Chrome</b>, touchez le menu <span class="ui">⋮</span>, puis <span class="ui">Installer l'application</span>.</li>
+  <li>Lancez ensuite VigiTrail depuis son icône, comme une app ordinaire.</li>
+</ol>
+<div class="call warn"><b>Toujours la même porte d'entrée</b>L'app installée et le navigateur peuvent garder des données séparées. Choisissez l'une ou l'autre, et gardez-la.</div>
+
+<h3>Autoriser la localisation</h3>
+<p>Le téléphone demande l'autorisation la première fois que vous touchez <b>Ma position</b>. Acceptez-la, avec la <b>position exacte</b> : elle sert à vous situer, à placer un point là où vous êtes, à enregistrer un parcours et à vous prévenir à l'approche d'un problème.</p>
+
+<div class="call info"><b>Les exemples de ce guide</b>Les captures montrent un réseau fictif autour de La Roche-en-Ardenne. Les noms, les tracés et les photos sont inventés.</div>
+</section>
+
+<!-- ───────────────────────── 2 -->
+<section class="ch" id="ecran">
+<h2><span class="n">02</span> L'écran</h2>
+<p class="lead">La carte occupe tout l'écran ; les boutons et les fiches s'affichent par-dessus.</p>
+
+<h3>Sur téléphone</h3>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-accueil"><figcaption>L'écran d'accueil sur téléphone.</figcaption></figure>
+  <ol class="legend one">
+    <li><b class="n">1</b><span><b>Logo VigiTrail</b> : ouvre la fenêtre <b>À propos</b> (version, crédits, contact).</span></li>
+    <li><b class="n">2</b><span><b>Menu ⋯</b> : compte, import, export, rapport, thème, alertes, sauvegarde.</span></li>
+    <li><b class="n">3</b><span><b>Calques</b> : fond de carte (topographique ou OpenStreetMap) et éléments affichés.</span></li>
+    <li><b class="n">4</b><span><b>＋ et −</b> : zoomer. Deux doigts fonctionnent aussi.</span></li>
+    <li><b class="n">5</b><span><b>Liste</b> : tableau de bord, calendrier et listes de tous les éléments.</span></li>
+    <li><b class="n">6</b><span><b>＋</b> : ajouter un point, un sentier, un parcours ou un dessin.</span></li>
+    <li><b class="n">7</b><span><b>Ma position</b> : la carte se centre sur vous et vous suit.</span></li>
+  </ol>
+</div>
+
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-ajouter"><figcaption>Le bouton ＋ déplie les quatre façons d'ajouter.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Point</b> : problème, tâche, photo, point d'intérêt ou ouvrage (chapitres 04 et 08).</span></li>
+      <li><b class="n">2</b><span><b>Sentier</b> : dessiner un tracé sur la carte (chapitre 06).</span></li>
+      <li><b class="n">3</b><span><b>Mon parcours</b> : enregistrer un sentier en marchant (chapitre 07).</span></li>
+      <li><b class="n">4</b><span><b>Dessin</b> : zone, ligne, flèche ou texte (chapitre 11).</span></li>
+    </ol>
+  </div>
+  <figure class="shot phone" data-shot="tel-menu"><figcaption>Le menu ⋯ : compte, fichiers, thème et réglages.</figcaption></figure>
+</div>
+
+<h3>Ma position</h3>
+<p>Touchez <span class="ui">◎</span> : un point bleu vous situe, entouré d'un cercle qui montre la précision du GPS. En marchant, une flèche indique votre direction. Si vous déplacez la carte au doigt, elle arrête de vous suivre : touchez de nouveau <span class="ui">◎</span> pour reprendre.</p>
+
+<h3>Sur ordinateur</h3>
+<figure class="shot chrome" data-shot="pc-accueil"><figcaption>Sur ordinateur, le tableau de bord reste affiché à gauche et les boutons d'ajout sont en bas.</figcaption></figure>
+<ol class="legend">
+  <li><b class="n">1</b><span><b>Logo VigiTrail</b> : fenêtre À propos.</span></li>
+  <li><b class="n">2</b><span><b>Tableau de bord</b> : chiffres clés, signalements, calendrier, puis les listes.</span></li>
+  <li><b class="n">3</b><span><b>Menu ⋯</b>.</span></li>
+  <li><b class="n">4</b><span><b>Calques</b> et zoom.</span></li>
+  <li><b class="n">5</b><span><b>Point</b>, <b>Sentier</b>, <b>Dessin</b> et <b>Ma position</b>.</span></li>
+</ol>
+</section>
+
+<!-- ───────────────────────── 3 -->
+<section class="ch" id="fiches">
+<h2><span class="n">03</span> Les fiches et les listes</h2>
+<p class="lead">Chaque élément a sa fiche. Sur téléphone, elle s'ouvre en bas et laisse la carte visible.</p>
+
+<h3>Trois hauteurs sur téléphone</h3>
+<p>Touchez un sentier, un point, un ouvrage ou un dessin : sa fiche s'ouvre, <b>réduite</b>.</p>
+<div class="grid three">
+  <figure class="shot phone" data-shot="tel-point-reduit"><figcaption>Réduite : l'essentiel et les boutons utiles.</figcaption></figure>
+  <figure class="shot phone" data-shot="tel-sentier-profil" data-marks="off"><figcaption>Moyenne : la moitié de l'écran, par exemple pour le profil.</figcaption></figure>
+  <figure class="shot phone" data-shot="tel-point-fiche" data-marks="off"><figcaption>Haute : toute la fiche, pour remplir les champs.</figcaption></figure>
+</div>
+<ol class="legend">
+  <li><b class="n">1</b><span><b>Poignée</b> : touchez-la pour passer à la hauteur suivante, ou glissez-la.</span></li>
+  <li><b class="n">2</b><span><b>Titre</b> : glissez-le aussi pour changer de hauteur. <span class="ui">‹</span> ferme la fiche.</span></li>
+  <li><b class="n">3</b><span><b>Résumé</b> : type, priorité, état.</span></li>
+  <li><b class="n">4</b><span><b>Fiche</b> : ouvre la fiche complète.</span></li>
+</ol>
+<p>Glissez la fiche tout en bas pour la fermer. Pendant la saisie, la carte garde l'élément visible au-dessus de la fiche.</p>
+<div class="call warn"><b>Pensez à toucher Enregistrer</b>Sans cela, vos changements sont perdus à la fermeture. L'app demande une confirmation avant de les abandonner.</div>
+
+<h3>Le tableau de bord</h3>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-liste"><figcaption>Le tableau de bord, ouvert avec le bouton Liste.</figcaption></figure>
+  <div>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Chiffres clés</b> : à faire, en retard, critiques, ouvrages à inspecter, checklists dues, projets, heures du mois, longueur du réseau. Touchez une case pour filtrer la liste.</span></li>
+      <li><b class="n">2</b><span><b>Signalements</b> : nombre de problèmes signalés, par semaine (<b>S</b>) ou par mois (<b>M</b>).</span></li>
+      <li><b class="n">3</b><span><b>Calendrier des travaux</b> (chapitre 09).</span></li>
+    </ol>
+    <p>Plus bas, <b>Plus de statistiques</b> détaille les points par priorité et par catégorie, et les heures passées.</p>
+    <h4>Retrouver un élément</h4>
+    <p>Sous le tableau de bord, six onglets listent tout : <b>Points</b>, <b>Sentiers</b>, <b>Ouvrages</b>, <b>Projets</b>, <b>Checklists</b> et <b>Dessins</b>. Chacun a sa recherche ; les points se filtrent aussi par type et par statut, et se trient. Touchez une ligne pour ouvrir la fiche et centrer la carte.</p>
+  </div>
+</div>
+</section>
+
+<!-- ───────────────────────── 4 -->
+<section class="ch" id="points">
+<h2><span class="n">04</span> Signaler un problème ou une tâche</h2>
+<p class="lead">Un point marque un endroit précis : un problème, une tâche, une photo ou un point d'intérêt.</p>
+
+<h3>Placer le point</h3>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-placer"><figcaption>La barre du haut guide la pose du point.</figcaption></figure>
+  <div>
+    <ol class="steps">
+      <li>Touchez <span class="ui">＋</span>, puis <span class="ui">Point</span>.</li>
+      <li>Touchez la carte à l'endroit voulu, ou <span class="ui">Ma position</span> si vous y êtes.</li>
+      <li>Pour un équipement à surveiller, choisissez d'abord <span class="ui">Ouvrage</span> dans la barre (chapitre 08).</li>
+    </ol>
+    <ol class="legend one"><li><b class="n">1</b><span>La barre de pose : <b>Point</b> ou <b>Ouvrage</b>, <b>Ma position</b>, <b>Annuler</b>.</span></li></ol>
+    <p>Le sentier le plus proche est proposé s'il passe à moins de 60 m. Pour corriger l'endroit plus tard, faites glisser le marqueur, puis enregistrez.</p>
+  </div>
+</div>
+
+<h3>Remplir la fiche</h3>
+<div class="grid three">
+  <figure class="shot phone" data-shot="tel-point-fiche" data-marks="off"><figcaption>Type, titre, catégorie et priorité.</figcaption></figure>
+  <figure class="shot phone" data-shot="tel-point-fiche-2" data-marks="off"><figcaption>Date prévue, statut et heures passées.</figcaption></figure>
+  <figure class="shot phone" data-shot="tel-point-fiche-3" data-marks="off"><figcaption>Photos avant et après, notes vocales.</figcaption></figure>
+</div>
+<div class="tbl"><table>
+  <tr><th>Champ</th><th>À quoi il sert</th></tr>
+  <tr><td>Type</td><td><b>Problème</b>, <b>Tâche</b>, <b>Photo</b> ou <b>Point d'intérêt</b>. Seuls les problèmes et les tâches ont une priorité, un statut et des travaux.</td></tr>
+  <tr><td>Titre</td><td>Court et parlant, par exemple « Arbre en travers ».</td></tr>
+  <tr><td>Catégorie</td><td>Arbre tombé, Érosion, Eau / drainage, Boue, Balisage / panneau, Passerelle / structure, Végétation, Déchets, Autre.</td></tr>
+  <tr><td>Priorité</td><td><b>Critique</b>, <b>Haute</b>, <b>Moyenne</b> ou <b>Basse</b>. Elle donne la couleur du point sur la carte.</td></tr>
+  <tr><td>Date prévue</td><td>Place la tâche dans le calendrier (chapitre 09).</td></tr>
+  <tr><td>Statut</td><td><b>Nouveau</b>, <b>En cours</b>, <b>En attente</b>, <b>Terminé</b>.</td></tr>
+  <tr><td>Projet</td><td>Range la tâche dans un projet (chapitre 09).</td></tr>
+  <tr><td>Heures passées</td><td><span class="ui">＋ Ajouter du temps</span> : date, durée, nombre de personnes, qui a travaillé.</td></tr>
+  <tr><td>Sentier, description</td><td>Le sentier concerné et les détails utiles.</td></tr>
+</table></div>
+
+<h3>Photos avant et après</h3>
+<p>Les photos d'un problème ou d'une tâche se rangent en <b>avant</b> et <b>après</b> travaux. Le bouton <span class="ui">⇄</span> sur une vignette la déplace d'un groupe à l'autre. Quand vous passez une tâche à <b>Terminé</b> sans photo « après », l'app vous le rappelle : c'est la preuve de la réparation.</p>
+
+<h3>Ajouter une note vocale</h3>
+<ol class="steps">
+  <li>Dans la fiche, touchez <span class="ui">Ajouter une note vocale</span> et autorisez le micro.</li>
+  <li>Parlez, puis touchez <span class="ui">Terminer la note</span>. Une note dure 2 minutes au plus ; l'écran doit rester allumé.</li>
+  <li>Enregistrez la fiche. La note s'écoute depuis la fiche, sur tous les appareils de l'équipe.</li>
+</ol>
+</section>
+
+<!-- ───────────────────────── 5 -->
+<section class="ch" id="photos">
+<h2><span class="n">05</span> Photos et annotations</h2>
+<p class="lead">Une flèche ou un cercle sur la photo vaut mieux qu'un long texte.</p>
+
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-photo"><figcaption>Une photo ouverte en grand.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Fermer</b> la photo.</span></li>
+      <li><b class="n">2</b><span><b>Masquer</b> ou <b>Afficher</b> les annotations.</span></li>
+      <li><b class="n">3</b><span><b>Annoter</b> : passer en dessin.</span></li>
+    </ol>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-annoter"><figcaption>Le mode Annoter.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Outils</b> : Flèche, Cercle, Trait, Texte, Gomme.</span></li>
+      <li><b class="n">2</b><span><b>Couleurs</b> : rouge, jaune, blanc.</span></li>
+      <li><b class="n">3</b><span><b>↶ Défaire</b> le dernier ajout.</span></li>
+      <li><b class="n">4</b><span><b>Terminer</b>, puis enregistrez la fiche.</span></li>
+    </ol>
+  </div>
+</div>
+<ol class="steps">
+  <li>Touchez la photo dans la fiche, puis <span class="ui">Annoter</span>.</li>
+  <li>Choisissez un outil et une couleur. Glissez du départ vers la pointe pour une flèche ; touchez l'endroit où écrire pour un texte. Deux doigts permettent de zoomer.</li>
+  <li>Touchez <span class="ui">Terminer</span>, puis <span class="ui">Enregistrer</span> dans la fiche.</li>
+</ol>
+<div class="call tip"><b>La photo d'origine reste intacte</b>Les annotations sont posées par-dessus. Vous pouvez les reprendre, les masquer ou les effacer plus tard.</div>
+</section>
+
+<!-- ───────────────────────── 6 -->
+<section class="ch" id="sentiers">
+<h2><span class="n">06</span> Sentiers</h2>
+<p class="lead">Dessiner un tracé, le corriger, lui donner un sens et lire son profil d'altitude.</p>
+
+<p>Un sentier se crée de deux façons : en le <b>dessinant</b> sur la carte, ou en <b>marchant</b> avec Mon parcours (chapitre 07). Vous pouvez aussi importer un fichier GPX ou KML (chapitre 15).</p>
+
+<h3>Dessiner un sentier sur la carte</h3>
+<ol class="steps">
+  <li>Touchez <span class="ui">＋</span>, puis <span class="ui">Sentier</span>.</li>
+  <li>Touchez la carte point par point. <span class="ui">↶ Retirer</span> enlève le dernier point.</li>
+  <li>Touchez <span class="ui">✓ Terminer</span>, complétez la fiche, puis enregistrez.</li>
+</ol>
+
+<h3>La fiche d'un sentier</h3>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-sentier-reduit"><figcaption>Un sentier ouvert : fiche réduite.</figcaption></figure>
+  <div>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>D</b> marque le départ et <b>A</b> l'arrivée (ici une boucle : <b>D/A</b>).</span></li>
+      <li><b class="n">2</b><span><b>✏️ Tracé</b> : modifier le tracé.</span></li>
+      <li><b class="n">3</b><span><b>⇄ Sens</b> : inverser le sens.</span></li>
+      <li><b class="n">4</b><span><b>Profil</b> : fiche moyenne avec le profil d'altitude.</span></li>
+      <li><b class="n">5</b><span><b>Fiche</b> : tous les champs.</span></li>
+    </ol>
+    <p>Le résumé donne l'état, la longueur, la montée <b>↗</b> et la descente <b>↘</b>.</p>
+  </div>
+</div>
+<figure class="shot chrome" data-shot="pc-sentier"><figcaption>La fiche complète d'un sentier, sur ordinateur.</figcaption></figure>
+<ol class="legend">
+  <li><b class="n">1</b><span><b>En-tête</b> : nom du sentier ; <span class="ui">›</span> ferme la fiche.</span></li>
+  <li><b class="n">2</b><span><b>Type</b> : Sentier ou <b>Liaison</b> (tronçon qui relie deux sentiers).</span></li>
+  <li><b class="n">3</b><span><b>Difficulté</b> : elle donne la couleur du trait.</span></li>
+  <li><b class="n">4</b><span><b>Sens</b> : double sens ou sens unique, et <b>Inverser le sens</b>.</span></li>
+</ol>
+
+<h3>Comprendre les couleurs</h3>
+<div class="tbl"><table>
+  <tr><th>Trait sur la carte</th><th>Signification</th></tr>
+  <tr><td><span class="swatch" style="background:#16a34a"></span>Vert</td><td>Facile</td></tr>
+  <tr><td><span class="swatch" style="background:#2563eb"></span>Bleu</td><td>Moyen</td></tr>
+  <tr><td><span class="swatch" style="background:#dc2626"></span>Rouge</td><td>Difficile</td></tr>
+  <tr><td><span class="swatch" style="background:#111827"></span>Noir</td><td>Très difficile</td></tr>
+  <tr><td><span class="swatch dash" style="--c:#ea7a0c"></span>Orange, en pointillés</td><td>Liaison</td></tr>
+  <tr><td><span class="swatch dash" style="--c:#dc2626"></span>Couleur de la difficulté, en pointillés</td><td>Sentier fermé</td></tr>
+</table></div>
+<p>Un sentier à <b>sens unique</b> porte des flèches sur la carte. L'état <b>Travaux</b> se lit dans la fiche et dans la liste.</p>
+
+<h3>Modifier un tracé</h3>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-sentier-trace"><figcaption>Le tracé en modification : carrés (sommets) et ronds gris.</figcaption></figure>
+  <div>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>La barre</b> rappelle les gestes et compte les sommets.</span></li>
+      <li><b class="n">2</b><span><b>⇢ Prolonger</b> continue le sentier depuis son arrivée.</span></li>
+      <li><b class="n">3</b><span><b>≈ Simplifier</b> enlève les points inutiles.</span></li>
+      <li><b class="n">4</b><span><b>✓ Valider</b> garde les changements.</span></li>
+    </ol>
+    <ul>
+      <li>Faites glisser un <b>carré</b> pour le déplacer.</li>
+      <li>Touchez un <b>rond gris</b> pour ajouter un point.</li>
+      <li>Touchez un carré, puis <span class="ui">✕ Supprimer le sommet</span>.</li>
+    </ul>
+  </div>
+</div>
+
+<h3>Sens et profil d'altitude</h3>
+<p>Le profil se calcule à l'ouverture du sentier, avec du réseau. Il montre la montée, la descente, le point le plus haut et le plus bas. <b>Glissez le doigt sur la courbe</b> : un repère suit sur la carte. <span class="ui">⇄ Inverser le sens</span> échange le départ et l'arrivée et retourne le profil.</p>
+<div class="call warn"><b>Des estimations</b>Les altitudes viennent d'un modèle de terrain. Elles conviennent pour comparer des sentiers, pas pour une décision de sécurité.</div>
+</section>
+
+<!-- ───────────────────────── 7 -->
+<section class="ch" id="parcours">
+<h2><span class="n">07</span> Mon parcours</h2>
+<p class="lead">Enregistrer un sentier en le parcourant, du départ à l'arrivée.</p>
+
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-parcours"><figcaption>Un parcours en cours d'enregistrement.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Distance</b> parcourue, <b>durée</b> et état du GPS.</span></li>
+      <li><b class="n">2</b><span><b>❚❚</b> pause, <b>▶</b> reprise.</span></li>
+      <li><b class="n">3</b><span><b>Terminer</b> l'enregistrement.</span></li>
+    </ol>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-parcours-fin"><figcaption>À l'arrivée.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Créer le sentier</b> à partir du parcours. <b>Continuer</b> reprend la marche, <b>Abandonner</b> efface le parcours.</span></li>
+    </ol>
+  </div>
+</div>
+<ol class="steps">
+  <li>Au départ, touchez <span class="ui">＋</span>, puis <span class="ui">Mon parcours</span>.</li>
+  <li>Marchez avec <b>l'app ouverte et l'écran allumé</b>. L'app empêche l'écran de se mettre en veille quand le téléphone le permet.</li>
+  <li>À l'arrivée, touchez <span class="ui">Terminer</span>, puis <span class="ui">Créer le sentier</span>. Complétez la fiche et enregistrez.</li>
+</ol>
+<p>Vous pouvez ajouter des points et des ouvrages en route : l'enregistrement continue. Le tracé est nettoyé à la fin : les positions imprécises sont écartées et les zigzags du GPS lissés.</p>
+<div class="tbl"><table>
+  <tr><th>Situation</th><th>Ce qui se passe</th></tr>
+  <tr><td>L'écran s'éteint</td><td>Le suivi s'arrête. Si le téléphone se verrouille malgré l'app, réglez le verrouillage automatique sur « Jamais » pendant la sortie.</td></tr>
+  <tr><td>« GPS faible » ou « GPS perdu »</td><td>Les positions imprécises sont ignorées. Continuez : le suivi reprend seul au retour du signal.</td></tr>
+  <tr><td>Suivi coupé</td><td>Les deux bouts sont reliés en ligne droite. Corrigez ensuite avec <b>Modifier le tracé</b>.</td></tr>
+  <tr><td>App fermée en route</td><td>Rouvrez-la : elle propose de <b>Reprendre</b> ou de <b>Créer le sentier</b>.</td></tr>
+  <tr><td>Batterie</td><td>Le GPS et l'écran consomment beaucoup. Prenez une batterie externe pour une longue sortie.</td></tr>
+</table></div>
+</section>
+
+<!-- ───────────────────────── 8 -->
+<section class="ch" id="ouvrages">
+<h2><span class="n">08</span> Ouvrages et inspections</h2>
+<p class="lead">Les équipements à surveiller, et le rythme de leurs contrôles.</p>
+
+<p>Un <b>ouvrage</b> est une passerelle, un panneau, un escalier, une barrière, un caillebotis, une buse, un banc, un abri… Pour en ajouter un : <span class="ui">＋</span> › <span class="ui">Point</span> › <span class="ui">Ouvrage</span> dans la barre du haut, puis touchez la carte.</p>
+
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-ouvrage"><figcaption>La fiche d'un ouvrage.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Type d'ouvrage</b>.</span></li>
+      <li><b class="n">2</b><span><b>État</b> : Bon, À surveiller, Dégradé ou Dangereux.</span></li>
+      <li><b class="n">3</b><span><b>Inspections</b> : échéance, fréquence et historique.</span></li>
+    </ol>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-ouvrage-2"><figcaption>Le cadre Inspections.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Échéance</b> : à jour, bientôt, en retard ou jamais inspecté.</span></li>
+      <li><b class="n">2</b><span><b>Fréquence</b> des inspections.</span></li>
+      <li><b class="n">3</b><span><b>＋ Nouvelle inspection</b>.</span></li>
+      <li><b class="n">4</b><span><b>Créer une tâche</b> de réparation liée à l'ouvrage.</span></li>
+      <li><b class="n">5</b><span><b>Historique</b> : date, état constaté, inspecteur, observations.</span></li>
+    </ol>
+  </div>
+</div>
+
+<h3>Choisir la fréquence</h3>
+<p>Aucune, <b>Tous les mois</b>, tous les 3 mois, tous les 6 mois, tous les ans, tous les 2 ans, ou <b>Personnalisé…</b> : une ligne « Tous les [nombre] [jours, semaines, mois ou ans] » apparaît, par exemple toutes les 2 semaines.</p>
+<ul>
+  <li>L'ouvrage passe à <b>bientôt</b> 30 jours avant l'échéance, ou à mi-période si la fréquence est plus courte (3 jours avant pour une fréquence d'une semaine).</li>
+  <li>Il passe <b>en retard</b> dès que la date est dépassée. Un <b>!</b> le signale sur la carte, et il compte dans « À inspecter ».</li>
+</ul>
+
+<h3>Noter une inspection</h3>
+<ol class="steps">
+  <li>Ouvrez l'ouvrage, puis touchez <span class="ui">＋ Nouvelle inspection</span>.</li>
+  <li>Indiquez la date, l'inspecteur, l'état constaté et vos observations.</li>
+  <li>Touchez <span class="ui">Enregistrer l'inspection</span>, puis enregistrez la fiche. L'état de l'ouvrage se met à jour.</li>
+</ol>
+</section>
+
+<!-- ───────────────────────── 9 -->
+<section class="ch" id="travaux">
+<h2><span class="n">09</span> Organiser les travaux</h2>
+<p class="lead">Calendrier, heures passées et projets.</p>
+
+<h3>Le calendrier des travaux</h3>
+<div class="shot-row">
+  <figure class="shot mid" data-shot="pc-calendrier"><figcaption>Le tableau de bord sur ordinateur, avec le calendrier.</figcaption></figure>
+  <div>
+    <p>Une tâche avec une <b>date prévue</b> apparaît le jour prévu, avec une pastille de couleur. Les jours en retard sont encadrés en rouge, et le nombre de tâches en retard s'affiche sous le titre.</p>
+    <ul>
+      <li><b>P</b> colore les pastilles selon la <b>priorité</b>, <b>C</b> selon la <b>catégorie</b>.</li>
+      <li>Touchez un jour pour voir ses travaux ou en ajouter un.</li>
+      <li><span class="ui">‹</span> <span class="ui">›</span> changent de mois, <span class="ui">Aujourd'hui</span> y revient.</li>
+    </ul>
+    <p>Pour retrouver ces dates dans l'agenda du téléphone : <span class="ui">⋯</span> › <span class="ui">Exporter le calendrier (.ics)</span>. C'est une copie à un moment donné : exportez de nouveau après des changements.</p>
+  </div>
+</div>
+
+<h3>Heures passées</h3>
+<p>Dans la fiche d'une tâche, <span class="ui">＋ Ajouter du temps</span> enregistre la date, la durée, le nombre de personnes et qui a travaillé. Le total du mois est sur le tableau de bord ; le détail par mois et par sentier est dans <b>Plus de statistiques</b>.</p>
+
+<h3>Projets</h3>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-projet"><figcaption>Un projet : avancement, échéance et tâches.</figcaption></figure>
+  <div>
+    <p>Un <b>projet</b> regroupe des tâches sous une même échéance, par exemple « Réouverture de printemps ». Sa barre montre la part de tâches terminées et le total des heures.</p>
+    <ol class="steps">
+      <li>Dans l'onglet <b>Projets</b>, touchez <span class="ui">＋ Projet</span>.</li>
+      <li>Donnez un nom, une échéance et des notes.</li>
+      <li>Ajoutez des tâches : <span class="ui">＋ Nouvelle tâche</span> (à placer sur la carte) ou <span class="ui">Ajouter des tâches existantes</span>.</li>
+    </ol>
+  </div>
+</div>
+</section>
+
+<!-- ───────────────────────── 10 -->
+<section class="ch" id="checklists">
+<h2><span class="n">10</span> Checklists et tournées</h2>
+<p class="lead">Une liste de contrôles à refaire régulièrement, sur un sentier ou sur tout le réseau.</p>
+
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-checklist"><figcaption>Une checklist : ses tournées et ses points.</figcaption></figure>
+    <ol class="legend one"><li><b class="n">1</b><span><b>Commencer</b> une tournée, ou <b>Reprendre</b> celle en cours.</span></li></ol>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-tournee"><figcaption>Une tournée en cours.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Cochez</b> chaque point vérifié. Chaque case est enregistrée aussitôt.</span></li>
+      <li><b class="n">2</b><span><b>Triangle</b> : signaler un problème sur la carte pour ce point.</span></li>
+      <li><b class="n">3</b><span><b>Terminer</b> la tournée.</span></li>
+    </ol>
+  </div>
+</div>
+<ol class="steps">
+  <li>Dans l'onglet <b>Checklists</b>, touchez <span class="ui">＋ Checklist</span>.</li>
+  <li>Partez d'un modèle (<b>Tournée mensuelle</b>, <b>Ouverture de saison</b>, <b>Après tempête</b>) ou écrivez un point par ligne.</li>
+  <li>Choisissez la répétition et les sentiers concernés, puis enregistrez.</li>
+  <li>Sur place, ouvrez la checklist et touchez <span class="ui">Commencer</span>. Une tournée interrompue se reprend avec <span class="ui">Reprendre</span>.</li>
+</ol>
+<p>Une checklist due compte dans la case <b>Checklists</b> du tableau de bord, et son échéance apparaît dans le calendrier.</p>
+</section>
+
+<!-- ───────────────────────── 11 -->
+<section class="ch" id="dessins">
+<h2><span class="n">11</span> Dessins</h2>
+<p class="lead">Montrer une zone ou une consigne sur la carte : coupe de bois, déviation, stationnement.</p>
+
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-dessin-outils"><figcaption>Les outils de dessin.</figcaption></figure>
+    <ol class="legend one"><li><b class="n">1</b><span><b>Zone</b>, <b>Ligne</b>, <b>Flèche</b> ou <b>Texte</b>, la couleur, puis <b>Retirer</b>, <b>Terminer</b> ou <b>Annuler</b>.</span></li></ol>
+  </div>
+  <figure class="shot phone" data-shot="tel-dessin"><figcaption>La fiche d'une zone : nom, catégorie, couleur et notes.</figcaption></figure>
+</div>
+<ol class="steps">
+  <li>Touchez <span class="ui">＋</span>, puis <span class="ui">Dessin</span>.</li>
+  <li>Choisissez le type et une couleur, puis touchez la carte pour placer les points.</li>
+  <li>Touchez <span class="ui">✓ Terminer</span>, donnez un nom, puis enregistrez.</li>
+</ol>
+<p>Une zone reçoit aussi une <b>catégorie</b> (Chantier, Fermeture, Coupe de bois, Danger, Stationnement, Autre), et sa surface est calculée. Pour changer un dessin, ouvrez-le puis touchez <span class="ui">✏️ Modifier la forme</span> ; un texte se déplace en le faisant glisser.</p>
+</section>
+
+<!-- ───────────────────────── 12 -->
+<section class="ch" id="alertes">
+<h2><span class="n">12</span> Alertes de proximité</h2>
+<p class="lead">Sur le terrain, l'app vous prévient quand vous approchez d'un problème.</p>
+
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-alerte"><figcaption>Un problème critique à 18 m, devant vous.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Le problème</b>, sa distance et sa direction : devant, derrière, à gauche ou à droite. « à environ » si le GPS est moyen.</span></li>
+      <li><b class="n">2</b><span><b>Voir</b> ouvre la fiche.</span></li>
+      <li><b class="n">3</b><span><b>✕</b> ferme l'alerte.</span></li>
+      <li><b class="n">4</b><span>Le point concerné <b>clignote</b> sur la carte.</span></li>
+    </ol>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-alertes-reglages"><figcaption>⋯ › Alertes de proximité.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Activer</b> ou couper les alertes.</span></li>
+      <li><b class="n">2</b><span><b>Distance</b> : 20, 50 ou 100 m.</span></li>
+      <li><b class="n">3</b><span><b>Ce qui déclenche</b> une alerte.</span></li>
+      <li><b class="n">4</b><span>Un <b>son</b> en plus, coupé par défaut.</span></li>
+    </ol>
+  </div>
+</div>
+<p>Les alertes fonctionnent quand votre position est suivie, avec <span class="ui">◎</span> ou pendant <b>Mon parcours</b>, l'app ouverte et l'écran allumé. Elles concernent :</p>
+<ul>
+  <li>les <b>problèmes et tâches non terminés</b>, ou seulement ceux de priorité haute et critique ;</li>
+  <li>les <b>ouvrages à inspecter</b> : en retard ou jamais inspectés.</li>
+</ul>
+<div class="call info"><b>Pas d'alertes inutiles</b>Une même alerte ne revient qu'après vous être éloigné d'au moins 50 m. Un point créé il y a moins de 15 minutes, la fiche déjà ouverte et une position trop imprécise (plus de 40 m) ne déclenchent rien. Plusieurs problèmes proches donnent un seul bandeau.</div>
+<p>Le téléphone vibre aussi sur Android. Sur iPhone, l'alerte est visuelle, et sonore si vous avez activé le son.</p>
+</section>
+
+<!-- ───────────────────────── 13 -->
+<section class="ch" id="equipe">
+<h2><span class="n">13</span> Travailler à plusieurs</h2>
+<p class="lead">Chaque personne a son compte ; les fiches partagées sont visibles et modifiables par tous.</p>
+
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-connexion"><figcaption>⋯ › Se connecter.</figcaption></figure>
+  <div>
+    <h4>Se connecter</h4>
+    <ol class="steps">
+      <li>Touchez <span class="ui">⋯</span>, puis <span class="ui">Se connecter</span>.</li>
+      <li>Saisissez l'e-mail et le mot de passe reçus de la personne qui gère les comptes.</li>
+      <li>Si l'appareil contient déjà des fiches, l'app propose de les <b>Partager</b> avec le réseau commun.</li>
+    </ol>
+    <p>Chaque fiche indique qui l'a ajoutée.</p>
+  </div>
+</div>
+
+<h3>Synchroniser</h3>
+<p>L'échange se fait seul, environ une fois par minute, quand l'app est ouverte avec du réseau. Une fois connecté, deux boutons apparaissent en haut : les <b>flèches tournantes</b> lancent l'échange tout de suite, et le <b>nuage</b> montre son état.</p>
+<div class="tbl"><table>
+  <tr><th>Point sur le nuage</th><th>Signification</th><th>Que faire</th></tr>
+  <tr><td>Vert</td><td>À jour</td><td>Rien</td></tr>
+  <tr><td>Bleu, clignotant</td><td>Échange en cours</td><td>Attendre</td></tr>
+  <tr><td>Gris</td><td>Hors ligne</td><td>Rien : l'envoi se fera au retour du réseau</td></tr>
+  <tr><td>Rouge</td><td>Échec ou connexion à refaire</td><td>Toucher le nuage et lire le message</td></tr>
+</table></div>
+<p>Le chiffre sur le nuage est le nombre de changements pas encore envoyés.</p>
+<div class="call warn"><b>Une fiche, une personne à la fois</b>Si deux personnes modifient la même fiche, la version la plus récente est gardée. Prévenez l'autre avant de retravailler une fiche à deux.</div>
+
+<h3>Partagé ou privé</h3>
+<p>Un point, un sentier, un ouvrage ou un dessin est <b>Partagé</b> par défaut. La personne qui l'a créé peut le rendre <b>Privé</b> dans la fiche, sous « Visibilité » : elle seule le voit alors, sur tous ses appareils. Un cadenas le signale. Les projets et les checklists sont toujours partagés.</p>
+</section>
+
+<!-- ───────────────────────── 14 -->
+<section class="ch" id="hors-ligne">
+<h2><span class="n">14</span> Sans réseau et sauvegardes</h2>
+<p class="lead">Tout fonctionne sans réseau ; vos changements partent quand il revient.</p>
+
+<p>Sans réseau, vous pouvez tout consulter, créer et modifier. Les changements sont gardés sur l'appareil et envoyés au retour du réseau, quand l'app est ouverte.</p>
+<h3>Avant une sortie sans réseau</h3>
+<ol class="steps">
+  <li>Ouvrez l'app avec du réseau et attendez le point vert sur le nuage.</li>
+  <li>Parcourez la zone sur la carte, aux zooms utiles : les parties affichées restent disponibles hors ligne (environ 3 000 images de carte).</li>
+  <li>Ouvrez les sentiers prévus, pour que leur profil soit calculé.</li>
+  <li>Chargez le téléphone et prenez une batterie externe.</li>
+</ol>
+<h3>Sauvegarder</h3>
+<p><span class="ui">⋯</span> › <span class="ui">Exporter la sauvegarde (.json)</span> crée un fichier avec toutes les fiches, les photos et les notes vocales. Faites-le régulièrement, surtout si vous n'avez pas de compte. <span class="ui">Stockage et sauvegarde</span> indique la place utilisée et la date de la dernière sauvegarde.</p>
+<div class="call warn"><b>Tout effacer…</b>Ce choix du menu vide cet appareil et vous déconnecte. Le réseau partagé n'est pas touché, mais les changements pas encore envoyés sont perdus.</div>
+</section>
+
+<!-- ───────────────────────── 15 -->
+<section class="ch" id="rapport">
+<h2><span class="n">15</span> Rapport, import et export</h2>
+<p class="lead">Un bilan à imprimer, et des fichiers à échanger avec d'autres outils.</p>
+
+<h3>Créer un rapport</h3>
+<figure class="shot chrome" data-shot="pc-rapport"><figcaption>Le rapport : chiffres, carte, travaux, ouvrages et photos.</figcaption></figure>
+<ol class="steps">
+  <li>Touchez <span class="ui">⋯</span>, puis <span class="ui">Rapport (PDF / impression)</span>.</li>
+  <li>Choisissez tout le réseau ou un sentier, la période, l'organisme, et s'il faut inclure les photos.</li>
+  <li>Touchez <span class="ui">Créer le rapport</span>, puis <span class="ui">Imprimer ou enregistrer en PDF</span>.</li>
+</ol>
+<p>Créez le rapport avec du réseau, pour que la carte soit complète. Vos fiches privées n'y figurent pas, sauf si vous cochez la case prévue.</p>
+
+<h3>Échanger des fichiers</h3>
+<div class="tbl"><table>
+  <tr><th>Besoin</th><th>Menu ⋯</th><th>Contenu</th></tr>
+  <tr><td>Reprendre un tracé d'une montre ou d'une autre app</td><td>Importer (GPX, KML, sauvegarde)</td><td>Sentiers et points du fichier</td></tr>
+  <tr><td>Envoyer les tracés vers un GPS</td><td>Exporter en GPX</td><td>Sentiers et points, sans les dessins ni les photos</td></tr>
+  <tr><td>Garder une copie complète</td><td>Exporter la sauvegarde (.json)</td><td>Toutes les fiches et les photos</td></tr>
+  <tr><td>Remettre une sauvegarde</td><td>Importer (GPX, KML, sauvegarde)</td><td>Choisir <b>Fusionner</b> : la version la plus récente de chaque fiche est gardée</td></tr>
+  <tr><td>Voir les travaux dans son agenda</td><td>Exporter le calendrier (.ics)</td><td>Dates prévues des tâches, inspections et checklists</td></tr>
+</table></div>
+<p>Pour un seul sentier, utilisez <span class="ui">⤓ GPX</span> dans sa fiche.</p>
+</section>
+
+<!-- ───────────────────────── 16 -->
+<section class="ch" id="personnaliser">
+<h2><span class="n">16</span> Thèmes et À propos</h2>
+<p class="lead">Choisir l'apparence, et retrouver la version de l'app.</p>
+
+<h3>Trois thèmes</h3>
+<p>Dans <span class="ui">⋯</span>, sous <b>Thème</b>, choisissez <b>Forêt</b>, <b>Sauge</b> ou <b>Blason</b>. Le choix est gardé sur l'appareil.</p>
+<div class="grid three">
+  <figure class="shot phone" data-shot="theme-foret"><figcaption>Forêt : vert et menthe.</figcaption></figure>
+  <figure class="shot phone" data-shot="theme-sauge"><figcaption>Sauge : lin, sable et olive.</figcaption></figure>
+  <figure class="shot phone" data-shot="theme-blason"><figcaption>Blason : vert sapin et orange balise.</figcaption></figure>
+</div>
+
+<h3>À propos</h3>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-apropos"><figcaption>Touchez le logo VigiTrail en haut à gauche.</figcaption></figure>
+  <div>
+    <p>La fenêtre <b>À propos</b> s'ouvre en touchant le logo VigiTrail, ou par <span class="ui">⋯</span> › <span class="ui">À propos</span>. Elle donne :</p>
+    <ul>
+      <li>la <b>version</b> de l'app : comparez-la entre deux appareils pour savoir s'ils sont à jour ;</li>
+      <li>le contact, pour signaler un souci ou proposer une idée ;</li>
+      <li>les crédits des cartes, des altitudes et de l'affichage.</li>
+    </ul>
+    <p>Touchez le logo NPIXELS pour rejouer son animation.</p>
+  </div>
+</div>
+</section>
+
+<!-- ───────────────────────── 17 -->
+<section class="ch" id="problemes">
+<h2><span class="n">17</span> En cas de problème</h2>
+<p class="lead">Les situations les plus courantes, et quoi faire.</p>
+
+<div class="faq-list">
+  <div><h4>Une nouveauté manque</h4><p>Ouvrez l'app avec du réseau, fermez-la complètement, puis rouvrez-la. Vérifiez la version dans À propos.</p></div>
+  <div><h4>« Localisation refusée »</h4><p>Suivez les étapes affichées pour autoriser la localisation, puis rechargez l'app.</p></div>
+  <div><h4>« GPS faible » ou « GPS perdu »</h4><p>Attendez à découvert, loin des parois rocheuses et des arbres serrés.</p></div>
+  <div><h4>La carte ne vous suit plus</h4><p>Touchez ◎ en bas : le suivi reprend.</p></div>
+  <div><h4>La carte est vide ou grise</h4><p>Cette zone n'a jamais été affichée avec du réseau : revenez-y une fois connecté.</p></div>
+  <div><h4>« Calcul du profil… » ne finit pas</h4><p>Rouvrez le sentier avec du réseau.</p></div>
+  <div><h4>Une photo ou une note vocale « à venir »</h4><p>Ouvrez l'app avec du réseau sur les deux appareils, puis synchronisez.</p></div>
+  <div><h4>Le point du nuage est rouge</h4><p>Touchez le nuage, lisez le message et reconnectez-vous si l'app le demande.</p></div>
+  <div><h4>Les fiches de l'autre personne n'apparaissent pas</h4><p>Vérifiez que les deux appareils ont un point vert, et que la fiche n'est pas privée.</p></div>
+  <div><h4>« VigiTrail est ouvert ailleurs »</h4><p>Fermez les autres fenêtres ou onglets de VigiTrail, puis rouvrez l'app.</p></div>
+  <div><h4>Aucune alerte de proximité</h4><p>Vérifiez qu'elles sont activées, que ◎ est allumé et que l'écran reste allumé. Un GPS de plus de 40 m de précision ne déclenche rien.</p></div>
+  <div><h4>Le parcours s'est arrêté en route</h4><p>L'écran s'est sans doute éteint. Rouvrez l'app : elle propose de reprendre.</p></div>
+</div>
+</section>
+
+</div>
+<footer class="end"><div class="wrap"><span>VigiTrail · Guide de l'utilisateur · <!--DATE--></span><span>© 2026 Benoit Jacoby · NPIXELS</span></div></footer>
+</main>
+
+<script>
+const SHOTS = /*SHOTS*/{};
+// Images et repères numérotés
+document.querySelectorAll('figure.shot[data-shot]').forEach((fig) => {
+  const name = fig.dataset.shot, info = SHOTS[name] || { marks: [] };
+  const frame = document.createElement('div'), box = document.createElement('div');
+  frame.className = 'frame';
+  box.className = 'inner';
+  frame.append(box);
+  const img = new Image();
+  img.src = `img/${name}.jpg`;
+  img.alt = fig.querySelector('figcaption')?.textContent || name;
+  img.loading = 'lazy';
+  if (info.ratio) { img.style.aspectRatio = String(info.ratio); fig.style.setProperty('--r', String(info.ratio)); }
+  box.append(img);
+  if (fig.dataset.marks !== 'off') (info.marks || []).forEach((m, i) => {
+    if (!m || !m.w || m.y >= 98 || m.x >= 98) return;
+    // petits éléments : encadrés ; grands blocs : seulement la pastille
+    if (m.w < 60 && m.h < 45) {
+      const b = document.createElement('span');
+      b.className = 'box-mk';
+      Object.assign(b.style, { left: `${m.x}%`, top: `${m.y}%`, width: `${m.w}%`, height: `${m.h}%` });
+      box.append(b);
+    }
+    const k = document.createElement('span');
+    k.className = 'mk';
+    k.textContent = String(i + 1);
+    Object.assign(k.style, { left: `clamp(14px, ${m.x}%, calc(100% - 14px))`, top: `clamp(14px, ${m.y}%, calc(100% - 14px))` });
+    box.append(k);
+  });
+  fig.prepend(frame);
+});
+// En-têtes de chapitre + sommaire
+const toc = document.getElementById('toc');
+document.querySelectorAll('section.ch').forEach((s) => {
+  const h = s.querySelector('h2'), lead = s.querySelector('.lead'), n = h.querySelector('.n').textContent;
+  const title = [...h.childNodes].filter((x) => !(x.classList && x.classList.contains('n'))).map((x) => x.textContent).join('').trim();
+  const head = document.createElement('div');
+  head.className = 'ch-head';
+  head.innerHTML = `<span class="num" aria-hidden="true">${n}</span><div class="kicker">Chapitre ${n}</div>`;
+  h.before(head);
+  head.append(h);
+  if (lead) head.append(lead);
+  const a = document.createElement('a');
+  a.href = `#${s.id}`;
+  a.innerHTML = `<span class="k">${n}</span><span></span>`;
+  a.lastChild.textContent = title;
+  const li = document.createElement('li');
+  li.append(a);
+  toc.append(li);
+});
+const links = [...toc.querySelectorAll('a')];
+const spy = () => {
+  let cur = links[0];
+  for (const a of links) if (document.querySelector(a.hash).getBoundingClientRect().top < 160) cur = a;
+  links.forEach((a) => a.classList.toggle('on', a === cur));
+};
+addEventListener('scroll', spy, { passive: true });
+spy();
+</script>
+<script>/*NPXLOGO*/</script>
+</body>
+</html>

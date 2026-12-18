@@ -1,0 +1,1072 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>VigiTrail · Guide de l'utilisateur</title>
+<link rel="icon" href="../icons/favicon-64.png" />
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png" />
+<style>
+/* Manuel VigiTrail : mise en page reprise du guide DTFix, aux couleurs de VigiTrail (vert forêt, orange balise). */
+@font-face { font-family: 'Inter'; src: url(fonts/inter.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'Inter'; src: url(fonts/inter-italic.woff2) format('woff2'); font-weight: 100 900; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Bricolage'; src: url(fonts/bricolage.woff2) format('woff2'); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: 'JetBrains Mono'; src: url(fonts/jetbrains-mono.woff2) format('woff2'); font-weight: 100 800; font-display: swap; }
+
+:root {
+  --night: #10251a; --night2: #163222; --night3: #1f412d;
+  --ink: #15241b; --ink2: #3a4a40; --muted: #6b786f;
+  --paper: #f3f6f0; --card: #ffffff; --line: #dfe7dc; --line2: #ebf0e8;
+  --accent: #e8920f; --accent2: #f2a71b; --accent-soft: #fdf3e0; --accent-ink: #8f5205;
+  --ok: #0f9d68; --ok-soft: #e7f6ef; --warn: #b8730b; --warn-soft: #fdf3e2; --info: #2e64d0; --info-soft: #eaf0fc;
+  --side: 286px;
+  --display: 'Bricolage', 'Inter', system-ui, sans-serif;
+  --sans: 'Inter', -apple-system, 'Segoe UI', system-ui, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+  --dots: radial-gradient(circle, rgba(242, 167, 27, .5) 1.15px, transparent 1.7px);
+  font-family: var(--sans); font-size: 16px; line-height: 1.65; color: var(--ink);
+  font-feature-settings: 'cv11', 'ss01', 'ss03';
+  -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+body { margin: 0; background: var(--paper); }
+a { color: var(--accent-ink); text-underline-offset: 3px; }
+::selection { background: var(--accent); color: #fff; }
+
+/* ───────── Barre latérale */
+nav.toc { position: fixed; inset: 0 auto 0 0; width: var(--side); overflow-y: auto; padding: 30px 18px 30px 22px;
+  background: var(--night); color: #c6d3ca; font-size: 14px; z-index: 5; }
+nav.toc::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 200px; background: var(--dots); background-size: 12px 12px;
+  -webkit-mask-image: linear-gradient(160deg, #000 0%, transparent 70%); mask-image: linear-gradient(160deg, #000 0%, transparent 70%); opacity: .5; pointer-events: none; }
+.npx { display: block; width: 33%; line-height: 0; position: relative; --npx-ink: #fff; --npx-dot: #ff3b30; --npx-outline: #ff6a5c; }
+.npx svg { width: 100%; height: auto; display: block; overflow: visible; }
+nav.toc .npx { margin: 4px 0 16px; }
+.cover .npx { width: 150px; margin-bottom: 22px; }
+.logo img { width: 38px; height: 38px; border-radius: 50%; flex: none; align-self: center; box-shadow: 0 0 0 2px rgba(242, 167, 27, .55); }
+.logo small { font: 500 11px var(--mono); color: #7d8291; letter-spacing: .06em; margin-left: 6px; }
+.logo { display: flex; gap: 11px; align-items: baseline; font: 800 26px/1 var(--display); letter-spacing: -.02em; color: #fff; position: relative; }
+.logo i { width: 30px; height: 30px; border-radius: 9px; flex: none; position: relative; overflow: hidden;
+  background: linear-gradient(135deg, var(--accent2), var(--accent) 55%, #a4472a); box-shadow: 0 4px 14px rgba(242, 167, 27, .4); }
+.logo i::after { content: ''; position: absolute; inset: 0; background: radial-gradient(circle, rgba(255,255,255,.7) 1.3px, transparent 1.8px); background-size: 6px 6px; -webkit-mask-image: linear-gradient(135deg, transparent 30%, #000); mask-image: linear-gradient(135deg, transparent 30%, #000); }
+nav.toc .sub { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: #7d8291; margin: 6px 0 26px 0; position: relative; }
+nav.toc ol { list-style: none; padding: 0; margin: 0; position: relative; }
+nav.toc a { display: flex; gap: 12px; align-items: baseline; padding: 6px 10px; border-radius: 8px; color: #c2c6cf; text-decoration: none; transition: background .15s, color .15s; }
+nav.toc a .k { font: 600 11px var(--mono); color: #5f6575; width: 18px; flex: none; }
+nav.toc a:hover { background: var(--night2); color: #fff; }
+nav.toc a.on { background: var(--night3); color: #fff; box-shadow: inset 3px 0 0 var(--accent); }
+nav.toc a.on .k { color: var(--accent); }
+nav.toc .pdf { display: flex; align-items: center; gap: 10px; margin-top: 26px; padding: 12px 14px; border-radius: 10px; background: var(--night2);
+  border: 1px solid #3a3a42; color: #fff; text-decoration: none; font-weight: 600; font-size: 13.5px; }
+nav.toc .pdf b { font: 700 10px var(--mono); background: var(--accent); color: #fff; padding: 3px 6px; border-radius: 5px; }
+nav.toc .pdf:hover { border-color: var(--accent); }
+
+main { margin-left: var(--side); }
+.wrap { max-width: 980px; margin: 0 auto; padding: 0 56px; }
+
+/* ───────── Couverture */
+.cover { position: relative; overflow: hidden; background: var(--night); color: #fff; padding: 88px 0 0; }
+.cover::before { content: ''; position: absolute; inset: 0; background: var(--dots); background-size: 16px 16px;
+  -webkit-mask-image: radial-gradient(ellipse 60% 70% at 88% 18%, #000 0%, transparent 70%); mask-image: radial-gradient(ellipse 60% 70% at 88% 18%, #000 0%, transparent 70%); }
+.cover::after { content: ''; position: absolute; width: 760px; height: 760px; right: -220px; top: -320px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(242, 167, 27, .30), rgba(242, 167, 27, 0) 65%); pointer-events: none; }
+.cover .wrap { position: relative; z-index: 1; }
+.cover > .wrap > .logo, .cover > .wrap > .npx { display: none; }
+.cover .kicker { display: inline-flex; gap: 10px; align-items: center; font: 600 12px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--accent2); margin-top: 42px; }
+.cover .kicker::before { content: ''; width: 28px; height: 2px; background: currentColor; }
+.cover h1 { font: 800 clamp(46px, 6.4vw, 82px)/0.98 var(--display); letter-spacing: -.035em; margin: 18px 0 22px; max-width: 760px; }
+.cover h1 em { font-style: normal; color: transparent; background: linear-gradient(100deg, var(--accent2), var(--accent) 60%, #ffc65c); -webkit-background-clip: text; background-clip: text; }
+.cover p.intro { font-size: 19px; line-height: 1.55; color: #b9bdc8; max-width: 600px; margin: 0; }
+.cover .facts { display: flex; flex-wrap: wrap; gap: 10px; margin: 30px 0 0; padding: 0; list-style: none; }
+.cover .facts li { border: 1px solid #2c313d; background: rgba(255,255,255,.03); border-radius: 999px; padding: 7px 14px; font-size: 13.5px; color: #d6d9e0; }
+.cover .facts b { color: #fff; font-family: var(--display); font-size: 15px; margin-right: 4px; }
+.cover .meta { margin-top: 22px; font: 500 12px var(--mono); color: #6f7584; letter-spacing: .04em; }
+.cover .meta a { color: var(--accent2); }
+.cover .hero { position: relative; z-index: 1; margin: 56px auto 0; max-width: 1100px; padding: 0 40px; }
+.cover .hero img { display: block; width: 100%; border-radius: 14px 14px 0 0; border: 1px solid #2c313d; border-bottom: 0;
+  box-shadow: 0 -10px 60px rgba(242, 167, 27, .16), 0 30px 80px rgba(0,0,0,.6); }
+
+/* ───────── Chapitres */
+section.ch { padding: 84px 0 8px; }
+.ch-head { position: relative; margin-bottom: 30px; padding-bottom: 26px; border-bottom: 1px solid var(--line); }
+.ch-head .num { position: absolute; right: -6px; top: -42px; font: 800 150px/1 var(--display); letter-spacing: -.06em; color: transparent;
+  -webkit-text-stroke: 1.5px #d6e0d2; user-select: none; pointer-events: none; }
+.ch-head .kicker { display: inline-flex; gap: 10px; align-items: center; font: 600 12px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--accent); }
+.ch-head .kicker::before { content: ''; width: 22px; height: 2px; background: currentColor; }
+h2 { position: relative; font: 800 42px/1.06 var(--display); letter-spacing: -.03em; margin: 10px 0 12px; max-width: 760px; }
+h2 .n { display: none; }
+.ch-head .lead { position: relative; font-size: 18.5px; line-height: 1.55; color: var(--ink2); margin: 0; max-width: 680px; }
+h3 { font: 700 23px/1.2 var(--display); letter-spacing: -.015em; margin: 44px 0 12px; display: flex; align-items: center; gap: 12px; }
+h3::before { content: ''; width: 9px; height: 9px; border-radius: 3px; background: var(--accent); flex: none; transform: rotate(45deg); }
+h4 { font: 700 17px/1.35 var(--display); margin: 0 0 6px; }
+p { margin: 12px 0; }
+ul { padding-left: 20px; }
+ul li { margin: 5px 0; }
+ul li::marker { color: var(--accent); }
+code { font: 500 .88em var(--mono); background: #e8efe4; border-radius: 5px; padding: 2px 6px; color: var(--accent-ink); }
+kbd { font: 600 12.5px var(--mono); background: #fff; border: 1px solid #d8d2c7; border-bottom-width: 3px; border-radius: 6px; padding: 1px 7px; color: var(--ink); }
+.ui { font-weight: 600; font-size: .9em; white-space: nowrap; background: var(--night); color: #fff; border-radius: 6px; padding: 2px 8px; }
+
+/* ───────── Captures */
+figure.shot { margin: 26px 0 0; }
+figure.shot .frame { position: relative; border-radius: 12px; overflow: hidden; background: var(--night);
+  box-shadow: 0 0 0 1px rgba(15,17,21,.9), 0 2px 4px rgba(15,17,21,.08), 0 18px 44px -12px rgba(15,17,21,.35); }
+figure.shot.chrome .frame { padding-top: 30px; }
+figure.shot.chrome .frame::before { content: ''; position: absolute; top: 11px; left: 14px; width: 9px; height: 9px; border-radius: 50%;
+  background: #ff5f57; box-shadow: 15px 0 #febc2e, 30px 0 #28c840; }
+figure.shot.chrome .frame::after { content: 'npixels75.github.io/trc-sentinel'; position: absolute; top: 7px; left: 50%; transform: translateX(-50%);
+  font: 500 10.5px/16px var(--mono); color: #7d8291; background: var(--night2); padding: 0 40px; border-radius: 5px; }
+figure.shot .inner { position: relative; }
+figure.shot img { display: block; width: 100%; height: auto; }
+figure.shot.narrow { max-width: 430px; }
+/* panneaux très hauts : bornés en hauteur (largeur déduite du ratio --r de la capture) */
+figure.shot.narrow .frame { max-width: calc(1150px * var(--r, 9)); }
+figure.shot.mid { max-width: 660px; }
+figure.shot figcaption { font-size: 13.5px; color: var(--muted); margin-top: 10px; padding-left: 12px; border-left: 2px solid var(--accent); }
+.mk { position: absolute; transform: translate(-68%, -58%); width: 26px; height: 26px; border-radius: 50%;
+  background: var(--accent); color: #fff; font: 800 12.5px/26px var(--sans); text-align: center;
+  box-shadow: 0 0 0 2.5px #fff, 0 3px 10px rgba(0,0,0,.45); z-index: 2; }
+.box-mk { position: absolute; border: 2px solid var(--accent); border-radius: 6px; box-shadow: 0 0 0 3px rgba(232, 146, 15,.25); z-index: 1; pointer-events: none; }
+
+.shot-row { display: grid; grid-template-columns: minmax(0, 430px) 1fr; gap: 34px; align-items: start; }
+ol.legend { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 4px 26px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); font-size: 14.5px; line-height: 1.5; }
+.shot-row ol.legend, ol.legend.one { grid-template-columns: 1fr; margin-top: 26px; }
+ol.legend li { display: flex; gap: 12px; align-items: baseline; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+ol.legend b.n { flex: none; width: 23px; height: 23px; border-radius: 50%; background: var(--accent); color: #fff; font: 800 11.5px/23px var(--sans); text-align: center; transform: translateY(-1px); }
+
+/* ───────── Étapes */
+.steps { counter-reset: s; list-style: none; padding: 0; margin: 22px 0; display: grid; gap: 10px; }
+.steps > li { counter-increment: s; position: relative; padding: 16px 20px 16px 66px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.steps > li::before { content: counter(s, decimal-leading-zero); position: absolute; left: 18px; top: 14px; font: 800 22px/1 var(--display); color: var(--accent); letter-spacing: -.03em; }
+
+.quick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; margin: 26px 0; background: var(--night); border-radius: 16px; overflow: hidden; position: relative; }
+.quick div { position: relative; padding: 22px 18px 20px; color: #d6d9e0; font-size: 14px; line-height: 1.4; border-right: 1px solid #262a34; }
+.quick div:last-child { border: 0; }
+.quick b { display: block; font: 800 34px/1 var(--display); color: var(--accent); margin-bottom: 10px; letter-spacing: -.04em; }
+.quick div:not(:last-child)::after { content: '→'; position: absolute; right: -9px; top: 26px; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 11px; line-height: 18px; text-align: center; z-index: 1; }
+
+/* ───────── Encadrés */
+.call { position: relative; border-radius: 12px; padding: 16px 20px 16px 62px; margin: 22px 0; font-size: 15px; line-height: 1.55; border: 1px solid transparent; }
+.call::before { position: absolute; left: 18px; top: 15px; width: 28px; height: 28px; border-radius: 8px; color: #fff; font: 800 15px/28px var(--sans); text-align: center; }
+.call b:first-child { display: block; font: 700 15.5px var(--display); margin-bottom: 3px; }
+.call.tip { background: var(--ok-soft); border-color: #c9ebda; } .call.tip::before { content: '✓'; background: var(--ok); }
+.call.warn { background: var(--warn-soft); border-color: #f3dfb6; } .call.warn::before { content: '!'; background: var(--warn); }
+.call.info { background: var(--info-soft); border-color: #d2def7; } .call.info::before { content: 'i'; background: var(--info); font-family: Georgia, serif; font-style: italic; }
+
+.grid { display: grid; gap: 22px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); margin-top: 24px; }
+.grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.grid figure.shot { margin: 0; }
+
+/* ───────── Tableaux */
+.tbl { margin: 22px 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--card); }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--line2); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+th { background: var(--night); color: #c6d3ca; font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .1em; }
+td:first-child { font-weight: 600; }
+tr:nth-child(odd):not(:first-child) td { background: #f8faf6; }
+
+dl.gloss { display: grid; grid-template-columns: 190px 1fr; gap: 0; margin: 22px 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+dl.gloss dt, dl.gloss dd { padding: 12px 16px; border-bottom: 1px solid var(--line2); margin: 0; }
+dl.gloss dt { font: 700 15px var(--display); color: var(--accent-ink); background: #f8faf6; }
+dl.gloss dd { color: var(--ink2); }
+
+.faq-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 10px; }
+.faq-list > div { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
+.faq-list h4::before { content: 'Q'; display: inline-block; font: 800 12px/20px var(--mono); width: 20px; text-align: center; border-radius: 5px; background: var(--accent); color: #fff; margin-right: 9px; transform: translateY(-1px); }
+.faq-list p { margin: 4px 0 0; font-size: 14.5px; color: var(--ink2); }
+
+footer.end { margin: 90px 0 0; background: var(--night); color: #8b90a0; position: relative; overflow: hidden; }
+footer.end::before { content: ''; position: absolute; inset: 0; background: var(--dots); background-size: 14px 14px; -webkit-mask-image: linear-gradient(90deg, transparent 40%, #000); mask-image: linear-gradient(90deg, transparent 40%, #000); opacity: .6; }
+footer.end .wrap { position: relative; padding-top: 46px; padding-bottom: 46px; display: flex; justify-content: space-between; align-items: center; gap: 20px; font-size: 13px; }
+
+@media screen and (max-width: 1000px) {
+  .cover > .wrap > .logo { display: flex; }
+  .cover > .wrap > .npx { display: block; }
+  nav.toc { display: none; }
+  main { margin-left: 0; }
+  .wrap { padding: 0 20px; }
+  .shot-row, .faq-list, .grid.two { grid-template-columns: 1fr; }
+  .quick, .grid.four { grid-template-columns: repeat(2, 1fr); }
+  .quick div::after { display: none; }
+  .ch-head .num { font-size: 96px; top: -20px; }
+  h2 { font-size: 32px; }
+  .cover .hero { padding: 0 16px; }
+}
+
+/* ───────── Impression / PDF */
+@media print {
+  @page { size: A4; margin: 15mm 14mm 17mm; }
+  @page :first { margin: 0; }
+  :root { font-size: 9.6pt; line-height: 1.55; }
+  section.ch { font-size: 9.6pt; }
+  h2 { font-size: 30pt; }
+  .ch-head { margin-bottom: 18px; padding-bottom: 16px; }
+  .ch-head .lead { font-size: 12pt; }
+  h3 { margin-top: 26px; font-size: 15pt; }
+  figure.shot { margin-top: 16px; }
+  figure.shot .frame { max-width: calc(860px * var(--r, 9)); } /* jamais plus haut qu'une page */
+  figure.shot.narrow .frame { max-width: calc(700px * var(--r, 9)); }
+  figure.shot.narrow { max-width: 300px; }
+  .shot-row { grid-template-columns: 300px 1fr; gap: 24px; }
+  .shot-row.tall { grid-template-columns: 220px 1fr; }
+  .shot-row.tall figure.shot.narrow { max-width: 220px; }
+  .steps > li { padding: 10px 14px 10px 54px; }
+  .steps > li::before { top: 9px; font-size: 18px; }
+  ol.legend li { padding: 5px 0; }
+  .call { margin: 14px 0; padding: 11px 16px 11px 54px; }
+  .call::before { top: 10px; left: 15px; }
+  body { background: #fff; }
+  nav.toc, .noprint { display: none !important; }
+  main { margin: 0; }
+  .wrap { padding: 0; max-width: none; }
+  .cover { height: 297mm; padding-top: 28mm; break-after: page; }
+  .cover .wrap { padding: 0 18mm; }
+  .cover h1 { font-size: 58pt; }
+  .cover > .wrap > .logo { display: flex; font-size: 30pt; }
+  .cover > .wrap > .npx { display: block; }
+  .cover::after { display: none; }
+  .cover::before { display: none; }
+  .cover { background: radial-gradient(ellipse 80% 45% at 95% 0%, rgba(242, 167, 27, .38), rgba(242, 167, 27, 0) 70%), var(--night); }
+  .cover h1 em { color: var(--accent); background: none; }
+  .cover .hero { position: absolute; left: 18mm; right: 18mm; bottom: 0; margin: 0; padding: 0; max-width: none; }
+  .cover .hero img { box-shadow: none; }
+  section.ch { break-before: page; padding-top: 6mm; }
+  .ch-head .num { font-size: 120pt; top: -24px; }
+  figure.shot, .call, .tbl, .steps > li, ol.legend li, .faq-list > div, .quick, dl.gloss { break-inside: avoid; }
+  h2, h3, .ch-head { break-after: avoid; }
+  .ch-head { break-inside: avoid; }
+  .grid.two > div { break-inside: avoid; }
+  figure.shot .frame { box-shadow: 0 0 0 1px rgba(15,17,21,.9); }
+  .mk, .box-mk { box-shadow: none !important; filter: none !important; } /* ombre rendue en carré noir dans le PDF */
+  footer.end { display: none; }
+  a { color: inherit; text-decoration: none; }
+}
+
+
+/* ───────── Captures de téléphone : cadre arrondi, largeur d'un écran */
+figure.shot.phone { max-width: 300px; }
+figure.shot.phone .frame { border-radius: 30px; padding: 9px; background: var(--night);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 18px 44px -12px rgba(15,17,21,.45); }
+figure.shot.phone .inner { border-radius: 22px; overflow: hidden; }
+figure.shot.phone .mk { transform: translate(-50%, -50%); }
+.grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.grid figure.shot.phone { max-width: none; }
+.shot-row.phone-row { grid-template-columns: 300px 1fr; }
+.swatch { display: inline-block; width: 26px; height: 5px; border-radius: 3px; vertical-align: middle; margin-right: 8px; }
+.swatch.dash { background: repeating-linear-gradient(90deg, var(--c) 0 7px, transparent 7px 12px) !important; }
+@media screen and (max-width: 1000px) {
+  .shot-row.phone-row { grid-template-columns: 1fr; }
+  figure.shot.phone { margin-left: auto; margin-right: auto; }
+  .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .grid.three figure.shot.phone .frame { padding: 5px; border-radius: 18px; }
+  .grid.three figure.shot.phone .inner { border-radius: 13px; }
+  .grid.three .mk { transform: translate(-50%, -50%) scale(.72); }
+}
+@media print {
+  figure.shot.phone { max-width: 230px; }
+  .shot-row.phone-row { grid-template-columns: 230px 1fr; }
+  figure.shot.phone .frame { box-shadow: 0 0 0 1px rgba(0,0,0,.6); }
+  .grid.three figure.shot.phone { max-width: none; }
+}
+</style>
+</head>
+<body>
+<nav class="toc" aria-label="Sommaire">
+  <a class="npx" href="https://www.npixels.be" target="_blank" rel="noopener"><svg class="npx-logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 -790 5987 830" role="img" aria-label="NPIXELS" data-delay="600" data-loop="30" style="overflow:visible"><title>NPIXELS</title><g class="npx-l" transform="translate(0 0)"><path transform="scale(1 -1)" d="M693 265V750H919V0H627L290 500V0H65V750H366Z" style="fill:var(--npx-ink,#0e0e0e);stroke:var(--npx-outline,#d2483e);stroke-opacity:0;stroke-width:1.2" vector-effect="non-scaling-stroke"/></g><g class="npx-l" transform="translate(1008 0)"><path transform="scale(1 -1)" d="M494 750Q592 750 662.5 717.0Q733 684 770.0 624.5Q807 565 807 484Q807 404 770.0 344.0Q733 284 662.5 251.0Q592 218 494 218H298V0H65V750ZM298 402H479Q523 402 547.5 424.0Q572 446 572 484Q572 524 547.5 545.0Q523 566 479 566H298Z" style="fill:var(--npx-ink,#0e0e0e);stroke:var(--npx-outline,#d2483e);stroke-opacity:0;stroke-width:1.2" vector-effect="non-scaling-stroke"/></g><g class="npx-l" transform="translate(1858 0)"><path transform="scale(1 -1)" d="M65 750H298V0H65Z" style="fill:var(--npx-ink,#0e0e0e);stroke:var(--npx-outline,#d2483e);stroke-opacity:0;stroke-width:1.2" vector-effect="non-scaling-stroke"/></g><g class="npx-l" transform="translate(2245 0)"><path transform="scale(1 -1)" d="M593 390 909 0H622L447 230L270 0H-12L306 390L8 750H299L451 551L601 750H888Z" style="fill:var(--npx-ink,#0e0e0e);stroke:var(--npx-outline,#d2483e);stroke-opacity:0;stroke-width:1.2" vector-effect="non-scaling-stroke"/></g><g class="npx-l" transform="translate(3166 0)"><path transform="scale(1 -1)" d="M720 457V293H309L291 186H755V0H44L100 375L44 750H750V564H291L309 457Z" style="fill:var(--npx-ink,#0e0e0e);stroke:var(--npx-outline,#d2483e);stroke-opacity:0;stroke-width:1.2" vector-effect="non-scaling-stroke"/></g><g class="npx-l" transform="translate(3994 0)"><path transform="scale(1 -1)" d="M298 750V207H752V0H65V750Z" style="fill:var(--npx-ink,#0e0e0e);stroke:var(--npx-outline,#d2483e);stroke-opacity:0;stroke-width:1.2" vector-effect="non-scaling-stroke"/></g><g class="npx-l" transform="translate(4791 0)"><path transform="scale(1 -1)" d="M36 246H272Q276 220 297.5 200.5Q319 181 356.0 170.5Q393 160 443 160Q512 160 550.5 176.0Q589 192 589 225Q589 248 567.0 262.5Q545 277 480 282L348 293Q186 305 113.5 363.5Q41 422 41 521Q41 602 88.0 656.5Q135 711 219.0 739.0Q303 767 417 767Q527 767 612.5 736.0Q698 705 748.5 648.5Q799 592 804 517H568Q564 539 545.5 555.5Q527 572 493.0 581.0Q459 590 412 590Q350 590 313.5 575.0Q277 560 277 530Q277 508 298.5 494.0Q320 480 378 475L523 463Q631 455 697.5 429.5Q764 404 794.0 360.5Q824 317 824 251Q824 171 776.0 110.5Q728 50 641.5 16.5Q555 -17 439 -17Q320 -17 230.0 16.0Q140 49 89.0 108.5Q38 168 36 246Z" style="fill:var(--npx-ink,#0e0e0e);stroke:var(--npx-outline,#d2483e);stroke-opacity:0;stroke-width:1.2" vector-effect="non-scaling-stroke"/></g><g class="npx-sq" transform="translate(5830.0 -115.0)"><rect x="-115.0" y="-115.0" width="230" height="230" style="fill:var(--npx-dot,#e62828)"/></g></svg></a>
+  <div class="logo"><img src="../icons/logo.png" alt="" />VigiTrail</div>
+  <div class="sub">Guide de l'utilisateur</div>
+  <ol id="toc"></ol>
+  <a class="pdf" href="manuel-vigitrail.pdf" download><b>PDF</b> Télécharger le guide</a>
+</nav>
+<main>
+
+<header class="cover">
+  <div class="wrap">
+    <a class="npx" href="https://www.npixels.be" target="_blank" rel="noopener"><svg class="npx-logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 -790 5987 830" role="img" aria-label="NPIXELS" data-delay="600" data-loop="30" style="overflow:visible"><title>NPIXELS</title><g class="npx-l" transform="translate(0 0)"><path transform="scale(1 -1)" d="M693 265V750H919V0H627L290 500V0H65V750H366Z" style="fill:var(--npx-ink,#0e0e0e);stroke:var(--npx-outline,#d2483e);stroke-opacity:0;stroke-width:1.2" vector-effect="non-scaling-stroke"/></g><g class="npx-l" transform="translate(1008 0)"><path transform="scale(1 -1)" d="M494 750Q592 750 662.5 717.0Q733 684 770.0 624.5Q807 565 807 484Q807 404 770.0 344.0Q733 284 662.5 251.0Q592 218 494 218H298V0H65V750ZM298 402H479Q523 402 547.5 424.0Q572 446 572 484Q572 524 547.5 545.0Q523 566 479 566H298Z" style="fill:var(--npx-ink,#0e0e0e);stroke:var(--npx-outline,#d2483e);stroke-opacity:0;stroke-width:1.2" vector-effect="non-scaling-stroke"/></g><g class="npx-l" transform="translate(1858 0)"><path transform="scale(1 -1)" d="M65 750H298V0H65Z" style="fill:var(--npx-ink,#0e0e0e);stroke:var(--npx-outline,#d2483e);stroke-opacity:0;stroke-width:1.2" vector-effect="non-scaling-stroke"/></g><g class="npx-l" transform="translate(2245 0)"><path transform="scale(1 -1)" d="M593 390 909 0H622L447 230L270 0H-12L306 390L8 750H299L451 551L601 750H888Z" style="fill:var(--npx-ink,#0e0e0e);stroke:var(--npx-outline,#d2483e);stroke-opacity:0;stroke-width:1.2" vector-effect="non-scaling-stroke"/></g><g class="npx-l" transform="translate(3166 0)"><path transform="scale(1 -1)" d="M720 457V293H309L291 186H755V0H44L100 375L44 750H750V564H291L309 457Z" style="fill:var(--npx-ink,#0e0e0e);stroke:var(--npx-outline,#d2483e);stroke-opacity:0;stroke-width:1.2" vector-effect="non-scaling-stroke"/></g><g class="npx-l" transform="translate(3994 0)"><path transform="scale(1 -1)" d="M298 750V207H752V0H65V750Z" style="fill:var(--npx-ink,#0e0e0e);stroke:var(--npx-outline,#d2483e);stroke-opacity:0;stroke-width:1.2" vector-effect="non-scaling-stroke"/></g><g class="npx-l" transform="translate(4791 0)"><path transform="scale(1 -1)" d="M36 246H272Q276 220 297.5 200.5Q319 181 356.0 170.5Q393 160 443 160Q512 160 550.5 176.0Q589 192 589 225Q589 248 567.0 262.5Q545 277 480 282L348 293Q186 305 113.5 363.5Q41 422 41 521Q41 602 88.0 656.5Q135 711 219.0 739.0Q303 767 417 767Q527 767 612.5 736.0Q698 705 748.5 648.5Q799 592 804 517H568Q564 539 545.5 555.5Q527 572 493.0 581.0Q459 590 412 590Q350 590 313.5 575.0Q277 560 277 530Q277 508 298.5 494.0Q320 480 378 475L523 463Q631 455 697.5 429.5Q764 404 794.0 360.5Q824 317 824 251Q824 171 776.0 110.5Q728 50 641.5 16.5Q555 -17 439 -17Q320 -17 230.0 16.0Q140 49 89.0 108.5Q38 168 36 246Z" style="fill:var(--npx-ink,#0e0e0e);stroke:var(--npx-outline,#d2483e);stroke-opacity:0;stroke-width:1.2" vector-effect="non-scaling-stroke"/></g><g class="npx-sq" transform="translate(5830.0 -115.0)"><rect x="-115.0" y="-115.0" width="230" height="230" style="fill:var(--npx-dot,#e62828)"/></g></svg></a>
+    <div class="logo"><img src="../icons/logo.png" alt="" />VigiTrail</div>
+    <div class="kicker">Guide de l'utilisateur</div>
+    <h1>Vos sentiers, <em>du terrain au bureau</em>.</h1>
+    <p class="intro">Cartographier les sentiers, signaler ce qui ne va pas, suivre les travaux et les inspections, seul ou en équipe, même sans réseau.</p>
+    <ul class="facts"><li><b>17</b>chapitres</li><li><b>34</b>captures annotées</li><li><b>2</b>formats : téléphone et ordinateur</li><li><b>0</b>installation</li></ul>
+    <div class="meta">Édition du 18 décembre 2026 · version 0.39 de l'app<span class="noprint"> · <a href="manuel-vigitrail.pdf" download>Version PDF</a> · <a href="../">Ouvrir VigiTrail</a></span></div>
+  </div>
+  <div class="hero"><img src="img/pc-accueil.jpg" alt="VigiTrail sur ordinateur : la carte des sentiers et le tableau de bord" /></div>
+</header>
+<div class="wrap">
+
+<!-- ───────────────────────── 1 -->
+<section class="ch" id="bienvenue">
+<h2><span class="n">01</span> Bienvenue</h2>
+<p class="lead">Ce que fait VigiTrail, et ce qu'il vous faut pour commencer.</p>
+
+<p><b>VigiTrail</b> sert à gérer un réseau de sentiers. Sur le terrain, vous signalez un arbre tombé, une passerelle abîmée ou un balisage effacé, avec une photo et sa position exacte. Au bureau, vous voyez ce qui est à faire, en retard ou à inspecter, et vous organisez les travaux.</p>
+<ul>
+  <li><b>Sentiers</b> : tracés sur la carte ou enregistrés en marchant, avec leur difficulté, leur état, leur sens et leur profil d'altitude.</li>
+  <li><b>Points</b> : problèmes, tâches, photos et points d'intérêt, avec photos annotées et notes vocales.</li>
+  <li><b>Ouvrages</b> : passerelles, panneaux, escaliers… et leurs inspections régulières.</li>
+  <li><b>Organisation</b> : calendrier des travaux, heures passées, projets, checklists de tournée, rapport imprimable.</li>
+  <li><b>Sur le terrain</b> : position suivie, alertes à l'approche d'un problème, fonctionnement sans réseau.</li>
+</ul>
+
+<h3>Ce qu'il vous faut</h3>
+<ul>
+  <li>Un <b>téléphone</b> (iPhone ou Android) ou un <b>ordinateur</b> avec un navigateur récent : Safari, Chrome, Edge ou Firefox.</li>
+  <li>L'adresse de l'app : <a href="https://npixels75.github.io/trc-sentinel/">npixels75.github.io/trc-sentinel</a>. Ouvrez-la une première fois <b>avec du réseau</b>.</li>
+  <li>Pour travailler à plusieurs : un compte, créé par la personne qui gère l'app (chapitre 13). Sans compte, tout fonctionne, mais les données restent sur l'appareil.</li>
+</ul>
+
+<h3>Installer l'app sur le téléphone</h3>
+<ol class="steps">
+  <li><b>iPhone</b> : ouvrez l'adresse dans <b>Safari</b>, touchez <span class="ui">Partager</span>, puis <span class="ui">Sur l'écran d'accueil</span>.</li>
+  <li><b>Android</b> : ouvrez l'adresse dans <b>Chrome</b>, touchez le menu <span class="ui">⋮</span>, puis <span class="ui">Installer l'application</span>.</li>
+  <li>Lancez ensuite VigiTrail depuis son icône, comme une app ordinaire.</li>
+</ol>
+<div class="call warn"><b>Toujours la même porte d'entrée</b>L'app installée et le navigateur peuvent garder des données séparées. Choisissez l'une ou l'autre, et gardez-la.</div>
+
+<h3>Autoriser la localisation</h3>
+<p>Le téléphone demande l'autorisation la première fois que vous touchez <b>Ma position</b>. Acceptez-la, avec la <b>position exacte</b> : elle sert à vous situer, à placer un point là où vous êtes, à enregistrer un parcours et à vous prévenir à l'approche d'un problème.</p>
+
+<div class="call info"><b>Les exemples de ce guide</b>Les captures montrent un réseau fictif autour de La Roche-en-Ardenne. Les noms, les tracés et les photos sont inventés.</div>
+</section>
+
+<!-- ───────────────────────── 2 -->
+<section class="ch" id="ecran">
+<h2><span class="n">02</span> L'écran</h2>
+<p class="lead">La carte occupe tout l'écran ; les boutons et les fiches s'affichent par-dessus.</p>
+
+<h3>Sur téléphone</h3>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-accueil"><figcaption>L'écran d'accueil sur téléphone.</figcaption></figure>
+  <ol class="legend one">
+    <li><b class="n">1</b><span><b>Logo VigiTrail</b> : ouvre la fenêtre <b>À propos</b> (version, crédits, contact).</span></li>
+    <li><b class="n">2</b><span><b>Menu ⋯</b> : compte, import, export, rapport, thème, alertes, sauvegarde.</span></li>
+    <li><b class="n">3</b><span><b>Calques</b> : fond de carte (topographique ou OpenStreetMap) et éléments affichés.</span></li>
+    <li><b class="n">4</b><span><b>＋ et −</b> : zoomer. Deux doigts fonctionnent aussi.</span></li>
+    <li><b class="n">5</b><span><b>Liste</b> : tableau de bord, calendrier et listes de tous les éléments.</span></li>
+    <li><b class="n">6</b><span><b>＋</b> : ajouter un point, un sentier, un parcours ou un dessin.</span></li>
+    <li><b class="n">7</b><span><b>Ma position</b> : la carte se centre sur vous et vous suit.</span></li>
+  </ol>
+</div>
+
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-ajouter"><figcaption>Le bouton ＋ déplie les quatre façons d'ajouter.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Point</b> : problème, tâche, photo, point d'intérêt ou ouvrage (chapitres 04 et 08).</span></li>
+      <li><b class="n">2</b><span><b>Sentier</b> : dessiner un tracé sur la carte (chapitre 06).</span></li>
+      <li><b class="n">3</b><span><b>Mon parcours</b> : enregistrer un sentier en marchant (chapitre 07).</span></li>
+      <li><b class="n">4</b><span><b>Dessin</b> : zone, ligne, flèche ou texte (chapitre 11).</span></li>
+    </ol>
+  </div>
+  <figure class="shot phone" data-shot="tel-menu"><figcaption>Le menu ⋯ : compte, fichiers, thème et réglages.</figcaption></figure>
+</div>
+
+<h3>Ma position</h3>
+<p>Touchez <span class="ui">◎</span> : un point bleu vous situe, entouré d'un cercle qui montre la précision du GPS. En marchant, une flèche indique votre direction. Si vous déplacez la carte au doigt, elle arrête de vous suivre : touchez de nouveau <span class="ui">◎</span> pour reprendre.</p>
+
+<h3>Sur ordinateur</h3>
+<figure class="shot chrome" data-shot="pc-accueil"><figcaption>Sur ordinateur, le tableau de bord reste affiché à gauche et les boutons d'ajout sont en bas.</figcaption></figure>
+<ol class="legend">
+  <li><b class="n">1</b><span><b>Logo VigiTrail</b> : fenêtre À propos.</span></li>
+  <li><b class="n">2</b><span><b>Tableau de bord</b> : chiffres clés, signalements, calendrier, puis les listes.</span></li>
+  <li><b class="n">3</b><span><b>Menu ⋯</b>.</span></li>
+  <li><b class="n">4</b><span><b>Calques</b> et zoom.</span></li>
+  <li><b class="n">5</b><span><b>Point</b>, <b>Sentier</b>, <b>Dessin</b> et <b>Ma position</b>.</span></li>
+</ol>
+</section>
+
+<!-- ───────────────────────── 3 -->
+<section class="ch" id="fiches">
+<h2><span class="n">03</span> Les fiches et les listes</h2>
+<p class="lead">Chaque élément a sa fiche. Sur téléphone, elle s'ouvre en bas et laisse la carte visible.</p>
+
+<h3>Trois hauteurs sur téléphone</h3>
+<p>Touchez un sentier, un point, un ouvrage ou un dessin : sa fiche s'ouvre, <b>réduite</b>.</p>
+<div class="grid three">
+  <figure class="shot phone" data-shot="tel-point-reduit"><figcaption>Réduite : l'essentiel et les boutons utiles.</figcaption></figure>
+  <figure class="shot phone" data-shot="tel-sentier-profil" data-marks="off"><figcaption>Moyenne : la moitié de l'écran, par exemple pour le profil.</figcaption></figure>
+  <figure class="shot phone" data-shot="tel-point-fiche" data-marks="off"><figcaption>Haute : toute la fiche, pour remplir les champs.</figcaption></figure>
+</div>
+<ol class="legend">
+  <li><b class="n">1</b><span><b>Poignée</b> : touchez-la pour passer à la hauteur suivante, ou glissez-la.</span></li>
+  <li><b class="n">2</b><span><b>Titre</b> : glissez-le aussi pour changer de hauteur. <span class="ui">‹</span> ferme la fiche.</span></li>
+  <li><b class="n">3</b><span><b>Résumé</b> : type, priorité, état.</span></li>
+  <li><b class="n">4</b><span><b>Fiche</b> : ouvre la fiche complète.</span></li>
+</ol>
+<p>Glissez la fiche tout en bas pour la fermer. Pendant la saisie, la carte garde l'élément visible au-dessus de la fiche.</p>
+<div class="call warn"><b>Pensez à toucher Enregistrer</b>Sans cela, vos changements sont perdus à la fermeture. L'app demande une confirmation avant de les abandonner.</div>
+
+<h3>Le tableau de bord</h3>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-liste"><figcaption>Le tableau de bord, ouvert avec le bouton Liste.</figcaption></figure>
+  <div>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Chiffres clés</b> : à faire, en retard, critiques, ouvrages à inspecter, checklists dues, projets, heures du mois, longueur du réseau. Touchez une case pour filtrer la liste.</span></li>
+      <li><b class="n">2</b><span><b>Signalements</b> : nombre de problèmes signalés, par semaine (<b>S</b>) ou par mois (<b>M</b>).</span></li>
+      <li><b class="n">3</b><span><b>Calendrier des travaux</b> (chapitre 09).</span></li>
+    </ol>
+    <p>Plus bas, <b>Plus de statistiques</b> détaille les points par priorité et par catégorie, et les heures passées.</p>
+    <h4>Retrouver un élément</h4>
+    <p>Sous le tableau de bord, six onglets listent tout : <b>Points</b>, <b>Sentiers</b>, <b>Ouvrages</b>, <b>Projets</b>, <b>Checklists</b> et <b>Dessins</b>. Chacun a sa recherche ; les points se filtrent aussi par type et par statut, et se trient. Touchez une ligne pour ouvrir la fiche et centrer la carte.</p>
+  </div>
+</div>
+</section>
+
+<!-- ───────────────────────── 4 -->
+<section class="ch" id="points">
+<h2><span class="n">04</span> Signaler un problème ou une tâche</h2>
+<p class="lead">Un point marque un endroit précis : un problème, une tâche, une photo ou un point d'intérêt.</p>
+
+<h3>Placer le point</h3>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-placer"><figcaption>La barre du haut guide la pose du point.</figcaption></figure>
+  <div>
+    <ol class="steps">
+      <li>Touchez <span class="ui">＋</span>, puis <span class="ui">Point</span>.</li>
+      <li>Touchez la carte à l'endroit voulu, ou <span class="ui">Ma position</span> si vous y êtes.</li>
+      <li>Pour un équipement à surveiller, choisissez d'abord <span class="ui">Ouvrage</span> dans la barre (chapitre 08).</li>
+    </ol>
+    <ol class="legend one"><li><b class="n">1</b><span>La barre de pose : <b>Point</b> ou <b>Ouvrage</b>, <b>Ma position</b>, <b>Annuler</b>.</span></li></ol>
+    <p>Le sentier le plus proche est proposé s'il passe à moins de 60 m. Pour corriger l'endroit plus tard, faites glisser le marqueur, puis enregistrez.</p>
+  </div>
+</div>
+
+<h3>Remplir la fiche</h3>
+<div class="grid three">
+  <figure class="shot phone" data-shot="tel-point-fiche" data-marks="off"><figcaption>Type, titre, catégorie et priorité.</figcaption></figure>
+  <figure class="shot phone" data-shot="tel-point-fiche-2" data-marks="off"><figcaption>Date prévue, statut et heures passées.</figcaption></figure>
+  <figure class="shot phone" data-shot="tel-point-fiche-3" data-marks="off"><figcaption>Photos avant et après, notes vocales.</figcaption></figure>
+</div>
+<div class="tbl"><table>
+  <tr><th>Champ</th><th>À quoi il sert</th></tr>
+  <tr><td>Type</td><td><b>Problème</b>, <b>Tâche</b>, <b>Photo</b> ou <b>Point d'intérêt</b>. Seuls les problèmes et les tâches ont une priorité, un statut et des travaux.</td></tr>
+  <tr><td>Titre</td><td>Court et parlant, par exemple « Arbre en travers ».</td></tr>
+  <tr><td>Catégorie</td><td>Arbre tombé, Érosion, Eau / drainage, Boue, Balisage / panneau, Passerelle / structure, Végétation, Déchets, Autre.</td></tr>
+  <tr><td>Priorité</td><td><b>Critique</b>, <b>Haute</b>, <b>Moyenne</b> ou <b>Basse</b>. Elle donne la couleur du point sur la carte.</td></tr>
+  <tr><td>Date prévue</td><td>Place la tâche dans le calendrier (chapitre 09).</td></tr>
+  <tr><td>Statut</td><td><b>Nouveau</b>, <b>En cours</b>, <b>En attente</b>, <b>Terminé</b>.</td></tr>
+  <tr><td>Projet</td><td>Range la tâche dans un projet (chapitre 09).</td></tr>
+  <tr><td>Heures passées</td><td><span class="ui">＋ Ajouter du temps</span> : date, durée, nombre de personnes, qui a travaillé.</td></tr>
+  <tr><td>Sentier, description</td><td>Le sentier concerné et les détails utiles.</td></tr>
+</table></div>
+
+<h3>Photos avant et après</h3>
+<p>Les photos d'un problème ou d'une tâche se rangent en <b>avant</b> et <b>après</b> travaux. Le bouton <span class="ui">⇄</span> sur une vignette la déplace d'un groupe à l'autre. Quand vous passez une tâche à <b>Terminé</b> sans photo « après », l'app vous le rappelle : c'est la preuve de la réparation.</p>
+
+<h3>Ajouter une note vocale</h3>
+<ol class="steps">
+  <li>Dans la fiche, touchez <span class="ui">Ajouter une note vocale</span> et autorisez le micro.</li>
+  <li>Parlez, puis touchez <span class="ui">Terminer la note</span>. Une note dure 2 minutes au plus ; l'écran doit rester allumé.</li>
+  <li>Enregistrez la fiche. La note s'écoute depuis la fiche, sur tous les appareils de l'équipe.</li>
+</ol>
+</section>
+
+<!-- ───────────────────────── 5 -->
+<section class="ch" id="photos">
+<h2><span class="n">05</span> Photos et annotations</h2>
+<p class="lead">Une flèche ou un cercle sur la photo vaut mieux qu'un long texte.</p>
+
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-photo"><figcaption>Une photo ouverte en grand.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Fermer</b> la photo.</span></li>
+      <li><b class="n">2</b><span><b>Masquer</b> ou <b>Afficher</b> les annotations.</span></li>
+      <li><b class="n">3</b><span><b>Annoter</b> : passer en dessin.</span></li>
+    </ol>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-annoter"><figcaption>Le mode Annoter.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Outils</b> : Flèche, Cercle, Trait, Texte, Gomme.</span></li>
+      <li><b class="n">2</b><span><b>Couleurs</b> : rouge, jaune, blanc.</span></li>
+      <li><b class="n">3</b><span><b>↶ Défaire</b> le dernier ajout.</span></li>
+      <li><b class="n">4</b><span><b>Terminer</b>, puis enregistrez la fiche.</span></li>
+    </ol>
+  </div>
+</div>
+<ol class="steps">
+  <li>Touchez la photo dans la fiche, puis <span class="ui">Annoter</span>.</li>
+  <li>Choisissez un outil et une couleur. Glissez du départ vers la pointe pour une flèche ; touchez l'endroit où écrire pour un texte. Deux doigts permettent de zoomer.</li>
+  <li>Touchez <span class="ui">Terminer</span>, puis <span class="ui">Enregistrer</span> dans la fiche.</li>
+</ol>
+<div class="call tip"><b>La photo d'origine reste intacte</b>Les annotations sont posées par-dessus. Vous pouvez les reprendre, les masquer ou les effacer plus tard.</div>
+</section>
+
+<!-- ───────────────────────── 6 -->
+<section class="ch" id="sentiers">
+<h2><span class="n">06</span> Sentiers</h2>
+<p class="lead">Dessiner un tracé, le corriger, lui donner un sens et lire son profil d'altitude.</p>
+
+<p>Un sentier se crée de deux façons : en le <b>dessinant</b> sur la carte, ou en <b>marchant</b> avec Mon parcours (chapitre 07). Vous pouvez aussi importer un fichier GPX ou KML (chapitre 15).</p>
+
+<h3>Dessiner un sentier sur la carte</h3>
+<ol class="steps">
+  <li>Touchez <span class="ui">＋</span>, puis <span class="ui">Sentier</span>.</li>
+  <li>Touchez la carte point par point. <span class="ui">↶ Retirer</span> enlève le dernier point.</li>
+  <li>Touchez <span class="ui">✓ Terminer</span>, complétez la fiche, puis enregistrez.</li>
+</ol>
+
+<h3>La fiche d'un sentier</h3>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-sentier-reduit"><figcaption>Un sentier ouvert : fiche réduite.</figcaption></figure>
+  <div>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>D</b> marque le départ et <b>A</b> l'arrivée (ici une boucle : <b>D/A</b>).</span></li>
+      <li><b class="n">2</b><span><b>✏️ Tracé</b> : modifier le tracé.</span></li>
+      <li><b class="n">3</b><span><b>⇄ Sens</b> : inverser le sens.</span></li>
+      <li><b class="n">4</b><span><b>Profil</b> : fiche moyenne avec le profil d'altitude.</span></li>
+      <li><b class="n">5</b><span><b>Fiche</b> : tous les champs.</span></li>
+    </ol>
+    <p>Le résumé donne l'état, la longueur, la montée <b>↗</b> et la descente <b>↘</b>.</p>
+  </div>
+</div>
+<figure class="shot chrome" data-shot="pc-sentier"><figcaption>La fiche complète d'un sentier, sur ordinateur.</figcaption></figure>
+<ol class="legend">
+  <li><b class="n">1</b><span><b>En-tête</b> : nom du sentier ; <span class="ui">›</span> ferme la fiche.</span></li>
+  <li><b class="n">2</b><span><b>Type</b> : Sentier ou <b>Liaison</b> (tronçon qui relie deux sentiers).</span></li>
+  <li><b class="n">3</b><span><b>Difficulté</b> : elle donne la couleur du trait.</span></li>
+  <li><b class="n">4</b><span><b>Sens</b> : double sens ou sens unique, et <b>Inverser le sens</b>.</span></li>
+</ol>
+
+<h3>Comprendre les couleurs</h3>
+<div class="tbl"><table>
+  <tr><th>Trait sur la carte</th><th>Signification</th></tr>
+  <tr><td><span class="swatch" style="background:#16a34a"></span>Vert</td><td>Facile</td></tr>
+  <tr><td><span class="swatch" style="background:#2563eb"></span>Bleu</td><td>Moyen</td></tr>
+  <tr><td><span class="swatch" style="background:#dc2626"></span>Rouge</td><td>Difficile</td></tr>
+  <tr><td><span class="swatch" style="background:#111827"></span>Noir</td><td>Très difficile</td></tr>
+  <tr><td><span class="swatch dash" style="--c:#ea7a0c"></span>Orange, en pointillés</td><td>Liaison</td></tr>
+  <tr><td><span class="swatch dash" style="--c:#dc2626"></span>Couleur de la difficulté, en pointillés</td><td>Sentier fermé</td></tr>
+</table></div>
+<p>Un sentier à <b>sens unique</b> porte des flèches sur la carte. L'état <b>Travaux</b> se lit dans la fiche et dans la liste.</p>
+
+<h3>Modifier un tracé</h3>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-sentier-trace"><figcaption>Le tracé en modification : carrés (sommets) et ronds gris.</figcaption></figure>
+  <div>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>La barre</b> rappelle les gestes et compte les sommets.</span></li>
+      <li><b class="n">2</b><span><b>⇢ Prolonger</b> continue le sentier depuis son arrivée.</span></li>
+      <li><b class="n">3</b><span><b>≈ Simplifier</b> enlève les points inutiles.</span></li>
+      <li><b class="n">4</b><span><b>✓ Valider</b> garde les changements.</span></li>
+    </ol>
+    <ul>
+      <li>Faites glisser un <b>carré</b> pour le déplacer.</li>
+      <li>Touchez un <b>rond gris</b> pour ajouter un point.</li>
+      <li>Touchez un carré, puis <span class="ui">✕ Supprimer le sommet</span>.</li>
+    </ul>
+  </div>
+</div>
+
+<h3>Sens et profil d'altitude</h3>
+<p>Le profil se calcule à l'ouverture du sentier, avec du réseau. Il montre la montée, la descente, le point le plus haut et le plus bas. <b>Glissez le doigt sur la courbe</b> : un repère suit sur la carte. <span class="ui">⇄ Inverser le sens</span> échange le départ et l'arrivée et retourne le profil.</p>
+<div class="call warn"><b>Des estimations</b>Les altitudes viennent d'un modèle de terrain. Elles conviennent pour comparer des sentiers, pas pour une décision de sécurité.</div>
+</section>
+
+<!-- ───────────────────────── 7 -->
+<section class="ch" id="parcours">
+<h2><span class="n">07</span> Mon parcours</h2>
+<p class="lead">Enregistrer un sentier en le parcourant, du départ à l'arrivée.</p>
+
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-parcours"><figcaption>Un parcours en cours d'enregistrement.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Distance</b> parcourue, <b>durée</b> et état du GPS.</span></li>
+      <li><b class="n">2</b><span><b>❚❚</b> pause, <b>▶</b> reprise.</span></li>
+      <li><b class="n">3</b><span><b>Terminer</b> l'enregistrement.</span></li>
+    </ol>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-parcours-fin"><figcaption>À l'arrivée.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Créer le sentier</b> à partir du parcours. <b>Continuer</b> reprend la marche, <b>Abandonner</b> efface le parcours.</span></li>
+    </ol>
+  </div>
+</div>
+<ol class="steps">
+  <li>Au départ, touchez <span class="ui">＋</span>, puis <span class="ui">Mon parcours</span>.</li>
+  <li>Marchez avec <b>l'app ouverte et l'écran allumé</b>. L'app empêche l'écran de se mettre en veille quand le téléphone le permet.</li>
+  <li>À l'arrivée, touchez <span class="ui">Terminer</span>, puis <span class="ui">Créer le sentier</span>. Complétez la fiche et enregistrez.</li>
+</ol>
+<p>Vous pouvez ajouter des points et des ouvrages en route : l'enregistrement continue. Le tracé est nettoyé à la fin : les positions imprécises sont écartées et les zigzags du GPS lissés.</p>
+<div class="tbl"><table>
+  <tr><th>Situation</th><th>Ce qui se passe</th></tr>
+  <tr><td>L'écran s'éteint</td><td>Le suivi s'arrête. Si le téléphone se verrouille malgré l'app, réglez le verrouillage automatique sur « Jamais » pendant la sortie.</td></tr>
+  <tr><td>« GPS faible » ou « GPS perdu »</td><td>Les positions imprécises sont ignorées. Continuez : le suivi reprend seul au retour du signal.</td></tr>
+  <tr><td>Suivi coupé</td><td>Les deux bouts sont reliés en ligne droite. Corrigez ensuite avec <b>Modifier le tracé</b>.</td></tr>
+  <tr><td>App fermée en route</td><td>Rouvrez-la : elle propose de <b>Reprendre</b> ou de <b>Créer le sentier</b>.</td></tr>
+  <tr><td>Batterie</td><td>Le GPS et l'écran consomment beaucoup. Prenez une batterie externe pour une longue sortie.</td></tr>
+</table></div>
+</section>
+
+<!-- ───────────────────────── 8 -->
+<section class="ch" id="ouvrages">
+<h2><span class="n">08</span> Ouvrages et inspections</h2>
+<p class="lead">Les équipements à surveiller, et le rythme de leurs contrôles.</p>
+
+<p>Un <b>ouvrage</b> est une passerelle, un panneau, un escalier, une barrière, un caillebotis, une buse, un banc, un abri… Pour en ajouter un : <span class="ui">＋</span> › <span class="ui">Point</span> › <span class="ui">Ouvrage</span> dans la barre du haut, puis touchez la carte.</p>
+
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-ouvrage"><figcaption>La fiche d'un ouvrage.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Type d'ouvrage</b>.</span></li>
+      <li><b class="n">2</b><span><b>État</b> : Bon, À surveiller, Dégradé ou Dangereux.</span></li>
+      <li><b class="n">3</b><span><b>Inspections</b> : échéance, fréquence et historique.</span></li>
+    </ol>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-ouvrage-2"><figcaption>Le cadre Inspections.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Échéance</b> : à jour, bientôt, en retard ou jamais inspecté.</span></li>
+      <li><b class="n">2</b><span><b>Fréquence</b> des inspections.</span></li>
+      <li><b class="n">3</b><span><b>＋ Nouvelle inspection</b>.</span></li>
+      <li><b class="n">4</b><span><b>Créer une tâche</b> de réparation liée à l'ouvrage.</span></li>
+      <li><b class="n">5</b><span><b>Historique</b> : date, état constaté, inspecteur, observations.</span></li>
+    </ol>
+  </div>
+</div>
+
+<h3>Choisir la fréquence</h3>
+<p>Aucune, <b>Tous les mois</b>, tous les 3 mois, tous les 6 mois, tous les ans, tous les 2 ans, ou <b>Personnalisé…</b> : une ligne « Tous les [nombre] [jours, semaines, mois ou ans] » apparaît, par exemple toutes les 2 semaines.</p>
+<ul>
+  <li>L'ouvrage passe à <b>bientôt</b> 30 jours avant l'échéance, ou à mi-période si la fréquence est plus courte (3 jours avant pour une fréquence d'une semaine).</li>
+  <li>Il passe <b>en retard</b> dès que la date est dépassée. Un <b>!</b> le signale sur la carte, et il compte dans « À inspecter ».</li>
+</ul>
+
+<h3>Noter une inspection</h3>
+<ol class="steps">
+  <li>Ouvrez l'ouvrage, puis touchez <span class="ui">＋ Nouvelle inspection</span>.</li>
+  <li>Indiquez la date, l'inspecteur, l'état constaté et vos observations.</li>
+  <li>Touchez <span class="ui">Enregistrer l'inspection</span>, puis enregistrez la fiche. L'état de l'ouvrage se met à jour.</li>
+</ol>
+</section>
+
+<!-- ───────────────────────── 9 -->
+<section class="ch" id="travaux">
+<h2><span class="n">09</span> Organiser les travaux</h2>
+<p class="lead">Calendrier, heures passées et projets.</p>
+
+<h3>Le calendrier des travaux</h3>
+<div class="shot-row">
+  <figure class="shot mid" data-shot="pc-calendrier"><figcaption>Le tableau de bord sur ordinateur, avec le calendrier.</figcaption></figure>
+  <div>
+    <p>Une tâche avec une <b>date prévue</b> apparaît le jour prévu, avec une pastille de couleur. Les jours en retard sont encadrés en rouge, et le nombre de tâches en retard s'affiche sous le titre.</p>
+    <ul>
+      <li><b>P</b> colore les pastilles selon la <b>priorité</b>, <b>C</b> selon la <b>catégorie</b>.</li>
+      <li>Touchez un jour pour voir ses travaux ou en ajouter un.</li>
+      <li><span class="ui">‹</span> <span class="ui">›</span> changent de mois, <span class="ui">Aujourd'hui</span> y revient.</li>
+    </ul>
+    <p>Pour retrouver ces dates dans l'agenda du téléphone : <span class="ui">⋯</span> › <span class="ui">Exporter le calendrier (.ics)</span>. C'est une copie à un moment donné : exportez de nouveau après des changements.</p>
+  </div>
+</div>
+
+<h3>Heures passées</h3>
+<p>Dans la fiche d'une tâche, <span class="ui">＋ Ajouter du temps</span> enregistre la date, la durée, le nombre de personnes et qui a travaillé. Le total du mois est sur le tableau de bord ; le détail par mois et par sentier est dans <b>Plus de statistiques</b>.</p>
+
+<h3>Projets</h3>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-projet"><figcaption>Un projet : avancement, échéance et tâches.</figcaption></figure>
+  <div>
+    <p>Un <b>projet</b> regroupe des tâches sous une même échéance, par exemple « Réouverture de printemps ». Sa barre montre la part de tâches terminées et le total des heures.</p>
+    <ol class="steps">
+      <li>Dans l'onglet <b>Projets</b>, touchez <span class="ui">＋ Projet</span>.</li>
+      <li>Donnez un nom, une échéance et des notes.</li>
+      <li>Ajoutez des tâches : <span class="ui">＋ Nouvelle tâche</span> (à placer sur la carte) ou <span class="ui">Ajouter des tâches existantes</span>.</li>
+    </ol>
+  </div>
+</div>
+</section>
+
+<!-- ───────────────────────── 10 -->
+<section class="ch" id="checklists">
+<h2><span class="n">10</span> Checklists et tournées</h2>
+<p class="lead">Une liste de contrôles à refaire régulièrement, sur un sentier ou sur tout le réseau.</p>
+
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-checklist"><figcaption>Une checklist : ses tournées et ses points.</figcaption></figure>
+    <ol class="legend one"><li><b class="n">1</b><span><b>Commencer</b> une tournée, ou <b>Reprendre</b> celle en cours.</span></li></ol>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-tournee"><figcaption>Une tournée en cours.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Cochez</b> chaque point vérifié. Chaque case est enregistrée aussitôt.</span></li>
+      <li><b class="n">2</b><span><b>Triangle</b> : signaler un problème sur la carte pour ce point.</span></li>
+      <li><b class="n">3</b><span><b>Terminer</b> la tournée.</span></li>
+    </ol>
+  </div>
+</div>
+<ol class="steps">
+  <li>Dans l'onglet <b>Checklists</b>, touchez <span class="ui">＋ Checklist</span>.</li>
+  <li>Partez d'un modèle (<b>Tournée mensuelle</b>, <b>Ouverture de saison</b>, <b>Après tempête</b>) ou écrivez un point par ligne.</li>
+  <li>Choisissez la répétition et les sentiers concernés, puis enregistrez.</li>
+  <li>Sur place, ouvrez la checklist et touchez <span class="ui">Commencer</span>. Une tournée interrompue se reprend avec <span class="ui">Reprendre</span>.</li>
+</ol>
+<p>Une checklist due compte dans la case <b>Checklists</b> du tableau de bord, et son échéance apparaît dans le calendrier.</p>
+</section>
+
+<!-- ───────────────────────── 11 -->
+<section class="ch" id="dessins">
+<h2><span class="n">11</span> Dessins</h2>
+<p class="lead">Montrer une zone ou une consigne sur la carte : coupe de bois, déviation, stationnement.</p>
+
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-dessin-outils"><figcaption>Les outils de dessin.</figcaption></figure>
+    <ol class="legend one"><li><b class="n">1</b><span><b>Zone</b>, <b>Ligne</b>, <b>Flèche</b> ou <b>Texte</b>, la couleur, puis <b>Retirer</b>, <b>Terminer</b> ou <b>Annuler</b>.</span></li></ol>
+  </div>
+  <figure class="shot phone" data-shot="tel-dessin"><figcaption>La fiche d'une zone : nom, catégorie, couleur et notes.</figcaption></figure>
+</div>
+<ol class="steps">
+  <li>Touchez <span class="ui">＋</span>, puis <span class="ui">Dessin</span>.</li>
+  <li>Choisissez le type et une couleur, puis touchez la carte pour placer les points.</li>
+  <li>Touchez <span class="ui">✓ Terminer</span>, donnez un nom, puis enregistrez.</li>
+</ol>
+<p>Une zone reçoit aussi une <b>catégorie</b> (Chantier, Fermeture, Coupe de bois, Danger, Stationnement, Autre), et sa surface est calculée. Pour changer un dessin, ouvrez-le puis touchez <span class="ui">✏️ Modifier la forme</span> ; un texte se déplace en le faisant glisser.</p>
+</section>
+
+<!-- ───────────────────────── 12 -->
+<section class="ch" id="alertes">
+<h2><span class="n">12</span> Alertes de proximité</h2>
+<p class="lead">Sur le terrain, l'app vous prévient quand vous approchez d'un problème.</p>
+
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-alerte"><figcaption>Un problème critique à 18 m, devant vous.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Le problème</b>, sa distance et sa direction : devant, derrière, à gauche ou à droite. « à environ » si le GPS est moyen.</span></li>
+      <li><b class="n">2</b><span><b>Voir</b> ouvre la fiche.</span></li>
+      <li><b class="n">3</b><span><b>✕</b> ferme l'alerte.</span></li>
+      <li><b class="n">4</b><span>Le point concerné <b>clignote</b> sur la carte.</span></li>
+    </ol>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-alertes-reglages"><figcaption>⋯ › Alertes de proximité.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Activer</b> ou couper les alertes.</span></li>
+      <li><b class="n">2</b><span><b>Distance</b> : 20, 50 ou 100 m.</span></li>
+      <li><b class="n">3</b><span><b>Ce qui déclenche</b> une alerte.</span></li>
+      <li><b class="n">4</b><span>Un <b>son</b> en plus, coupé par défaut.</span></li>
+    </ol>
+  </div>
+</div>
+<p>Les alertes fonctionnent quand votre position est suivie, avec <span class="ui">◎</span> ou pendant <b>Mon parcours</b>, l'app ouverte et l'écran allumé. Elles concernent :</p>
+<ul>
+  <li>les <b>problèmes et tâches non terminés</b>, ou seulement ceux de priorité haute et critique ;</li>
+  <li>les <b>ouvrages à inspecter</b> : en retard ou jamais inspectés.</li>
+</ul>
+<div class="call info"><b>Pas d'alertes inutiles</b>Une même alerte ne revient qu'après vous être éloigné d'au moins 50 m. Un point créé il y a moins de 15 minutes, la fiche déjà ouverte et une position trop imprécise (plus de 40 m) ne déclenchent rien. Plusieurs problèmes proches donnent un seul bandeau.</div>
+<p>Le téléphone vibre aussi sur Android. Sur iPhone, l'alerte est visuelle, et sonore si vous avez activé le son.</p>
+</section>
+
+<!-- ───────────────────────── 13 -->
+<section class="ch" id="equipe">
+<h2><span class="n">13</span> Travailler à plusieurs</h2>
+<p class="lead">Chaque personne a son compte ; les fiches partagées sont visibles et modifiables par tous.</p>
+
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-connexion"><figcaption>⋯ › Se connecter.</figcaption></figure>
+  <div>
+    <h4>Se connecter</h4>
+    <ol class="steps">
+      <li>Touchez <span class="ui">⋯</span>, puis <span class="ui">Se connecter</span>.</li>
+      <li>Saisissez l'e-mail et le mot de passe reçus de la personne qui gère les comptes.</li>
+      <li>Si l'appareil contient déjà des fiches, l'app propose de les <b>Partager</b> avec le réseau commun.</li>
+    </ol>
+    <p>Chaque fiche indique qui l'a ajoutée.</p>
+  </div>
+</div>
+
+<h3>Synchroniser</h3>
+<p>L'échange se fait seul, environ une fois par minute, quand l'app est ouverte avec du réseau. Une fois connecté, deux boutons apparaissent en haut : les <b>flèches tournantes</b> lancent l'échange tout de suite, et le <b>nuage</b> montre son état.</p>
+<div class="tbl"><table>
+  <tr><th>Point sur le nuage</th><th>Signification</th><th>Que faire</th></tr>
+  <tr><td>Vert</td><td>À jour</td><td>Rien</td></tr>
+  <tr><td>Bleu, clignotant</td><td>Échange en cours</td><td>Attendre</td></tr>
+  <tr><td>Gris</td><td>Hors ligne</td><td>Rien : l'envoi se fera au retour du réseau</td></tr>
+  <tr><td>Rouge</td><td>Échec ou connexion à refaire</td><td>Toucher le nuage et lire le message</td></tr>
+</table></div>
+<p>Le chiffre sur le nuage est le nombre de changements pas encore envoyés.</p>
+<div class="call warn"><b>Une fiche, une personne à la fois</b>Si deux personnes modifient la même fiche, la version la plus récente est gardée. Prévenez l'autre avant de retravailler une fiche à deux.</div>
+
+<h3>Partagé ou privé</h3>
+<p>Un point, un sentier, un ouvrage ou un dessin est <b>Partagé</b> par défaut. La personne qui l'a créé peut le rendre <b>Privé</b> dans la fiche, sous « Visibilité » : elle seule le voit alors, sur tous ses appareils. Un cadenas le signale. Les projets et les checklists sont toujours partagés.</p>
+</section>
+
+<!-- ───────────────────────── 14 -->
+<section class="ch" id="hors-ligne">
+<h2><span class="n">14</span> Sans réseau et sauvegardes</h2>
+<p class="lead">Tout fonctionne sans réseau ; vos changements partent quand il revient.</p>
+
+<p>Sans réseau, vous pouvez tout consulter, créer et modifier. Les changements sont gardés sur l'appareil et envoyés au retour du réseau, quand l'app est ouverte.</p>
+<h3>Avant une sortie sans réseau</h3>
+<ol class="steps">
+  <li>Ouvrez l'app avec du réseau et attendez le point vert sur le nuage.</li>
+  <li>Parcourez la zone sur la carte, aux zooms utiles : les parties affichées restent disponibles hors ligne (environ 3 000 images de carte).</li>
+  <li>Ouvrez les sentiers prévus, pour que leur profil soit calculé.</li>
+  <li>Chargez le téléphone et prenez une batterie externe.</li>
+</ol>
+<h3>Sauvegarder</h3>
+<p><span class="ui">⋯</span> › <span class="ui">Exporter la sauvegarde (.json)</span> crée un fichier avec toutes les fiches, les photos et les notes vocales. Faites-le régulièrement, surtout si vous n'avez pas de compte. <span class="ui">Stockage et sauvegarde</span> indique la place utilisée et la date de la dernière sauvegarde.</p>
+<div class="call warn"><b>Tout effacer…</b>Ce choix du menu vide cet appareil et vous déconnecte. Le réseau partagé n'est pas touché, mais les changements pas encore envoyés sont perdus.</div>
+</section>
+
+<!-- ───────────────────────── 15 -->
+<section class="ch" id="rapport">
+<h2><span class="n">15</span> Rapport, import et export</h2>
+<p class="lead">Un bilan à imprimer, et des fichiers à échanger avec d'autres outils.</p>
+
+<h3>Créer un rapport</h3>
+<figure class="shot chrome" data-shot="pc-rapport"><figcaption>Le rapport : chiffres, carte, travaux, ouvrages et photos.</figcaption></figure>
+<ol class="steps">
+  <li>Touchez <span class="ui">⋯</span>, puis <span class="ui">Rapport (PDF / impression)</span>.</li>
+  <li>Choisissez tout le réseau ou un sentier, la période, l'organisme, et s'il faut inclure les photos.</li>
+  <li>Touchez <span class="ui">Créer le rapport</span>, puis <span class="ui">Imprimer ou enregistrer en PDF</span>.</li>
+</ol>
+<p>Créez le rapport avec du réseau, pour que la carte soit complète. Vos fiches privées n'y figurent pas, sauf si vous cochez la case prévue.</p>
+
+<h3>Échanger des fichiers</h3>
+<div class="tbl"><table>
+  <tr><th>Besoin</th><th>Menu ⋯</th><th>Contenu</th></tr>
+  <tr><td>Reprendre un tracé d'une montre ou d'une autre app</td><td>Importer (GPX, KML, sauvegarde)</td><td>Sentiers et points du fichier</td></tr>
+  <tr><td>Envoyer les tracés vers un GPS</td><td>Exporter en GPX</td><td>Sentiers et points, sans les dessins ni les photos</td></tr>
+  <tr><td>Garder une copie complète</td><td>Exporter la sauvegarde (.json)</td><td>Toutes les fiches et les photos</td></tr>
+  <tr><td>Remettre une sauvegarde</td><td>Importer (GPX, KML, sauvegarde)</td><td>Choisir <b>Fusionner</b> : la version la plus récente de chaque fiche est gardée</td></tr>
+  <tr><td>Voir les travaux dans son agenda</td><td>Exporter le calendrier (.ics)</td><td>Dates prévues des tâches, inspections et checklists</td></tr>
+</table></div>
+<p>Pour un seul sentier, utilisez <span class="ui">⤓ GPX</span> dans sa fiche.</p>
+</section>
+
+<!-- ───────────────────────── 16 -->
+<section class="ch" id="personnaliser">
+<h2><span class="n">16</span> Thèmes et À propos</h2>
+<p class="lead">Choisir l'apparence, et retrouver la version de l'app.</p>
+
+<h3>Trois thèmes</h3>
+<p>Dans <span class="ui">⋯</span>, sous <b>Thème</b>, choisissez <b>Forêt</b>, <b>Sauge</b> ou <b>Blason</b>. Le choix est gardé sur l'appareil.</p>
+<div class="grid three">
+  <figure class="shot phone" data-shot="theme-foret"><figcaption>Forêt : vert et menthe.</figcaption></figure>
+  <figure class="shot phone" data-shot="theme-sauge"><figcaption>Sauge : lin, sable et olive.</figcaption></figure>
+  <figure class="shot phone" data-shot="theme-blason"><figcaption>Blason : vert sapin et orange balise.</figcaption></figure>
+</div>
+
+<h3>À propos</h3>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-apropos"><figcaption>Touchez le logo VigiTrail en haut à gauche.</figcaption></figure>
+  <div>
+    <p>La fenêtre <b>À propos</b> s'ouvre en touchant le logo VigiTrail, ou par <span class="ui">⋯</span> › <span class="ui">À propos</span>. Elle donne :</p>
+    <ul>
+      <li>la <b>version</b> de l'app : comparez-la entre deux appareils pour savoir s'ils sont à jour ;</li>
+      <li>le contact, pour signaler un souci ou proposer une idée ;</li>
+      <li>les crédits des cartes, des altitudes et de l'affichage.</li>
+    </ul>
+    <p>Touchez le logo NPIXELS pour rejouer son animation.</p>
+  </div>
+</div>
+</section>
+
+<!-- ───────────────────────── 17 -->
+<section class="ch" id="problemes">
+<h2><span class="n">17</span> En cas de problème</h2>
+<p class="lead">Les situations les plus courantes, et quoi faire.</p>
+
+<div class="faq-list">
+  <div><h4>Une nouveauté manque</h4><p>Ouvrez l'app avec du réseau, fermez-la complètement, puis rouvrez-la. Vérifiez la version dans À propos.</p></div>
+  <div><h4>« Localisation refusée »</h4><p>Suivez les étapes affichées pour autoriser la localisation, puis rechargez l'app.</p></div>
+  <div><h4>« GPS faible » ou « GPS perdu »</h4><p>Attendez à découvert, loin des parois rocheuses et des arbres serrés.</p></div>
+  <div><h4>La carte ne vous suit plus</h4><p>Touchez ◎ en bas : le suivi reprend.</p></div>
+  <div><h4>La carte est vide ou grise</h4><p>Cette zone n'a jamais été affichée avec du réseau : revenez-y une fois connecté.</p></div>
+  <div><h4>« Calcul du profil… » ne finit pas</h4><p>Rouvrez le sentier avec du réseau.</p></div>
+  <div><h4>Une photo ou une note vocale « à venir »</h4><p>Ouvrez l'app avec du réseau sur les deux appareils, puis synchronisez.</p></div>
+  <div><h4>Le point du nuage est rouge</h4><p>Touchez le nuage, lisez le message et reconnectez-vous si l'app le demande.</p></div>
+  <div><h4>Les fiches de l'autre personne n'apparaissent pas</h4><p>Vérifiez que les deux appareils ont un point vert, et que la fiche n'est pas privée.</p></div>
+  <div><h4>« VigiTrail est ouvert ailleurs »</h4><p>Fermez les autres fenêtres ou onglets de VigiTrail, puis rouvrez l'app.</p></div>
+  <div><h4>Aucune alerte de proximité</h4><p>Vérifiez qu'elles sont activées, que ◎ est allumé et que l'écran reste allumé. Un GPS de plus de 40 m de précision ne déclenche rien.</p></div>
+  <div><h4>Le parcours s'est arrêté en route</h4><p>L'écran s'est sans doute éteint. Rouvrez l'app : elle propose de reprendre.</p></div>
+</div>
+</section>
+
+</div>
+<footer class="end"><div class="wrap"><span>VigiTrail · Guide de l'utilisateur · 18 décembre 2026</span><span>© 2026 Benoit Jacoby · NPIXELS</span></div></footer>
+</main>
+
+<script>
+const SHOTS = {"pc-accueil":{"ratio":1.6,"marks":[{"x":1.1111111111111112,"y":1.7777777777777777,"w":25,"h":6.444444444444445},{"x":1.1111111111111112,"y":9.777777777777779,"w":25,"h":88.44444444444444},{"x":95.55555555555556,"y":1.7777777777777777,"w":3.3333333333333335,"h":5.333333333333334},{"x":95.55555555555556,"y":10,"w":3.3333333333333335,"h":6.444444444444445},{"x":49.07172309027778,"y":90,"w":27.967664930555557,"h":7.555555555555555}]},"pc-calendrier":{"ratio":0.4666666666666667,"marks":[]},"tel-accueil":{"ratio":0.46208530805687204,"marks":[{"x":4.871794871794872,"y":2.251184834123223,"w":44.04246794871795,"h":5.213270142180095},{"x":84.61538461538461,"y":1.4218009478672986,"w":12.307692307692308,"h":5.687203791469194},{"x":84.61538461538461,"y":9.95260663507109,"w":12.307692307692308,"h":6.872037914691943},{"x":84.61538461538461,"y":18.009478672985782,"w":12.307692307692308,"h":13.744075829383887},{"x":27.17948717948718,"y":91.58767772511848,"w":13.846153846153847,"h":5.924170616113744},{"x":43.07692307692308,"y":91.58767772511848,"w":13.846153846153847,"h":5.924170616113744},{"x":58.97435897435898,"y":91.58767772511848,"w":13.846153846153847,"h":5.924170616113744}]},"tel-ajouter":{"ratio":0.46208530805687204,"marks":[{"x":27.876602564102566,"y":63.862559241706165,"w":44.24679487179487,"h":5.924170616113744},{"x":27.876602564102566,"y":70.02369668246445,"w":44.24679487179487,"h":5.924170616113744},{"x":27.876602564102566,"y":76.18483412322274,"w":44.24679487179487,"h":5.924170616113744},{"x":27.876602564102566,"y":82.34597156398105,"w":44.24679487179487,"h":5.924170616113744}]},"tel-menu":{"ratio":0.46208530805687204,"marks":[]},"tel-liste":{"ratio":0.46208530805687204,"marks":[{"x":4.358974358974359,"y":29.93557464454976,"w":21.28205128205128,"h":12.035322867298579},{"x":4.358974358974359,"y":56.13892180094787,"w":91.28205128205128,"h":22.745112559241708},{"x":4.358974358974359,"y":80.06886848341233,"w":91.28205128205128,"h":60.980079976303315}]},"tel-dessin-outils":{"ratio":0.46208530805687204,"marks":[{"x":3.076923076923077,"y":1.4218009478672986,"w":93.84615384615384,"h":29.87077902843602}]},"tel-dessin":{"ratio":0.46208530805687204,"marks":[]},"tel-alerte":{"ratio":0.46208530805687204,"marks":[{"x":17.94871794871795,"y":10.42654028436019,"w":45.45673076923077,"h":5.924170616113744},{"x":65.45673076923076,"y":10.781990521327014,"w":15.568910256410257,"h":5.213270142180095},{"x":83.07692307692308,"y":10.781990521327014,"w":11.282051282051283,"h":5.213270142180095},{"x":42.05128205128205,"y":47.6303317535545,"w":16.41025641025641,"h":7.5829383886255926}]},"tel-alertes-reglages":{"ratio":0.46208530805687204,"marks":[{"x":13.076923076923078,"y":26.37366706161137,"w":5.641025641025641,"h":2.6066350710900474},{"x":9.743589743589745,"y":34.76747630331754,"w":80.51282051282051,"h":5.213270142180095},{"x":9.743589743589745,"y":41.40254739336493,"w":80.51282051282051,"h":26.34404620853081},{"x":13.076923076923078,"y":70.47171208530806,"w":5.641025641025641,"h":2.6066350710900474}]},"tel-connexion":{"ratio":0.46208530805687204,"marks":[]},"tel-apropos":{"ratio":0.46208530805687204,"marks":[]},"theme-foret":{"ratio":0.609375,"marks":[]},"theme-sauge":{"ratio":0.609375,"marks":[]},"theme-blason":{"ratio":0.609375,"marks":[]},"pc-rapport":{"ratio":1.6,"marks":[]},"tel-point-fiche-2":{"ratio":0.46208530805687204,"marks":[{"x":5.384615384615385,"y":33.88070201421801,"w":89.23076923076924,"h":8.889958530805687},{"x":5.384615384615385,"y":44.66639514218009,"w":89.23076923076924,"h":8.275325829383887},{"x":9.230769230769232,"y":66.54880035545023,"w":81.53846153846153,"h":5.046652843601896},{"x":67.65625,"y":93.68520438388626,"w":27.98477564102564,"h":4.774511255924171}]},"tel-point-fiche-3":{"ratio":0.46208530805687204,"marks":[{"x":5.384615384615385,"y":33.88625592417062,"w":89.23076923076924,"h":16.17483708530806},{"x":5.384615384615385,"y":51.95682760663507,"w":89.23076923076924,"h":16.17298578199052},{"x":5.384615384615385,"y":73.08760367298578,"w":56.17788461538461,"h":5.213270142180095}]},"tel-ouvrage":{"ratio":0.46208530805687204,"marks":[{"x":5.384615384615385,"y":34.59715639810427,"w":89.23076923076924,"h":8.275325829383887},{"x":5.384615384615385,"y":55.316943127962084,"w":89.23076923076924,"h":12.848045023696683},{"x":5.384615384615385,"y":80.23178317535546,"w":89.23076923076924,"h":43.453791469194314}]},"tel-ouvrage-2":{"ratio":0.46208530805687204,"marks":[{"x":9.230769230769232,"y":38.259034360189574,"w":81.53846153846153,"h":2.2326718009478674},{"x":9.230769230769232,"y":44.73859597156398,"w":81.53846153846153,"h":5.213270142180095},{"x":9.230769230769232,"y":49.951866113744074,"w":47.09535256410257,"h":4.774511255924171},{"x":9.230769230769232,"y":55.4372778436019,"w":41.31410256410256,"h":4.774511255924171},{"x":9.230769230769232,"y":61.396623222748815,"w":81.53846153846153,"h":14.421652843601896}]},"tel-projet":{"ratio":0.46208530805687204,"marks":[]},"tel-checklist":{"ratio":0.46208530805687204,"marks":[{"x":68.19711538461539,"y":37.62403732227489,"w":23.59775641025641,"h":4.365373222748816}]},"tel-tournee":{"ratio":0.46208530805687204,"marks":[{"x":5.384615384615385,"y":43.668542654028435,"w":76.41025641025641,"h":5.213270142180095},{"x":83.33333333333334,"y":43.668542654028435,"w":11.282051282051283,"h":5.213270142180095},{"x":71.51442307692307,"y":93.68520438388626,"w":24.126602564102566,"h":4.774511255924171}]},"tel-parcours":{"ratio":0.46208530805687204,"marks":[{"x":7.948717948717948,"y":10.382109004739338,"w":34.84775641025641,"h":4.591232227488152},{"x":44.3349358974359,"y":10.071090047393366,"w":11.282051282051283,"h":5.213270142180095},{"x":57.15544871794872,"y":10.071090047393366,"w":23.10096153846154,"h":5.213270142180095}]},"tel-parcours-fin":{"ratio":0.46208530805687204,"marks":[{"x":54.97195512820513,"y":54.93372334123223,"w":35.284455128205124,"h":4.774511255924171}]},"tel-placer":{"ratio":0.46208530805687204,"marks":[{"x":3.076923076923077,"y":1.4218009478672986,"w":93.84615384615384,"h":16.28221267772512}]},"tel-point-nouveau":{"ratio":0.46208530805687204,"marks":[{"x":5.384615384615385,"y":60.54502369668246,"w":89.23076923076924,"h":12.848045023696683},{"x":5.384615384615385,"y":75.28880331753555,"w":89.23076923076924,"h":8.652991706161139}]},"tel-point-reduit":{"ratio":0.46208530805687204,"marks":[{"x":0.2564102564102564,"y":79.97630331753555,"w":99.48717948717949,"h":2.843601895734597},{"x":0.2564102564102564,"y":82.81990521327015,"w":99.48717948717949,"h":6.872037914691943},{"x":0.2564102564102564,"y":89.69194312796208,"w":99.48717948717949,"h":10.224748222748815},{"x":76.57852564102564,"y":93.28162026066352,"w":19.0625,"h":5.213270142180095}]},"tel-point-fiche":{"ratio":0.46208530805687204,"marks":[{"x":5.384615384615385,"y":62.26303317535545,"w":89.23076923076924,"h":12.848045023696683},{"x":5.384615384615385,"y":77.00681279620854,"w":89.23076923076924,"h":8.652991706161139},{"x":5.384615384615385,"y":87.55553909952607,"w":89.23076923076924,"h":8.275325829383887},{"x":5.384615384615385,"y":97.72659952606635,"w":89.23076923076924,"h":7.599600118483413}]},"tel-photo":{"ratio":0.46208530805687204,"marks":[{"x":3.076923076923077,"y":1.1848341232227488,"w":20.620993589743588,"h":5.213270142180095},{"x":49.46314102564103,"y":1.1848341232227488,"w":23.30128205128205,"h":5.213270142180095},{"x":74.81570512820512,"y":1.1848341232227488,"w":22.107371794871796,"h":5.213270142180095}]},"tel-annoter":{"ratio":0.46208530805687204,"marks":[{"x":6.153846153846154,"y":85.93935130331754,"w":15.897435897435896,"h":6.240743483412322},{"x":16.490384615384617,"y":93.36492890995261,"w":11.282051282051283,"h":5.213270142180095},{"x":58.79807692307693,"y":93.36492890995261,"w":24.711538461538463,"h":5.213270142180095},{"x":73.30929487179488,"y":1.1848341232227488,"w":23.61378205128205,"h":5.213270142180095}]},"tel-sentier-reduit":{"ratio":0.46208530805687204,"marks":[{"x":8.974358974358974,"y":45.497630331753555,"w":8.717948717948717,"h":4.028436018957346},{"x":4.358974358974359,"y":93.28162026066352,"w":25.248397435897434,"h":5.213270142180095},{"x":31.145833333333332,"y":93.28162026066352,"w":22.8125,"h":5.213270142180095},{"x":55.496794871794876,"y":93.28162026066352,"w":19.234775641025642,"h":5.213270142180095},{"x":76.27003205128206,"y":93.28162026066352,"w":19.37099358974359,"h":5.213270142180095}]},"tel-sentier-profil":{"ratio":0.46208530805687204,"marks":[{"x":5.384615384615385,"y":63.60893068720379,"w":89.23076923076924,"h":18.851821682464458},{"x":5.384615384615385,"y":84.00103672985783,"w":89.23076923076924,"h":4.295023696682464}]},"tel-sentier-trace":{"ratio":0.46208530805687204,"marks":[{"x":3.076923076923077,"y":1.4218009478672986,"w":93.84615384615384,"h":23.796652843601894},{"x":57.38782051282051,"y":13.418246445497632,"w":29.691506410256412,"h":4.774511255924171},{"x":6.41025641025641,"y":18.90365817535545,"w":28.485576923076923,"h":4.774511255924171},{"x":36.43429487179487,"y":18.90365817535545,"w":24.847756410256412,"h":4.774511255924171}]},"pc-sentier":{"ratio":1.6,"marks":[{"x":70.48611111111111,"y":1.8888888888888888,"w":28.333333333333332,"h":8},{"x":71.875,"y":20.20659722222222,"w":25.555555555555554,"h":7.126736111111111},{"x":71.875,"y":29.11111111111111,"w":25.555555555555554,"h":7.126736111111111},{"x":71.875,"y":46.92013888888889,"w":25.555555555555554,"h":12.381944444444445}]}};
+// Images et repères numérotés
+document.querySelectorAll('figure.shot[data-shot]').forEach((fig) => {
+  const name = fig.dataset.shot, info = SHOTS[name] || { marks: [] };
+  const frame = document.createElement('div'), box = document.createElement('div');
+  frame.className = 'frame';
+  box.className = 'inner';
+  frame.append(box);
+  const img = new Image();
+  img.src = `img/${name}.jpg`;
+  img.alt = fig.querySelector('figcaption')?.textContent || name;
+  img.loading = 'lazy';
+  if (info.ratio) { img.style.aspectRatio = String(info.ratio); fig.style.setProperty('--r', String(info.ratio)); }
+  box.append(img);
+  if (fig.dataset.marks !== 'off') (info.marks || []).forEach((m, i) => {
+    if (!m || !m.w || m.y >= 98 || m.x >= 98) return;
+    // petits éléments : encadrés ; grands blocs : seulement la pastille
+    if (m.w < 60 && m.h < 45) {
+      const b = document.createElement('span');
+      b.className = 'box-mk';
+      Object.assign(b.style, { left: `${m.x}%`, top: `${m.y}%`, width: `${m.w}%`, height: `${m.h}%` });
+      box.append(b);
+    }
+    const k = document.createElement('span');
+    k.className = 'mk';
+    k.textContent = String(i + 1);
+    Object.assign(k.style, { left: `clamp(14px, ${m.x}%, calc(100% - 14px))`, top: `clamp(14px, ${m.y}%, calc(100% - 14px))` });
+    box.append(k);
+  });
+  fig.prepend(frame);
+});
+// En-têtes de chapitre + sommaire
+const toc = document.getElementById('toc');
+document.querySelectorAll('section.ch').forEach((s) => {
+  const h = s.querySelector('h2'), lead = s.querySelector('.lead'), n = h.querySelector('.n').textContent;
+  const title = [...h.childNodes].filter((x) => !(x.classList && x.classList.contains('n'))).map((x) => x.textContent).join('').trim();
+  const head = document.createElement('div');
+  head.className = 'ch-head';
+  head.innerHTML = `<span class="num" aria-hidden="true">${n}</span><div class="kicker">Chapitre ${n}</div>`;
+  h.before(head);
+  head.append(h);
+  if (lead) head.append(lead);
+  const a = document.createElement('a');
+  a.href = `#${s.id}`;
+  a.innerHTML = `<span class="k">${n}</span><span></span>`;
+  a.lastChild.textContent = title;
+  const li = document.createElement('li');
+  li.append(a);
+  toc.append(li);
+});
+const links = [...toc.querySelectorAll('a')];
+const spy = () => {
+  let cur = links[0];
+  for (const a of links) if (document.querySelector(a.hash).getBoundingClientRect().top < 160) cur = a;
+  links.forEach((a) => a.classList.toggle('on', a === cur));
+};
+addEventListener('scroll', spy, { passive: true });
+spy();
+</script>
+<script>/* NPIXELS – logo animé (SVG + JS, sans dépendance)
+   Anime chaque <svg class="npx-logo"> de la page.
+   Options sur le <svg> :
+     data-replay="hover"  (défaut) rejoue au survol · "none" pour désactiver
+     data-delay="200"     délai avant lancement, en ms
+     data-loop="60"       rejoue toutes les N secondes (défaut 60) · "0" pour désactiver
+                          (en pause si l'onglet est caché ou le logo hors écran)
+   Respecte prefers-reduced-motion (logo fixe). Sans JS : logo fixe. */
+(function () {
+  'use strict';
+  var M = {"lx": [492.0, 1444.0, 2039.5, 2693.5, 3565.5, 4402.5, 5221.0], "cap": 750, "sq": 230, "dotx": 5830.0};
+  var N = M.lx.length, CAP = M.cap, SQ = M.sq;
+  var T_ENTER = 0.25, T_FIRST = 0.85, HOP = 0.30;
+  var LAND = [];
+  for (var i = 0; i < N; i++) LAND.push(T_FIRST + i * HOP);
+  var T_DOT = LAND[N - 1] + 0.42, END = T_DOT + 1.2;
+  var TOP = -CAP - SQ / 2;                 // centre du carré posé sur une lettre
+  var DOT_Y = -SQ / 2;                     // centre du carré posé comme un point
+
+  function dip(dt) {                       // enfoncement de la lettre (+ = vers le bas)
+    if (dt < 0 || dt > 1.5) return 0;
+    return CAP * 0.256 * Math.exp(-dt * 7.5) * Math.sin(dt * 2 * Math.PI * 2.4);
+  }
+  function smooth(u) { return u * u * (3 - 2 * u); }
+
+  function square(t) {                     // [cx, cy, angle, sx, sy, opacity]
+    if (t < T_ENTER) return null;
+    var u, ax, ay, bx, by, apex;
+    if (t < T_FIRST) {
+      u = (t - T_ENTER) / (T_FIRST - T_ENTER);
+      ax = -600; ay = -1300; bx = M.lx[0]; by = TOP; apex = 160;
+      return [ax + (bx - ax) * u, ay + (by - ay) * u - apex * 4 * u * (1 - u), -180 * (1 - u), 1, 1, Math.min(1, u * 4)];
+    }
+    for (var i = 0; i < N; i++) {
+      var ta = LAND[i], tb = i + 1 < N ? LAND[i + 1] : T_DOT;
+      if (t >= ta && t < tb) {
+        u = (t - ta) / (tb - ta);
+        var last = i + 1 === N;
+        ax = M.lx[i]; ay = TOP;
+        bx = last ? M.dotx : M.lx[i + 1]; by = last ? DOT_Y : TOP;
+        apex = last ? 760 : 600;
+        var s = Math.max(0, 1 - u / 0.15);
+        return [ax + (bx - ax) * u, ay + (by - ay) * u - apex * 4 * u * (1 - u),
+                last ? 180 * smooth(u) : 90 * u, 1 - 0.2 * s, 1 + 0.2 * s, 1];
+      }
+    }
+    var dt = t - T_DOT, k = Math.exp(-dt * 9) * Math.cos(dt * 2 * Math.PI * 3);
+    var sx = 1 + 0.35 * k, sy = 1 - 0.35 * k;
+    return [M.dotx, DOT_Y + SQ / 2 * (1 - sy), 0, sx, sy, 1];
+  }
+
+  function setup(svg) {
+    var letters = [].slice.call(svg.querySelectorAll('.npx-l'));
+    var paths = letters.map(function (g) { return g.querySelector('path'); });
+    var baseX = letters.map(function (g) { return g.transform.baseVal.getItem(0).matrix.e; });
+    var sq = svg.querySelector('.npx-sq');
+    var raf = 0, start = 0, playing = false;
+
+    function render(t) {
+      for (var i = 0; i < N; i++) {
+        var dt = t - LAND[i];
+        var f = dt < 0 ? 0 : Math.min(1, dt / 0.07);
+        letters[i].setAttribute('transform', 'translate(' + baseX[i] + ' ' + dip(dt).toFixed(1) + ')');
+        paths[i].style.fillOpacity = f;
+        paths[i].style.strokeOpacity = (1 - f) * 0.9;
+      }
+      var s = square(t);
+      if (!s) { sq.style.opacity = 0; return; }
+      sq.style.opacity = s[5];
+      sq.setAttribute('transform', 'translate(' + s[0].toFixed(1) + ' ' + s[1].toFixed(1) + ') rotate(' + s[2].toFixed(1) + ') scale(' + s[3].toFixed(3) + ' ' + s[4].toFixed(3) + ')');
+    }
+    function tick(now) {
+      var t = (now - start) / 1000;
+      if (t >= END) { render(END); playing = false; return; }
+      render(t);
+      raf = requestAnimationFrame(tick);
+    }
+    function play(delay) {
+      if (playing) return;
+      playing = true;
+      render(0);
+      setTimeout(function () {
+        start = performance.now();
+        raf = requestAnimationFrame(tick);
+      }, delay || 0);
+    }
+
+    play(parseInt(svg.getAttribute('data-delay') || '200', 10));
+
+    var loop = parseFloat(svg.getAttribute('data-loop') || '60');
+    if (loop > 0) {
+      var visible = true;
+      if ('IntersectionObserver' in window) {
+        new IntersectionObserver(function (e) { visible = e[0].isIntersecting; }).observe(svg);
+      }
+      setInterval(function () {
+        if (visible && !document.hidden) play(0);
+      }, loop * 1000);
+    }
+    if ((svg.getAttribute('data-replay') || 'hover') === 'hover') {
+      var target = svg.closest('a') || svg;
+      target.addEventListener('mouseenter', function () { play(0); });
+    }
+  }
+
+  function init() {
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    [].forEach.call(document.querySelectorAll('svg.npx-logo'), setup);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
+</body>
+</html>

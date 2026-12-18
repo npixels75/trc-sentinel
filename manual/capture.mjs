@@ -1,0 +1,374 @@
+// Captures d'écran du manuel, prises automatiquement dans Chrome (puppeteer-core).
+// Usage : cd manual && npm install && node capture.mjs [--only=nom1,nom2]
+// Produit manuel/img/*.jpg et manual/shots.json (repères numérotés, en % de chaque image).
+import puppeteer from 'puppeteer-core';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import http from 'node:http';
+import { fileURLToPath } from 'node:url';
+import * as demo from './demo.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '..');
+const out = path.join(root, 'manuel/img');
+const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const ONLY = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',');
+
+// Petit serveur local sur l'app. La synchronisation est coupée : aucune donnée ne part.
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
+const server = http.createServer(async (req, res) => {
+  const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  if (p === '/sw.js') { res.writeHead(404); res.end(); return; } // pas de cache entre deux captures
+  try {
+    const file = path.join(root, p.endsWith('/') ? p + 'index.html' : p);
+    let data = await fs.readFile(file);
+    if (p === '/js/sync.js') data = Buffer.from(String(data).replace(/https:\/\/[a-z0-9]+\.supabase\.co/g, 'http://127.0.0.1:9'));
+    res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
+    res.end(data);
+  } catch { res.writeHead(404); res.end(); }
+}).listen(0, '127.0.0.1');
+await new Promise((r) => server.once('listening', r));
+const APP = `http://127.0.0.1:${server.address().port}/`;
+
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--lang=fr-FR', '--hide-scrollbars'] });
+const page = await browser.newPage();
+await page.emulateTimezone('Europe/Brussels');
+page.on('dialog', (d) => d.accept().catch(() => {})); // « Quitter la page ? » pendant une saisie
+page.on('pageerror', (e) => console.warn('  [page]', e.message));
+if (process.env.DEBUG) page.on('console', (m) => console.log('  [console]', m.text()));
+const w = (ms) => new Promise((r) => setTimeout(r, ms));
+await fs.mkdir(out, { recursive: true });
+const shotsFile = path.join(here, 'shots.json');
+const shots = ONLY ? JSON.parse(await fs.readFile(shotsFile, 'utf8').catch(() => '{}')) : {};
+
+// GPS simulé, réglages de départ (pas d'invitation à se connecter), vue de la carte.
+await page.evaluateOnNewDocument((view) => {
+  if (!location.protocol.startsWith('http')) return;
+  localStorage.setItem('jalon.loginAsked', '1');
+  if (!sessionStorage.getItem('manual.view')) { localStorage.setItem('jalon.view', JSON.stringify(view)); }
+  window.__geo = {
+    cbs: [], last: null,
+    go(lat, lng, acc = 6, heading = null, speed = 0) {
+      const p = { coords: { latitude: lat, longitude: lng, accuracy: acc, heading, speed, altitude: null }, timestamp: Date.now() };
+      this.last = p; this.cbs.forEach((f) => f && f(p));
+    },
+  };
+  Object.defineProperty(navigator, 'geolocation', { value: {
+    watchPosition(ok) { __geo.cbs.push(ok); if (__geo.last) setTimeout(() => ok(__geo.last), 30); return __geo.cbs.length - 1; },
+    clearWatch(i) { __geo.cbs[i] = null; },
+    getCurrentPosition(ok) { setTimeout(() => ok(__geo.last || { coords: { latitude: 50.1838, longitude: 5.5745, accuracy: 8 } }), 30); },
+  } });
+  navigator.vibrate = () => true;
+  try { navigator.wakeLock = { request: async () => ({ release: async () => {}, addEventListener() {} }) }; } catch {}
+}, demo.CENTER);
+
+/* ---------- Aides ---------- */
+const PHONE = { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+const DESK = { width: 1440, height: 900, deviceScaleFactor: 1.5 };
+const idle = () => page.waitForNetworkIdle({ idleTime: 700, timeout: 25000 }).catch(() => {});
+const ev = (fn, ...a) => page.evaluate(fn, ...a);
+// Un changement de format (téléphone / ordinateur) recharge la page : on réessaie la navigation.
+const go = async () => {
+  for (let i = 0; i < 3; i++) {
+    try { await page.goto(APP, { waitUntil: 'domcontentloaded' }); return; } catch { await w(800); }
+  }
+  throw new Error('App injoignable');
+};
+const click = async (sel) => { await ev((s) => { const e = document.querySelector(s); if (!e) throw new Error('absent : ' + s); e.click(); }, sel); await w(350); };
+const clickText = async (sel, text) => { await ev((s, t) => { const e = [...document.querySelectorAll(s)].find((x) => x.textContent.includes(t)); if (!e) throw new Error(`absent : ${s} « ${t} »`); e.click(); }, sel, text); await w(400); };
+
+async function open(vp, { view = demo.CENTER, theme = 'foret' } = {}) {
+  // Quitter d'abord la page en cours (une saisie ouverte demande confirmation).
+  await page.goto('about:blank').catch(() => {});
+  await w(600);
+  await page.setViewport(vp);
+  await go();
+  await page.waitForFunction(() => typeof DB !== 'undefined');
+  await ev((v, t) => { sessionStorage.setItem('manual.view', '1'); localStorage.setItem('jalon.view', JSON.stringify(v)); localStorage.setItem('jalon.theme', t); }, view, theme);
+  await go();
+  await page.waitForFunction(() => document.querySelector('.leaflet-tile-loaded') && typeof DB !== 'undefined', { timeout: 30000 });
+  await idle();
+  await w(500);
+}
+
+// Repères : sélecteur CSS (premier élément visible), ou [sélecteur, texte contenu].
+async function rects(marks) {
+  return ev((marks) => marks.map((m) => {
+    const [sel, text] = Array.isArray(m) ? m : [m];
+    const el = [...document.querySelectorAll(sel)].find((e) => {
+      const r = e.getBoundingClientRect();
+      return r.width && r.height && (!text || e.textContent.includes(text));
+    });
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height };
+  }), marks);
+}
+async function shot(name, marks = [], clip = null) {
+  if (ONLY && !ONLY.includes(name)) return;
+  await w(300);
+  const vp = page.viewport();
+  const box = clip || { x: 0, y: 0, width: vp.width, height: vp.height };
+  const rs = await rects(marks);
+  rs.forEach((r, i) => { if (!r) console.warn(`  ! ${name} : repère ${i + 1} introuvable (${marks[i]})`); });
+  await page.screenshot({ path: path.join(out, `${name}.jpg`), type: 'jpeg', quality: 84, clip: box });
+  shots[name] = {
+    ratio: box.width / box.height,
+    marks: rs.map((r) => r && {
+      x: ((r.x - box.x) / box.width) * 100, y: ((r.y - box.y) / box.height) * 100,
+      w: (r.w / box.width) * 100, h: (r.h / box.height) * 100,
+    }),
+  };
+  console.log('✓', name);
+}
+const want = (...names) => !ONLY || names.some((n) => ONLY.includes(n));
+
+/* ---------- Données d'exemple ---------- */
+await page.setViewport(PHONE);
+await go();
+await page.waitForFunction(() => typeof DB !== 'undefined', { timeout: 30000 });
+await w(1500);
+await ev(async (d) => {
+  // Photo d'exemple dessinée : sous-bois et tronc couché.
+  const draw = (kind) => {
+    const c = document.createElement('canvas'); c.width = 1200; c.height = 900;
+    const g = c.getContext('2d');
+    let s = kind === 'gue' ? 11 : 5; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    const sky = g.createLinearGradient(0, 0, 0, 900); sky.addColorStop(0, '#cfe3d6'); sky.addColorStop(.55, '#6f8f62'); sky.addColorStop(1, '#3d4f2c');
+    g.fillStyle = sky; g.fillRect(0, 0, 1200, 900);
+    for (let i = 0; i < 26; i++) { const x = r() * 1200, wd = 18 + r() * 40; g.fillStyle = `rgba(${40 + r() * 30},${45 + r() * 30},${30 + r() * 20},${.5 + r() * .4})`; g.fillRect(x, 0, wd, 620 + r() * 120); }
+    for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(${60 + r() * 80},${90 + r() * 70},${40 + r() * 40},.55)`; g.beginPath(); g.arc(r() * 1200, r() * 520, 8 + r() * 26, 0, 7); g.fill(); }
+    const ground = g.createLinearGradient(0, 600, 0, 900); ground.addColorStop(0, '#6b5a3c'); ground.addColorStop(1, '#3f3322');
+    g.fillStyle = ground; g.beginPath(); g.moveTo(0, 640); g.quadraticCurveTo(600, 560, 1200, 650); g.lineTo(1200, 900); g.lineTo(0, 900); g.fill();
+    g.fillStyle = '#a58c62'; g.beginPath(); g.moveTo(420, 900); g.quadraticCurveTo(600, 700, 640, 600); g.lineTo(700, 600); g.quadraticCurveTo(720, 720, 860, 900); g.fill();
+    if (kind === 'gue') { g.fillStyle = 'rgba(120,160,190,.75)'; g.beginPath(); g.ellipse(640, 760, 330, 70, 0, 0, 7); g.fill(); }
+    else {
+      g.save(); g.translate(600, 700); g.rotate(-0.16);
+      const bark = g.createLinearGradient(0, -50, 0, 50); bark.addColorStop(0, '#8d8a80'); bark.addColorStop(.5, '#6e6a60'); bark.addColorStop(1, '#4a463e');
+      g.fillStyle = bark; g.fillRect(-620, -48, 1240, 96); g.fillStyle = '#c9b48a'; g.beginPath(); g.ellipse(620, 0, 22, 48, 0, 0, 7); g.fill(); g.restore();
+    }
+    return new Promise((res) => c.toBlob(res, 'image/jpeg', .86));
+  };
+  const now = Date.now();
+  const arbre = await draw('arbre'), gue = await draw('gue');
+  await DB.bulkPut('trails', d.trails);
+  await DB.bulkPut('points', d.points.map((p) => p.id === 'p-photo' ? { ...p, photoIds: ['ph-gue'] } : p));
+  await DB.bulkPut('structures', d.structures);
+  await DB.bulkPut('shapes', d.shapes);
+  await DB.bulkPut('projects', d.projects);
+  await DB.bulkPut('checklists', d.checklists);
+  await DB.bulkPut('rounds', d.rounds);
+  await DB.bulkPut('photos', [
+    { id: 'ph-arbre', pointId: 'p-arbre', blob: arbre, created: now, updated: now,
+      marks: { w: 1200, h: 900, items: [{ t: 'arrow', c: '#ffd60a', p: [250, 330, 470, 610] }, { t: 'circle', c: '#e11d2e', p: [760, 560, 1160, 820] }, { t: 'text', c: '#ffffff', p: [220, 270], s: 'Hêtre à tronçonner' }] } },
+    { id: 'ph-gue', pointId: 'p-photo', blob: gue, created: now, updated: now },
+  ]);
+}, { trails: demo.trails, points: demo.points, structures: demo.structures, shapes: demo.shapes, projects: demo.projects, checklists: demo.checklists, rounds: demo.rounds });
+
+/* =================== Ordinateur =================== */
+if (want('pc-accueil', 'pc-calendrier', 'pc-rapport')) {
+  await open(DESK);
+  await shot('pc-accueil', ['.brandbar', '.sidebar', '#btn-menu', '.leaflet-control-layers', '.dock']);
+  // Calendrier : faire défiler la colonne de gauche
+  await ev(() => document.querySelector('.cal, .calendar, [class*="cal"]')?.scrollIntoView({ block: 'center' }));
+  await w(400);
+  await shot('pc-calendrier', [], { x: 0, y: 0, width: 420, height: 900 });
+}
+
+/* =================== Téléphone =================== */
+if (want('tel-accueil', 'tel-ajouter', 'tel-menu', 'tel-liste')) {
+  await open(PHONE);
+  await shot('tel-accueil', ['#btn-about', '#btn-menu', '.leaflet-control-layers', '.leaflet-control-zoom', '#btn-list', '#btn-add', '#btn-locate']);
+  await click('#btn-add');
+  await shot('tel-ajouter', ['#btn-add-point', '#btn-draw', '#btn-record', '#btn-shape']);
+  await click('#btn-add');
+  await click('#btn-menu');
+  await shot('tel-menu', []);
+  await page.keyboard.press('Escape'); await w(300);
+  if (await ev(() => !document.querySelector('#menu').hidden)) await click('#btn-menu');
+  await click('#btn-list');
+  await shot('tel-liste', ['.stat', '#chart', '#calendar']);
+}
+
+/* ---------- Ouvrir un élément depuis la liste ---------- */
+async function openItem(tab, id, phone = true) {
+  if (phone && await ev(() => !document.querySelector('#sidebar').classList.contains('open'))) await click('#btn-list');
+  await click(`.tab[data-tab="${tab}"]`);
+  await click(`#list .item[data-id="${id}"]`);
+  await page.waitForFunction(() => !document.querySelector('#panel').hidden);
+  await idle();
+  await w(600);
+}
+const snap = async (act) => { await click(`#panel [data-act="${act}"]`); await w(500); await idle(); };
+const grab = async () => { await click('#panel .panel-grab'); await w(500); };
+const modalOk = async () => { if (await ev(() => !document.querySelector('#modal').hidden)) { await click('#modal .modal-actions .primary'); await w(400); } };
+
+/* ---------- Points ---------- */
+if (want('tel-placer', 'tel-point-nouveau')) {
+  await open(PHONE);
+  await click('#btn-add');
+  await click('#btn-add-point');
+  await shot('tel-placer', ['#modebar']);
+  if (want('tel-point-nouveau')) {
+    await page.mouse.click(195, 420);
+    await w(900);
+    await shot('tel-point-nouveau', [['#panel .field', 'Type'], ['#panel .field', 'Titre']]);
+  }
+}
+if (want('tel-point-reduit', 'tel-point-fiche', 'tel-point-fiche-2', 'tel-photo', 'tel-annoter')) {
+  await open(PHONE);
+  await openItem('points', 'p-arbre');
+  await shot('tel-point-reduit', ['#panel .panel-grab', '#panel .panel-head', '#panel .panel-peek', '[data-act="snap-full"]']);
+  await snap('snap-full');
+  await shot('tel-point-fiche', [['#panel .field', 'Type'], ['#panel .field', 'Titre'], ['#panel .field', 'Catégorie'], ['#panel .field', 'Priorité']]);
+  await ev(() => [...document.querySelectorAll('#panel .field')].find((f) => f.textContent.includes('Date prévue'))?.scrollIntoView({ block: 'start' }));
+  await w(400);
+  await shot('tel-point-fiche-2', [['#panel .field', 'Date prévue'], ['#panel .field', 'Statut'], ['#panel .insp-head', 'Heures'], '#panel [data-act="save"]']);
+  await ev(() => [...document.querySelectorAll('#panel .field')].find((f) => f.textContent.includes('Photos avant'))?.scrollIntoView({ block: 'start' }));
+  await w(400);
+  await shot('tel-point-fiche-3', [['#panel .field', 'Photos avant'], ['#panel .field', 'Photos après'], '#panel [data-act="rec-voice"]']);
+  await click('#panel img[data-act="view"]');
+  await w(800);
+  await shot('tel-photo', ['[data-an="leave"]', '[data-an="show"]', '[data-an="edit"]']);
+  await click('[data-an="edit"]');
+  await w(600);
+  await shot('tel-annoter', ['.an-tools [data-tool="arrow"]', '.an-tools .dot', '[data-an="undo"]', '[data-an="done"]']);
+}
+
+/* ---------- Sentiers ---------- */
+if (want('tel-sentier-reduit', 'tel-sentier-profil', 'tel-sentier-trace')) {
+  await open(PHONE, { view: { lat: 50.1855, lng: 5.5776, z: 15 } });
+  await openItem('trails', 't-cretes');
+  await page.waitForFunction(() => !document.querySelector('#panel')?.textContent.includes('Calcul du profil'), { timeout: 30000 }).catch(() => {});
+  await shot('tel-sentier-reduit', ['.way-end.start', '[data-act="edit-geom"]', '[data-act="reverse"]', '[data-act="snap-profile"]', '[data-act="snap-full"]']);
+  await snap('snap-profile');
+  await w(800);
+  await shot('tel-sentier-profil', ['#panel .profile-plot', '#panel .profile-read, #panel .chart-head']);
+  await grab(); await grab(); // haute, puis réduite
+  await snap('edit-geom');
+  await w(700);
+  await shot('tel-sentier-trace', ['#modebar', ['#modebar button', 'Prolonger'], ['#modebar button', 'Simplifier'], ['#modebar button', 'Valider']]);
+}
+if (want('pc-sentier')) {
+  await open(DESK, { view: { lat: 50.1852, lng: 5.5745, z: 15 } });
+  await openItem('trails', 't-cretes', false);
+  await page.waitForFunction(() => !document.querySelector('#panel')?.textContent.includes('Calcul du profil'), { timeout: 30000 }).catch(() => {});
+  await w(800);
+  await shot('pc-sentier', ['#panel .panel-head', ['#panel .field', 'Type'], ['#panel .field', 'Difficulté'], ['#panel .field', 'Sens']]);
+}
+
+/* ---------- Ouvrages ---------- */
+if (want('tel-ouvrage', 'tel-ouvrage-2')) {
+  await open(PHONE);
+  await openItem('structures', 's-passerelle');
+  await snap('snap-full');
+  await shot('tel-ouvrage', [['#panel .field', "Type d'ouvrage"], ['#panel .field', 'État'], '#panel .insp-box']);
+  await ev(() => document.querySelector('#panel .insp-box')?.scrollIntoView({ block: 'start' }));
+  await w(400);
+  await shot('tel-ouvrage-2', ['#panel .insp-head .due', '#panel #f-sint', '#panel [data-act="add-insp"]', '#panel [data-act="make-task"]', '#panel .insp-list']);
+}
+
+/* ---------- Projets et checklists ---------- */
+if (want('tel-projet')) {
+  await open(PHONE);
+  await openItem('projects', 'pr-printemps');
+  await snap('snap-full').catch(() => {});
+  await shot('tel-projet', []);
+}
+if (want('tel-checklist', 'tel-tournee')) {
+  await open(PHONE);
+  await openItem('checklists', 'c-mensuelle');
+  await snap('snap-full').catch(() => {});
+  await shot('tel-checklist', ['#panel [data-act="start-round"]']);
+  await click('#panel [data-act="start-round"]');
+  await w(600);
+  await shot('tel-tournee', ['#panel .check', '#panel [data-act="round-report"]', '#panel [data-act="round-finish"]']);
+}
+
+/* ---------- Dessins ---------- */
+if (want('tel-dessin-outils', 'tel-dessin')) {
+  await open(PHONE);
+  await click('#btn-add');
+  await click('#btn-shape');
+  await shot('tel-dessin-outils', ['#modebar']);
+  await open(PHONE);
+  await openItem('shapes', 'sh-coupe');
+  await snap('snap-full').catch(() => {});
+  await shot('tel-dessin', []);
+}
+
+/* ---------- Alertes de proximité ---------- */
+if (want('tel-alerte', 'tel-alertes-reglages')) {
+  const p = demo.points.find((x) => x.id === 'p-arbre');
+  await open(PHONE, { view: { lat: p.lat - 0.0004, lng: p.lng, z: 17 } });
+  await ev(() => localStorage.removeItem('jalon.near'));
+  await ev(([la, ln]) => __geo.go(la - 0.0004, ln, 6, 15, 1.2), [p.lat, p.lng]);
+  await click('#btn-locate');
+  await w(500);
+  await ev(([la, ln]) => __geo.go(la - 0.00016, ln - 0.00002, 6, 10, 1.2), [p.lat, p.lng]);
+  await w(800); await idle();
+  await shot('tel-alerte', ['#nearbar .nb-txt', '#nearbar [data-near="open"]', '#nearbar [data-near="hide"]', '.near-pulse']);
+  await click('#btn-menu');
+  await click('#menu [data-act="near"]');
+  await shot('tel-alertes-reglages', ['#modal #n-on', '#modal #n-radius', ['#modal .field', 'Prévenir pour'], '#modal #n-sound']);
+}
+
+/* ---------- Compte, À propos, thèmes ---------- */
+if (want('tel-connexion', 'tel-apropos')) {
+  await open(PHONE);
+  await click('#btn-menu');
+  await click('#menu [data-act="account"]');
+  await shot('tel-connexion', []);
+  await open(PHONE);
+  await ev(() => { window.matchMedia = ((m) => (q) => q.includes('reduced-motion') ? { matches: true, addEventListener() {}, removeEventListener() {} } : m(q))(window.matchMedia.bind(window)); });
+  await click('#btn-about');
+  await shot('tel-apropos', []);
+}
+for (const theme of ['foret', 'sauge', 'blason']) {
+  if (!want(`theme-${theme}`)) continue;
+  await open(PHONE, { theme });
+  await openItem('points', 'p-erosion');
+  await snap('snap-full');
+  await shot(`theme-${theme}`, [], { x: 0, y: 0, width: 390, height: 640 });
+}
+
+/* ---------- Rapport (ordinateur) ---------- */
+if (want('pc-rapport')) {
+  await open(DESK);
+  await click('#btn-menu');
+  await click('#menu [data-act="report"]');
+  await modalOk();
+  await w(1500); await idle();
+  await shot('pc-rapport', []);
+}
+
+/* ---------- Mon parcours ---------- */
+if (want('tel-parcours', 'tel-parcours-fin')) {
+  await open(PHONE, { view: { lat: 50.1812, lng: 5.5700, z: 16 } });
+  await ev(() => { const real = Date.now.bind(Date); window.__skew = 0; Date.now = () => real() + window.__skew; });
+  const t = demo.trails.find((x) => x.id === 't-ourthe').coords;
+  await ev(([la, ln]) => __geo.go(la, ln, 5, 90, 1.2), t[0]);
+  await click('#btn-add');
+  await click('#btn-record');
+  await modalOk();
+  await w(600);
+  // Marche simulée : un point tous les 10 m environ, 8 s d'écart.
+  const pts = [];
+  for (let i = 0; i < Math.round(t.length * 0.55); i++) {
+    const [a, b] = [t[i], t[i + 1]];
+    for (let k = 0; k < 2; k++) pts.push([a[0] + (b[0] - a[0]) * k / 2, a[1] + (b[1] - a[1]) * k / 2]);
+  }
+  for (const [la, ln] of pts) { await ev((la, ln) => { window.__skew += 8000; __geo.go(la, ln, 5, 90, 1.2); }, la, ln); await w(25); }
+  await w(800); await idle();
+  await shot('tel-parcours', ['#trackbar .tb-info', '#trackbar [data-track="pause"]', '#trackbar [data-track="stop"]']);
+  if (want('tel-parcours-fin')) {
+    await click('#trackbar [data-track="stop"]');
+    await w(700);
+    await shot('tel-parcours-fin', [['#modal .modal-actions button', 'Créer']]);
+  }
+}
+
+
+await fs.writeFile(shotsFile, JSON.stringify(shots, null, 1));
+await browser.close();
+server.close();

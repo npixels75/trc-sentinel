@@ -95,5 +95,19 @@ js/near.js      alertes de proximité (problèmes et ouvrages à moins de 20 m)
 js/about.js     version affichée dans « À propos » et logo NPIXELS animé
 js/app.js       carte, points, sentiers, formulaires, import / export
 supabase/       script de la base partagée
+manuel/         guide de l'utilisateur (page web et PDF), généré
+manual/         sources du guide : texte, styles, captures automatiques
 lancer.command  lanceur pour macOS
 ```
+
+## Guide de l'utilisateur
+
+Le guide est en ligne à l'adresse `…/trc-sentinel/manuel/`. Pour le refaire après un changement de l'app (Node et Google Chrome nécessaires) :
+
+```
+cd manual
+npm install
+npm run manual    # captures (réseau fictif, manual/demo.mjs), puis page et PDF
+```
+
+`node build.mjs` seul refait la page et le PDF sans refaire les captures ; `node capture.mjs --only=tel-menu,tel-apropos` refait quelques captures.
