@@ -1292,6 +1292,7 @@
       t.lost = false;
       updateGpsDot(pos);
       followMe();
+      checkNearby();
       const { latitude: lat, longitude: lng, accuracy: acc } = pos.coords;
       const r = Track.add(t, { lat, lng, acc, time: Date.now() }, trackOrigin(t));
       if (r) {
@@ -3494,6 +3495,7 @@
       lost = false;
       updateGpsDot(pos);
       followMe();
+      checkNearby();
     }, err => {
       // Signal perdu en route (forêt, ravin) : le suivi reprend seul au prochain signal.
       if (found && err.code !== 1) {
@@ -3508,6 +3510,117 @@
       renderFollow();
     }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
     renderFollow();
+  }
+
+  /* ================= Alertes de proximité ================= */
+  const near = { alerted: new Set(), hits: [], dismissed: false };
+  const nearGroup = L.layerGroup().addTo(map);
+  const RECENT = 15 * 60000; // un point qu'on vient de créer n'alerte pas tout de suite
+
+  // Problèmes et tâches non terminés, ouvrages à inspecter, selon les réglages.
+  function nearItems(o) {
+    const items = [], now = Date.now();
+    if (o.work) state.points.forEach(p => {
+      if (!isWork(p.type) || p.status === 'termine' || now - (p.created || 0) < RECENT) return;
+      if (o.onlyHigh && !['critique', 'haute'].includes(p.priority)) return;
+      items.push({ id: p.id, lat: p.lat, lng: p.lng, kind: 'point' });
+    });
+    if (o.structs) state.structures.forEach(s => {
+      if (needsInspection(s)) items.push({ id: s.id, lat: s.lat, lng: s.lng, kind: 'structure' });
+    });
+    return items.filter(it => it.id !== state.form?.id && Number.isFinite(it.lat) && Number.isFinite(it.lng));
+  }
+  function checkNearby() {
+    const o = Near.settings(), { latlng, acc } = state.gps;
+    if (!o.on || !latlng) { hideNear(); return; }
+    const r = Near.scan(near.alerted, [latlng.lat, latlng.lng], acc, nearItems(o), o.radius);
+    if (!r) return; // position trop imprécise : on garde l'affichage actuel
+    near.hits = r.hits;
+    if (!r.hits.length) { hideNear(); return; }
+    if (r.fresh) {
+      near.dismissed = false;
+      navigator.vibrate?.([200, 100, 200]);
+      if (o.sound) Near.beep();
+    }
+    if (!near.dismissed) renderNear(o);
+  }
+  function nearInfo(it) {
+    if (it.kind === 'structure') {
+      const s = state.structures.get(it.id);
+      return s && { title: structTitle(s), sub: inspectionDue(s).state === 'jamais' ? 'Ouvrage jamais inspecté' : 'Inspection en retard', color: '#b45309' };
+    }
+    const p = state.points.get(it.id);
+    return p && { title: p.title || TYPES[p.type].label, sub: [TYPES[p.type].label, PRIORITIES[p.priority]?.label].filter(Boolean).join(' · '), color: (PRIORITIES[p.priority] || PRIORITIES.moyenne).color };
+  }
+  function renderNear(o) {
+    const bar = $('#nearbar'), [first] = near.hits, info = first && nearInfo(first.item);
+    if (!info) { hideNear(); return; }
+    const g = state.gps, here = [g.latlng.lat, g.latlng.lng];
+    const walking = g.heading != null && Date.now() - g.headingTs < 30000;
+    const where = walking ? ', ' + Near.side(g.heading, Near.bearing(here, [first.item.lat, first.item.lng])) : '';
+    const dist = `${g.acc > 15 ? 'à environ' : 'à'} ${Math.max(1, Math.round(first.d))} m${where}`;
+    const more = near.hits.length - 1;
+    bar.style.setProperty('--c', info.color);
+    bar.innerHTML = `<span class="nb-ic" aria-hidden="true">⚠</span>
+      <div class="nb-txt"><b>${esc(info.title)}</b><small>${esc(dist)} · ${esc(info.sub)}${more ? ` · ${more === 1 ? 'un autre' : `${more} autres`} à moins de ${o.radius} m` : ''}</small></div>
+      <button type="button" class="btn primary" data-near="open">Voir</button>
+      <button type="button" class="btn ghost nb-x" data-near="hide" aria-label="Ignorer l'alerte">✕</button>`;
+    const box = Math.max($('.brandbar').getBoundingClientRect().bottom * (isMobile() ? 1 : 0), $('#trackbar').getBoundingClientRect().bottom);
+    bar.style.top = box > 0 ? `${Math.round(box + 8)}px` : '';
+    bar.hidden = false;
+    nearGroup.clearLayers();
+    near.hits.forEach((h, i) => L.marker([h.item.lat, h.item.lng], {
+      interactive: false, keyboard: false, zIndexOffset: -1000,
+      icon: L.divIcon({ className: 'near-pulse' + (i ? ' far' : ''), iconSize: [64, 64] }),
+    }).addTo(nearGroup));
+  }
+  function hideNear() {
+    $('#nearbar').hidden = true;
+    nearGroup.clearLayers();
+  }
+  function bindNear() {
+    $('#nearbar').addEventListener('click', e => {
+      const act = e.target.closest('[data-near]')?.dataset.near;
+      if (!act) return;
+      const it = near.hits[0]?.item;
+      near.dismissed = true;
+      hideNear();
+      if (act === 'open' && it) (it.kind === 'structure' ? openStructure : openPoint)(it.id);
+    });
+    // Le son n'est permis qu'après un geste dans la page.
+    document.addEventListener('pointerdown', () => { if (Near.settings().sound) Near.unlockSound(); }, { passive: true });
+  }
+  async function showNearSettings() {
+    const o = Near.settings();
+    const box = (id, on, label) => `<label class="check"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span>${label}</span></label>`;
+    const out = await formModal({
+      title: 'Alertes de proximité',
+      html: `<div class="modal-body">
+        <p class="hint">Quand votre position est suivie (bouton ◎ ou « Mon parcours »), un bandeau vous prévient à l'approche d'un problème. L'app doit être ouverte et l'écran allumé.</p>
+        ${box('n-on', o.on, '<b>Activer les alertes</b>')}
+        <div class="field" style="margin-top:12px"><label for="n-radius">Distance</label>
+          <select id="n-radius">${Near.RADII.map(r => `<option value="${r}" ${o.radius === r ? 'selected' : ''}>${r} m</option>`).join('')}</select></div>
+        <div class="field"><span class="label">Prévenir pour</span><div class="check-list">
+          ${box('n-work', o.work, 'Les problèmes et tâches non terminés')}
+          ${box('n-high', o.onlyHigh, 'Seulement les priorités haute et critique')}
+          ${box('n-structs', o.structs, 'Les ouvrages à inspecter (en retard ou jamais inspectés)')}</div></div>
+        <div style="margin-top:12px">${box('n-sound', o.sound, 'Jouer un son')}</div>
+        <p class="hint">Le téléphone vibre aussi sur Android. Sur iPhone, l'alerte est seulement visuelle (et sonore si activé). Pas d'alerte si le GPS est imprécis (plus de ${Near.MAX_ACC} m).</p>
+      </div>`,
+      okLabel: 'Enregistrer',
+      read: m => ({
+        on: m.querySelector('#n-on').checked, radius: Number(m.querySelector('#n-radius').value),
+        work: m.querySelector('#n-work').checked, onlyHigh: m.querySelector('#n-high').checked,
+        structs: m.querySelector('#n-structs').checked, sound: m.querySelector('#n-sound').checked,
+      }),
+    });
+    if (!out) return;
+    Near.save(out);
+    if (out.sound) { Near.unlockSound(); Near.beep(); }
+    near.alerted.clear();
+    near.dismissed = false;
+    checkNearby();
+    toast(out.on ? `Alertes de proximité activées (${out.radius} m).` : 'Alertes de proximité désactivées.');
   }
 
   // Suivi : la carte avance avec la position, jusqu'à ce qu'on la déplace soi-même.
@@ -3652,6 +3765,7 @@
     });
     $('#btn-locate').addEventListener('click', locate);
     $('#btn-about').addEventListener('click', showAbout);
+    bindNear();
     $('#btn-list').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
     $('#btn-list-close').addEventListener('click', closeSidebar);
 
@@ -3672,6 +3786,7 @@
         'export-ics': exportICS,
         'report': () => askReport(state.form?.kind === 'trail' ? state.form.id || '' : ''),
         'storage': showStorage,
+        'near': showNearSettings,
         'about': showAbout,
         'account': showAccount,
         'wipe': wipeAll,
@@ -4467,7 +4582,7 @@
   async function init() {
     // Sur un réseau lent, l'ancienne page peut être servie avec le nouveau script : on recharge une seule fois.
     // À chaque version, tester ici l'élément le plus récent d'index.html.
-    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || typeof Annot === 'undefined' || !DB.patch || typeof Track === 'undefined' || !$('#btn-record') || typeof About === 'undefined' || !$('#btn-about')) {
+    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || typeof Annot === 'undefined' || !DB.patch || typeof Track === 'undefined' || !$('#btn-record') || typeof About === 'undefined' || !$('#btn-about') || typeof Near === 'undefined' || !$('#nearbar')) {
       if (!sessionStorage.getItem('jalon.reload')) { sessionStorage.setItem('jalon.reload', '1'); location.reload(); return; }
       toast('Mise à jour incomplète : rechargez la page avec un meilleur réseau.', 'error');
       return;
