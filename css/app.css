@@ -97,6 +97,9 @@ body.map-soft .leaflet-tile-pane { filter: saturate(.8) sepia(.06) hue-rotate(20
 }
 .menu button { background: none; border: 0; text-align: left; padding: 11px 14px; border-radius: 14px; font-weight: 500; }
 .menu button:hover { background: var(--soft); }
+.menu .menu-link { padding: 11px 14px; border-radius: 14px; font-weight: 500; color: inherit; text-decoration: none; display: flex; justify-content: space-between; gap: 10px; }
+.menu .menu-link:hover { background: var(--soft); }
+.menu .menu-link span { color: var(--muted); }
 .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; }
 .menu .danger { color: var(--danger); }
 

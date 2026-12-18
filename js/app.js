@@ -3787,6 +3787,7 @@
         'report': () => askReport(state.form?.kind === 'trail' ? state.form.id || '' : ''),
         'storage': showStorage,
         'near': showNearSettings,
+        'manual': () => {}, // lien ordinaire : le guide s'ouvre dans un nouvel onglet
         'about': showAbout,
         'account': showAccount,
         'wipe': wipeAll,
