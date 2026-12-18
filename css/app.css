@@ -831,3 +831,9 @@ body.tracking #btn-record { display: none !important; }
 .npx-l path { fill: var(--ink); stroke: #ff6a5c; stroke-opacity: 0; stroke-width: 1.2; }
 .npx-sq rect { fill: #ff3b30; }
 .about .about-credits { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12.5px; }
+
+/* Fréquence d'inspection personnalisée : « Tous les [n] [unité] » sur une ligne. */
+.every-row { flex-direction: row; align-items: center; gap: 8px; margin: 10px 0 12px; }
+.every-row label { margin: 0; white-space: nowrap; }
+.every-row input { width: 80px; flex: none; }
+.every-row select { flex: 1; min-width: 0; }

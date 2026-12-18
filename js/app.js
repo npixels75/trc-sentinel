@@ -99,7 +99,9 @@
     degrade: { label: 'Dégradé', color: '#ea580c' },
     dangereux: { label: 'Dangereux', color: '#b91c1c' },
   };
-  const INTERVALS = { 0: 'Aucune', 3: 'Tous les 3 mois', 6: 'Tous les 6 mois', 12: 'Tous les ans', 24: 'Tous les 2 ans' };
+  const INTERVALS = { 0: 'Aucune', 1: 'Tous les mois', 3: 'Tous les 3 mois', 6: 'Tous les 6 mois', 12: 'Tous les ans', 24: 'Tous les 2 ans', custom: 'Personnalisé…' };
+  // Fréquence personnalisée : « tous les everyN everyUnit ». Unité : [libellé, durée approximative en jours].
+  const EVERY_UNITS = { j: ['jours', 1], s: ['semaines', 7], m: ['mois', 30], a: ['ans', 365] };
   const CHECK_INTERVALS = { 0: 'Sans répétition', 1: 'Tous les mois', 3: 'Tous les 3 mois', 6: 'Tous les 6 mois', 12: 'Tous les ans' };
   const CHECK_MODELS = {
     mensuelle: { name: 'Tournée mensuelle', interval: 1, items: ['Balisage visible et en place', 'Aucun arbre en travers', 'Végétation ne gêne pas le passage', 'Pas d\'érosion ni de ravinement', 'Drainage et buses dégagés', 'Passerelles et barrières en bon état', 'Pas de déchets'] },
@@ -492,17 +494,28 @@
   const isoDay = d => d.toISOString().slice(0, 10);
 
   // Échéance d'inspection : { state: 'none' | 'jamais' | 'retard' | 'bientot' | 'ok', next, last }
-  function inspectionDue(s) {
+  // Fréquence d'un ouvrage : { n, unit } (unité de EVERY_UNITS), ou null sans inspection périodique.
+  function inspectionEvery(s) {
+    if (s.interval === 'custom') {
+      const n = Math.round(Number(s.everyN));
+      return n >= 1 && EVERY_UNITS[s.everyUnit] ? { n, unit: s.everyUnit } : null;
+    }
     const months = Number(s.interval) || 0;
+    return months > 0 ? { n: months, unit: 'm' } : null;
+  }
+  function inspectionDue(s) {
+    const every = inspectionEvery(s);
     const dates = (s.inspections || []).map(i => i.date).filter(Boolean).sort();
     const last = dates[dates.length - 1] || null;
-    if (!months) return { state: 'none', next: null, last };
+    if (!every) return { state: 'none', next: null, last };
     if (!last) return { state: 'jamais', next: null, last };
-    const d = new Date(last + 'T12:00:00');
-    d.setMonth(d.getMonth() + months);
-    const next = isoDay(d);
+    const { n, unit } = every;
+    let next;
+    if (unit === 'm' || unit === 'a') next = addMonths(last, unit === 'a' ? n * 12 : n);
+    else { const d = new Date(last + 'T12:00:00'); d.setDate(d.getDate() + n * EVERY_UNITS[unit][1]); next = isoDay(d); }
     const t = today();
-    const soon = new Date(); soon.setDate(soon.getDate() + 30);
+    // « Bientôt » : 30 jours avant l'échéance, ou la moitié de la période si elle est plus courte.
+    const soon = new Date(); soon.setDate(soon.getDate() + Math.min(30, Math.floor(n * EVERY_UNITS[unit][1] / 2)));
     return { state: next < t ? 'retard' : next <= isoDay(soon) ? 'bientot' : 'ok', next, last };
   }
   const needsInspection = s => ['retard', 'jamais'].includes(inspectionDue(s).state);
@@ -3007,6 +3020,7 @@
 
   function structureFormHTML(f) {
     const s = f.data;
+    if (s.interval === 'custom') { s.everyN ??= 2; s.everyUnit ||= 's'; } // valeurs proposées au choix de « Personnalisé »
     const due = inspectionDue(s);
     const trails = [...state.trails.values()].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr'));
     const insp = [...(s.inspections || [])].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
@@ -3029,6 +3043,9 @@
           <div class="insp-head"><b>Inspections</b><span class="due">${esc(dueLabel(due))}</span></div>
           <div class="field"><label for="f-sint">Fréquence</label>
             <select id="f-sint" data-field="interval">${Object.entries(INTERVALS).map(([k, v]) => `<option value="${k}" ${String(s.interval) === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+          ${s.interval === 'custom' ? `<div class="field every-row"><label for="f-severy">Tous les</label>
+            <input type="number" id="f-severy" data-field="everyN" value="${esc(s.everyN ?? 2)}" min="1" max="999" step="1" inputmode="numeric">
+            <select data-field="everyUnit" aria-label="Unité">${Object.entries(EVERY_UNITS).map(([k, [v]]) => `<option value="${k}" ${(s.everyUnit || 's') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>` : ''}
           <div class="actions-row">
             <button class="btn primary" data-act="add-insp">＋ Nouvelle inspection</button>
             <button class="btn" data-act="make-task">${ICON.wrench} Créer une tâche</button>
@@ -3077,7 +3094,13 @@
     const s = f.data;
     const now = Date.now();
     s.name = (s.name || '').trim();
-    s.interval = Number(s.interval) || 0;
+    if (s.interval === 'custom') {
+      s.everyN = Math.min(999, Math.max(1, Math.round(Number(s.everyN ?? 2)) || 1));
+      s.everyUnit = EVERY_UNITS[s.everyUnit] ? s.everyUnit : 's';
+    } else {
+      s.interval = Number(s.interval) || 0;
+      delete s.everyN; delete s.everyUnit;
+    }
     s.trailId = s.trailId || null;
     if (!s.id) { s.id = uid(); s.created = now; }
     s.updated = now;
@@ -3356,7 +3379,7 @@
     if (f.kind === 'shape' && field === 'label') renderShapes();
   });
   panel.addEventListener('change', e => {
-    if (state.form?.kind === 'structure' && e.target.dataset.field === 'interval') renderForm();
+    if (state.form?.kind === 'structure' && ['interval', 'everyN', 'everyUnit'].includes(e.target.dataset.field)) renderForm();
     if (e.target.dataset.actFile === 'photos' && e.target.files?.length) {
       const form = state.form;
       const job = addPhotos([...e.target.files], e.target.dataset.stage);
