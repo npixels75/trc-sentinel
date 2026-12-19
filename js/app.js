@@ -1451,7 +1451,7 @@
   function renderTrackBar() {
     const bar = $('#trackbar'), t = state.track;
     bar.hidden = !t;
-    if (!t) { bar.innerHTML = ''; return; }
+    if (!t) { bar.innerHTML = ''; placeSolved(); return; }
     if (!bar.firstChild) {
       bar.innerHTML = `<div class="tb-info"><b></b><small></small></div>
         <button type="button" class="btn" data-track="pause"></button><button type="button" class="btn primary" data-track="stop">Terminer</button>`;
@@ -1465,6 +1465,7 @@
     const b = bar.querySelector('[data-track="pause"]');
     const label = on ? 'Mettre en pause' : 'Reprendre';
     if (b.getAttribute('aria-label') !== label) { b.setAttribute('aria-label', label); b.textContent = on ? '❚❚' : '▶︎'; }
+    placeSolved();
   }
   function bindTrack() {
     $('#trackbar').addEventListener('click', e => {
@@ -3568,6 +3569,7 @@
     const box = Math.max($('.brandbar').getBoundingClientRect().bottom * (isMobile() ? 1 : 0), $('#trackbar').getBoundingClientRect().bottom);
     bar.style.top = box > 0 ? `${Math.round(box + 8)}px` : '';
     bar.hidden = false;
+    placeSolved();
     nearGroup.clearLayers();
     near.hits.forEach((h, i) => L.marker([h.item.lat, h.item.lng], {
       interactive: false, keyboard: false, zIndexOffset: -1000,
@@ -3576,6 +3578,7 @@
   }
   function hideNear() {
     $('#nearbar').hidden = true;
+    placeSolved();
     nearGroup.clearLayers();
   }
   function bindNear() {
@@ -3766,6 +3769,7 @@
     $('#btn-locate').addEventListener('click', locate);
     $('#btn-about').addEventListener('click', showAbout);
     bindNear();
+    bindSolved();
     $('#btn-list').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
     $('#btn-list-close').addEventListener('click', closeSidebar);
 
@@ -4511,9 +4515,87 @@
       } else await refreshForm(f);
     }
     renderAll();
+    noteSolved(news);
     const lost = list.filter(a => a.lost && !a.hidden).length;
     if (list.some(a => a.lost && a.hidden)) toast('Une fiche que vous aviez modifiée est devenue privée : votre changement n\'a pas été gardé.', 'error');
     if (lost) toast(`${plural(lost, 'fiche')} modifiée${lost > 1 ? 's' : ''} aussi ailleurs, plus récemment : cette version a été gardée.`, 'error');
+  }
+
+  /* ---------- Avis : problèmes résolus sur un autre compte ---------- */
+  // Un problème ou une tâche que cet appareil connaissait ouvert, passé à « Terminé » par quelqu'un d'autre.
+  // Les avis s'accumulent dans un seul bandeau jusqu'à ce qu'on le ferme.
+  const solved = new Map();
+  function noteSolved(news) {
+    const me = Sync.session()?.uid;
+    news.forEach(a => {
+      if (a.store !== 'points' || a.deleted || !a.prev || a.prev === 'termine' || !a.by || a.by === me) return;
+      const p = state.points.get(a.id);
+      if (p && isWork(p.type) && p.status === 'termine') solved.set(p.id, a.by);
+    });
+    // Rouvert depuis : l'avis n'a plus lieu d'être.
+    solved.forEach((by, id) => { if (state.points.get(id)?.status !== 'termine') solved.delete(id); });
+    renderSolved();
+  }
+  function renderSolved() {
+    const bar = $('#donebar');
+    if (!solved.size) { bar.hidden = true; return; }
+    const ids = [...solved.keys()], p = state.points.get(ids[0]);
+    const names = [...new Set(solved.values())].map(by => Sync.name(by) || 'un autre compte');
+    const who = names.length > 2 ? `${names.slice(0, -1).join(', ')} et ${names.at(-1)}` : names.join(' et ');
+    const kinds = new Set(ids.map(id => state.points.get(id)?.type));
+    let title, sub;
+    if (ids.length === 1) {
+      const t = state.trails.get(p.trailId);
+      title = p.title || TYPES[p.type].label;
+      sub = `${p.type === 'tache' ? 'Tâche terminée' : 'Problème résolu'} par ${who}${t ? ` · ${t.name || 'Sentier'}` : ''}`;
+    } else {
+      title = kinds.size > 1 ? `${ids.length} travaux terminés` : kinds.has('tache') ? `${ids.length} tâches terminées` : `${ids.length} problèmes résolus`;
+      sub = `par ${who}`;
+    }
+    bar.innerHTML = `<span class="nb-ic" aria-hidden="true">✓</span>
+      <div class="nb-txt"><b>${esc(title)}</b><small>${esc(sub)}</small></div>
+      <button type="button" class="btn primary" data-done="open">Voir</button>
+      <button type="button" class="btn ghost nb-x" data-done="hide" aria-label="Fermer l'avis">✕</button>`;
+    bar.hidden = false;
+    placeSolved();
+  }
+  // Sous la barre du haut, le parcours et l'alerte de proximité quand ils sont affichés.
+  function placeSolved() {
+    const bar = $('#donebar');
+    if (bar.hidden) return;
+    const bottom = sel => { const el = $(sel); return el && !el.hidden ? el.getBoundingClientRect().bottom : 0; };
+    const box = Math.max(isMobile() ? bottom('.brandbar') : 0, bottom('#trackbar'), bottom('#nearbar'));
+    bar.style.top = box > 0 ? `${Math.round(box + 8)}px` : '';
+  }
+  function bindSolved() {
+    $('#donebar').addEventListener('click', async e => {
+      const act = e.target.closest('[data-done]')?.dataset.done;
+      if (!act) return;
+      const ids = [...solved.keys()].filter(id => state.points.has(id));
+      solved.clear();
+      renderSolved();
+      if (act !== 'open' || !ids.length) return;
+      if (ids.length === 1) { openPoint(ids[0]); return; }
+      let pick = null;
+      const shown = modal({
+        title: 'Travaux terminés',
+        html: `<ul class="done-list">${ids.map(id => {
+          const p = state.points.get(id), t = state.trails.get(p.trailId);
+          return `<li><button type="button" data-id="${esc(id)}"><b>${esc(p.title || TYPES[p.type].label)}</b>
+            <small>${esc([p.type === 'tache' ? 'Tâche' : 'Problème', t?.name].filter(Boolean).join(' · '))}</small></button></li>`;
+        }).join('')}</ul>`,
+        buttons: [{ label: 'Fermer', cls: 'primary', value: null }],
+      });
+      $('#modal .done-list').addEventListener('click', ev => {
+        const b = ev.target.closest('[data-id]');
+        if (!b) return;
+        pick = b.dataset.id;
+        $('#modal .modal-actions .btn').click();
+      });
+      await shown;
+      if (pick) openPoint(pick);
+    });
+    window.addEventListener('resize', placeSolved);
   }
 
   async function refreshForm(f) {
@@ -4583,7 +4665,7 @@
   async function init() {
     // Sur un réseau lent, l'ancienne page peut être servie avec le nouveau script : on recharge une seule fois.
     // À chaque version, tester ici l'élément le plus récent d'index.html.
-    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || typeof Annot === 'undefined' || !DB.patch || typeof Track === 'undefined' || !$('#btn-record') || typeof About === 'undefined' || !$('#btn-about') || typeof Near === 'undefined' || !$('#nearbar')) {
+    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || typeof Annot === 'undefined' || !DB.patch || typeof Track === 'undefined' || !$('#btn-record') || typeof About === 'undefined' || !$('#btn-about') || typeof Near === 'undefined' || !$('#nearbar') || !$('#donebar')) {
       if (!sessionStorage.getItem('jalon.reload')) { sessionStorage.setItem('jalon.reload', '1'); location.reload(); return; }
       toast('Mise à jour incomplète : rechargez la page avec un meilleur réseau.', 'error');
       return;

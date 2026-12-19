@@ -214,7 +214,8 @@ const DB = (() => {
               s.put(o);
               d.delete(key);
             }
-            applied.push({ store: r.store, id: r.id, deleted: r.deleted, by: r.updated_by, lost: !!entry, same: !!local && local.updated === r.updated });
+            // prev : statut connu sur cet appareil avant le changement (sert à repérer les travaux terminés ailleurs)
+            applied.push({ store: r.store, id: r.id, deleted: r.deleted, by: r.updated_by, lost: !!entry, same: !!local && local.updated === r.updated, prev: r.store === 'points' ? local?.status : undefined });
           };
         });
         m.get('sync').onsuccess = e => m.put({ ...(e.target.result || {}), key: 'sync', rev });

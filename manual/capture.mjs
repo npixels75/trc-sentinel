@@ -158,6 +158,7 @@ await ev(async (d) => {
   await DB.bulkPut('projects', d.projects);
   await DB.bulkPut('checklists', d.checklists);
   await DB.bulkPut('rounds', d.rounds);
+  await DB.setMeta('members', { list: { 'u-marc': 'Marc Lambert' } }); // compte fictif pour les avis
   await DB.bulkPut('photos', [
     { id: 'ph-arbre', pointId: 'p-arbre', blob: arbre, created: now, updated: now,
       marks: { w: 1200, h: 900, items: [{ t: 'arrow', c: '#ffd60a', p: [250, 330, 470, 610] }, { t: 'circle', c: '#e11d2e', p: [760, 560, 1160, 820] }, { t: 'text', c: '#ffffff', p: [220, 270], s: 'Hêtre à tronçonner' }] } },
@@ -311,6 +312,20 @@ if (want('tel-alerte', 'tel-alertes-reglages')) {
   await click('#btn-menu');
   await click('#menu [data-act="near"]');
   await shot('tel-alertes-reglages', ['#modal #n-on', '#modal #n-radius', ['#modal .field', 'Prévenir pour'], '#modal #n-sound']);
+}
+
+/* ---------- Avis : problème résolu sur un autre compte ---------- */
+if (want('tel-resolu')) {
+  await open(PHONE);
+  // Simule ce que la synchronisation transmet quand Marc passe le problème à « Terminé ».
+  await ev(async () => {
+    const o = await DB.get('points', 'p-erosion');
+    await DB.put('points', { ...o, status: 'termine' });
+    new BroadcastChannel('vigitrail').postMessage([{ store: 'points', id: 'p-erosion', by: 'u-marc', prev: o.status, same: false, deleted: false }]);
+  });
+  await w(800);
+  await shot('tel-resolu', ['#donebar .nb-txt', '#donebar [data-done="open"]', '#donebar [data-done="hide"]'], { x: 0, y: 0, width: 390, height: 420 });
+  await ev(async () => { const o = await DB.get('points', 'p-erosion'); await DB.put('points', { ...o, status: 'en_cours' }); });
 }
 
 /* ---------- Compte, À propos, thèmes ---------- */

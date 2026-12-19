@@ -855,6 +855,13 @@ body.tracking #btn-record { display: none !important; }
 .nearbar .btn { min-height: 44px; flex: none; }
 .nearbar .nb-x { min-width: 44px; padding: 0; }
 body.has-mode .nearbar { display: none; }
+/* Avis « problème résolu » : même bandeau, en vert */
+.donebar { --c: #16a34a; }
+.donebar b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.done-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.done-list button { width: 100%; text-align: left; background: var(--soft); border: 0; border-radius: 14px; padding: 10px 12px; min-height: 44px; }
+.done-list b { display: block; }
+.done-list small { color: var(--muted); }
 .near-pulse { pointer-events: none; }
 .near-pulse::before {
   content: ''; position: absolute; inset: 0; border-radius: 50%;
