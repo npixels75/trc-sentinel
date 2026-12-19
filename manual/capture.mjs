@@ -335,7 +335,7 @@ if (want('tel-fermeture-carte', 'tel-fermetures-liste', 'tel-fermeture')) {
   await click('#list .item[data-id="f-battue"]');
   await page.waitForFunction(() => !document.querySelector('#panel').hidden);
   await w(700);
-  await shot('tel-fermeture', [['#panel .field', 'Motif'], ['#panel .field', 'Période'], ['#panel .field', 'Sentiers fermés'], ['#panel .field', 'Zone fermée']]);
+  await shot('tel-fermeture', [['#panel .field', 'Motif'], ['#panel .field', 'Période'], ['#panel .field', 'Secteurs ou régions'], ['#panel .field', 'Sentiers fermés']]);
 }
 if (want('tel-fermeture-alerte')) {
   const c = demo.trails.find((x) => x.id === 't-fagnes').coords, m = c[Math.round(c.length * 0.45)];

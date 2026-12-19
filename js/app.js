@@ -79,8 +79,7 @@
   };
   // Pratiques autorisées sur un sentier (plusieurs possibles). Remplace l'ancienne « activité » unique.
   const PRACTICES = {
-    vtt: 'VTT', vae: 'Vélo électrique', rando: 'Randonnée', trail: 'Trail / course',
-    equestre: 'Équitation', raquette: 'Raquette', ski: 'Ski de fond',
+    enduro: 'VTT Descente / enduro', vtt: 'VTT', vae: 'Vélo électrique', rando: 'Randonnée', trail: 'Trail / course',
   };
   const practicesOf = t => Array.isArray(t.practices) ? t.practices.filter(k => PRACTICES[k])
     : PRACTICES[t.activity] ? [t.activity] : [];
@@ -390,7 +389,8 @@
   const inRegion = {
     trail: t => !state.region || regionHas(state.region, trailRegion(t)),
     place: x => !state.region || regionHas(state.region, placeRegion(x)),
-    closure: c => !state.region || closureTrails(c).some(t => inRegion.trail(t)) || (!!closureZone(c) && inRegion.place(closureZone(c))),
+    closure: c => !state.region || closureTrails(c).some(t => inRegion.trail(t)) || (!!closureZone(c) && inRegion.place(closureZone(c)))
+      || closureRegions(c).some(rid => regionHas(state.region, rid) || regionHas(rid, state.region)),
     checklist: c => !state.region || c.targets.includes('all') || c.targets.some(id => state.trails.has(id) && inRegion.trail(state.trails.get(id))),
     project: pr => { if (!state.region) return true; const tasks = projectTasks(pr.id); return !tasks.length || tasks.some(inRegion.place); },
   };
@@ -401,13 +401,17 @@
   const closureStart = c => new Date(`${c.from}T${c.fromTime || '00:00'}`).getTime();
   const closureEnd = c => new Date(`${c.to || c.from}T${c.toTime || '23:59'}`).getTime() + 59999;
   const closureState = (c, now = Date.now()) => !c.from ? 'none' : now < closureStart(c) ? 'future' : now > closureEnd(c) ? 'past' : 'active';
-  const closureTrails = c => (c.trailIds || []).map(id => state.trails.get(id)).filter(Boolean);
+  // Régions ou secteurs fermés en entier : leurs sentiers, y compris ceux rangés après coup.
+  const closureRegions = c => (c.regionIds || []).filter(id => regionById(id));
+  const closureHasTrail = (c, t) => (c.trailIds || []).includes(t.id) || closureRegions(c).some(rid => regionHas(rid, trailRegion(t)));
+  const closureTrails = c => [...state.trails.values()].filter(t => closureHasTrail(c, t));
+  const ownTrails = c => (c.trailIds || []).map(id => state.trails.get(id)).filter(Boolean); // cochés un par un
   const closureZone = c => { const s = c.zoneId && state.shapes.get(c.zoneId); return s && s.kind === 'zone' && s.coords?.length >= 3 ? s : null; };
   const activeClosures = () => [...state.closures.values()].filter(c => closureState(c) === 'active');
   // Fermeture en cours sur ce sentier (celle qui dure le plus longtemps s'il y en a plusieurs).
   function trailClosure(t) {
     let best = null;
-    activeClosures().forEach(c => { if ((c.trailIds || []).includes(t.id) && (!best || closureEnd(c) > closureEnd(best))) best = c; });
+    activeClosures().forEach(c => { if (closureHasTrail(c, t) && (!best || closureEnd(c) > closureEnd(best))) best = c; });
     return best;
   }
   const closureTitle = c => CLOSURE_REASONS[c.reason] || 'Fermeture';
@@ -423,7 +427,15 @@
     if (to === c.from) return `Le ${fmtDay(c.from)}${c.fromTime || c.toTime ? `, ${hhmm(c.fromTime) || '0 h'} – ${hhmm(c.toTime) || '24 h'}` : ''}`;
     return `Du ${fmtDay(c.from)}${c.fromTime ? `, ${hhmm(c.fromTime)}` : ''} au ${fmtDay(to)}${c.toTime ? `, ${hhmm(c.toTime)}` : ''}`;
   }
-  const closureWhere = c => [...closureTrails(c).map(t => t.name || 'Sentier sans nom'), ...(closureZone(c) ? [`Zone : ${shapeTitle(closureZone(c))}`] : [])].join(', ');
+  const regionKind = id => regionById(regionById(id)?.parentId) ? 'Secteur' : 'Région';
+  // Lieux fermés : régions et secteurs entiers, puis les autres sentiers cochés, puis la zone.
+  const closurePlaces = (c, keep = () => true) => {
+    const regs = closureRegions(c);
+    return [...regs.map(id => `${regionKind(id)} : ${regionLabel(id)}`),
+      ...ownTrails(c).filter(t => keep(t) && !regs.some(rid => regionHas(rid, trailRegion(t)))).map(t => t.name || 'Sentier sans nom'),
+      ...(closureZone(c) && keep(closureZone(c)) ? [`Zone : ${shapeTitle(closureZone(c))}`] : [])];
+  };
+  const closureWhere = c => closurePlaces(c).join(', ');
 
   /* ================= Rendu : sentiers ================= */
   // Cadenas des fiches privées, dans les listes et sur la carte.
@@ -2857,8 +2869,17 @@
 
   function closureFormHTML(f) {
     const c = f.data, st = f.id ? closureState(state.closures.get(f.id) || c) : null;
-    const chosen = new Set(c.trailIds || []);
+    const chosen = new Set(c.trailIds || []), regs = closureRegions(c);
+    const byReg = t => regs.some(rid => regionHas(rid, trailRegion(t)));
     const trails = [...state.trails.values()].filter(t => chosen.has(t.id) || inRegion.trail(t)).sort(byName);
+    const nShut = trails.filter(t => chosen.has(t.id) || byReg(t)).length;
+    const regBox = (r, sub) => {
+      const n = plural([...state.trails.values()].filter(t => regionHas(r.id, trailRegion(t))).length, 'sentier');
+      if (sub && regs.includes(r.parentId)) return `<label class="check sub" aria-disabled="true"><input type="checkbox" checked disabled><span>${esc(r.name)}<small>Fermé avec la région · ${n}</small></span></label>`;
+      return `<label class="check${sub ? ' sub' : ''}"><input type="checkbox" data-closure-region="${r.id}" ${regs.includes(r.id) ? 'checked' : ''}>
+        <span>${esc(r.name)}<small>${sub ? 'Secteur' : 'Toute la région'} · ${n}</small></span></label>`;
+    };
+    const regList = topRegions().flatMap(r => [regBox(r, false), ...sectorsOf(r.id).map(s => regBox(s, true))]);
     const zones = [...state.shapes.values()].filter(s => s.kind === 'zone' && s.coords?.length >= 3).sort((a, b) => shapeTitle(a).localeCompare(shapeTitle(b), 'fr'));
     return `
       <div class="panel-head"><button class="round-btn" data-act="close" aria-label="Fermer">${ICON.back}</button>
@@ -2871,8 +2892,13 @@
           <div class="two-cols"><div><label for="f-cto">Au</label><input type="date" id="f-cto" data-field="to" value="${esc(c.to || '')}"></div>
             <div><label for="f-ctot">jusqu'à</label><input type="time" id="f-ctot" data-field="toTime" value="${esc(c.toTime || '')}"></div></div>
           <span class="hint">Sans heure : du début du premier jour à la fin du dernier.</span></div>
-        <div class="field"><span class="label">Sentiers fermés${chosen.size ? ` (${chosen.size})` : ''}</span>
-          ${trails.length ? `<div class="check-list scroll">${trails.map(t => `<label class="check"><input type="checkbox" data-closure-trail="${t.id}" ${chosen.has(t.id) ? 'checked' : ''}><span>${lock(t)}${esc(t.name || 'Sentier sans nom')}</span></label>`).join('')}</div>`
+        ${regList.length ? `<div class="field"><span class="label">Secteurs ou régions fermés${regs.length ? ` (${regs.length})` : ''}</span>
+          <div class="check-list scroll">${regList.join('')}</div>
+          <span class="hint">Tous les sentiers rangés dedans sont fermés, y compris ceux ajoutés plus tard.</span></div>` : ''}
+        <div class="field"><span class="label">Sentiers fermés${nShut ? ` (${nShut})` : ''}</span>
+          ${trails.length ? `<div class="check-list scroll">${trails.map(t => byReg(t)
+            ? `<label class="check" aria-disabled="true"><input type="checkbox" checked disabled><span>${lock(t)}${esc(t.name || 'Sentier sans nom')}<small>Fermé avec ${esc(regionLabel(regs.find(rid => regionHas(rid, trailRegion(t)))))}</small></span></label>`
+            : `<label class="check"><input type="checkbox" data-closure-trail="${t.id}" ${chosen.has(t.id) ? 'checked' : ''}><span>${lock(t)}${esc(t.name || 'Sentier sans nom')}</span></label>`).join('')}</div>`
             : '<span class="hint">Aucun sentier dans cette région.</span>'}</div>
         <div class="field"><label for="f-czone">Zone fermée</label>
           <select id="f-czone" data-field="zoneId"><option value="">Aucune</option>${zones.map(s => `<option value="${s.id}" ${c.zoneId === s.id ? 'selected' : ''}>${esc(shapeTitle(s))}</option>`).join('')}</select>
@@ -2892,7 +2918,9 @@
     if (!c.to || c.to < c.from) c.to = c.from;
     if (c.to === c.from && c.fromTime && c.toTime && c.toTime <= c.fromTime) { toast('L\'heure de fin doit suivre l\'heure de début.', 'error'); return null; }
     c.trailIds = (c.trailIds || []).filter(id => state.trails.has(id));
-    if (!c.trailIds.length && !closureZone(c)) { toast('Choisissez au moins un sentier ou une zone.', 'error'); return null; }
+    c.regionIds = closureRegions(c);
+    if (!c.regionIds.length) delete c.regionIds;
+    if (!c.trailIds.length && !c.regionIds && !closureZone(c)) { toast('Choisissez au moins un secteur, un sentier ou une zone.', 'error'); return null; }
     ['fromTime', 'toTime', 'zoneId', 'contact', 'notes'].forEach(k => { if (typeof c[k] === 'string') c[k] = c[k].trim(); if (!c[k]) delete c[k]; });
     return saveRecord('closures', f, c);
   }
@@ -3164,7 +3192,8 @@
   }
   // Fermetures en cours ou à venir d'un sentier, dans sa fiche.
   function trailClosuresHTML(id) {
-    const list = [...state.closures.values()].filter(c => (c.trailIds || []).includes(id) && closureState(c) !== 'past').sort((a, b) => a.from.localeCompare(b.from));
+    const t = state.trails.get(id);
+    const list = [...state.closures.values()].filter(c => t && closureHasTrail(c, t) && closureState(c) !== 'past').sort((a, b) => a.from.localeCompare(b.from));
     if (!list.length) return '';
     return `<div class="field"><span class="label">Fermetures</span><div class="list">${list.map(c => {
       const st = closureState(c);
@@ -3179,7 +3208,7 @@
     const now = Date.now();
     t.practices = practicesOf(t);
     // Pour les versions précédentes de l'app, qui ne lisent qu'une activité.
-    t.activity = t.practices.length === 1 ? ({ vae: 'vtt' }[t.practices[0]] || t.practices[0]) : t.practices.length ? 'multi' : 'rando';
+    t.activity = t.practices.length === 1 ? ({ vae: 'vtt', enduro: 'vtt' }[t.practices[0]] || t.practices[0]) : t.practices.length ? 'multi' : 'rando';
     ['tech', 'phys', 'regionId'].forEach(k => { if (!t[k]) delete t[k]; });
     t.name = (t.name || '').trim() || `${isLiaison(t) ? 'Liaison' : 'Sentier'} ${state.trails.size + (t.id ? 0 : 1)}`;
     if (!t.id) { t.id = uid(); t.created = now; }
@@ -3759,6 +3788,14 @@
       f.dirty = true;
       renderClosurePreview();
     }
+    const cr = e.target.dataset.closureRegion;
+    if (cr && f?.kind === 'closure') {
+      f.data.regionIds = (f.data.regionIds || []).filter(id => id !== cr);
+      if (e.target.checked) f.data.regionIds.push(cr);
+      f.dirty = true;
+      renderForm(); // les sentiers couverts par le secteur se cochent d'eux-mêmes
+      renderClosurePreview();
+    }
     if (f?.kind === 'closure' && e.target.dataset.field === 'zoneId') renderClosurePreview();
   });
 
@@ -4062,8 +4099,20 @@
     const label = state.region ? regionLabel(state.region) : 'Tout le réseau';
     $('#btn-region b').textContent = label;
     $('#btn-region').classList.toggle('on', !!state.region);
-    $('.brand-txt small').textContent = state.region ? label : 'Gestion des sentiers';
+    // Sous « VigiTrail » : le nom seul du secteur choisi, et s'il est ouvert ou fermé en ce moment.
+    const sub = $('.brand-txt small'), shut = state.region ? regionClosure(state.region) : null;
+    if (!state.region) { sub.textContent = 'Gestion des sentiers'; sub.removeAttribute('title'); }
+    else {
+      sub.innerHTML = `<span class="rg-name">${esc(regionById(state.region).name)}</span><i class="rg-state ${shut ? 'closed' : 'open'}">${shut ? 'Fermé' : 'Ouvert'}</i>`;
+      if (shut) sub.title = `Fermé ${untilText(shut)} · ${closureTitle(shut).toLowerCase()}`; else sub.removeAttribute('title');
+    }
     $('.brandbar').classList.toggle('region-on', !!state.region);
+  }
+  // Fermeture en cours de toute la région ou du secteur (ou de la région qui le contient).
+  function regionClosure(id) {
+    let best = null;
+    activeClosures().forEach(c => { if (closureRegions(c).some(rid => regionHas(rid, id)) && (!best || closureEnd(c) > closureEnd(best))) best = c; });
+    return best;
   }
   async function pickRegion() {
     let pick;
@@ -4107,6 +4156,7 @@
       const n = id => [...state.trails.values()].filter(t => regionHas(id, trailRegion(t))).length;
       const line = (r, sub) => `<li class="${sub ? 'sub' : ''}"><span class="ra-name"><b>${esc(r.name)}</b><small>${plural(n(r.id), 'sentier')}</small></span>
         ${sub ? '' : `<button type="button" class="btn small" data-ract="sector" data-id="${r.id}">＋ Secteur</button>`}
+        <button type="button" class="btn small ghost" data-ract="close" data-id="${r.id}">Fermer…</button>
         <button type="button" class="btn small ghost" data-ract="rename" data-id="${r.id}">Renommer</button>
         <button type="button" class="btn small ghost danger-text" data-ract="delete" data-id="${r.id}" aria-label="Supprimer ${esc(r.name)}">✕</button></li>`;
       const tops = topRegions();
@@ -4125,6 +4175,11 @@
       const v = await shown;
       if (v === 'add') act = { kind: 'add' };
       if (!act) break;
+      if (act.kind === 'close') { // fermeture datée de toute la région ou du secteur
+        renderRegionPick();
+        renderAll();
+        return openClosure(null, { regionIds: [act.id] });
+      }
       try { await regionAction(act); } catch (err) { toast('Échec : ' + err.message, 'error'); }
     }
     renderRegionPick();
@@ -4724,8 +4779,9 @@
       : region ? state.trails.has(r.target) && regionHas(region, trailRegion(state.trails.get(r.target))) && seen(state.trails.get(r.target)) : seen(state.trails.get(r.target)))).sort((a, b) => a.doneAt - b.doneAt);
     const times = timeEntries().filter(e => (trail ? e.trailId === trail.id : inReg(state.points.get(e.pointId))) && inRange(e.date) && seen(state.points.get(e.pointId)));
     // Fermetures de la période, et celles encore en cours ou à venir.
-    const closures = [...state.closures.values()].filter(c => c.from && (trail ? (c.trailIds || []).includes(trail.id)
-      : !region || closureTrails(c).some(t => regionHas(region, trailRegion(t))) || (closureZone(c) && regionHas(region, placeRegion(closureZone(c)))))
+    const closures = [...state.closures.values()].filter(c => c.from && (trail ? closureHasTrail(c, trail)
+      : !region || closureTrails(c).some(t => regionHas(region, trailRegion(t))) || (closureZone(c) && regionHas(region, placeRegion(closureZone(c))))
+        || closureRegions(c).some(rid => regionHas(region, rid) || regionHas(rid, region)))
       && ((c.to || c.from) >= (from || '') && c.from <= to || closureState(c) !== 'past')).sort((a, b) => a.from.localeCompare(b.from));
     const hours = times.reduce((s, e) => s + e.total, 0);
     const hoursFor = id => times.filter(e => e.pointId === id).reduce((s, e) => s + e.total, 0);
@@ -4787,7 +4843,7 @@
       }))) : ''}
       ${closures.length ? section('Fermetures', table(['Période', 'Motif', 'Lieux', 'Contact ou source'], closures.map(c => [
         esc(periodText(c)) + ({ active: ' <b>(en cours)</b>', future: ' (à venir)' }[closureState(c)] || ''), `<b>${esc(closureTitle(c))}</b>${c.notes ? `<br><small>${esc(c.notes)}</small>` : ''}`,
-        esc([...closureTrails(c).filter(seen).map(t => t.name || 'Sentier sans nom'), ...(closureZone(c) && seen(closureZone(c)) ? [`Zone : ${shapeTitle(closureZone(c))}`] : [])].join(', ')) || '—', esc(c.contact) || '—']))) : ''}
+        esc(closurePlaces(c, seen).join(', ')) || '—', esc(c.contact) || '—']))) : ''}
       ${rounds.length ? section('Checklists réalisées', table(['Date', 'Checklist', 'Résultat', 'Observations', ...tcol], rounds.map(r => {
         const p = roundProgress(r);
         const miss = r.items.filter(i => !i.ok).map(i => esc(i.text)).join(', ');
