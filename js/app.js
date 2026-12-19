@@ -4099,12 +4099,13 @@
     const label = state.region ? regionLabel(state.region) : 'Tout le réseau';
     $('#btn-region b').textContent = label;
     $('#btn-region').classList.toggle('on', !!state.region);
-    // Sous « VigiTrail » : le nom seul du secteur choisi, et s'il est ouvert ou fermé en ce moment.
+    // Sous « VigiTrail » : la pastille Ouvert / Fermé en premier (toujours visible, quelle que soit la largeur),
+    // puis le nom seul du secteur choisi, coupé avec « … » s'il ne tient pas.
     const sub = $('.brand-txt small'), shut = state.region ? regionClosure(state.region) : null;
-    if (!state.region) { sub.textContent = 'Gestion des sentiers'; sub.removeAttribute('title'); }
+    if (!state.region) sub.textContent = 'Gestion des sentiers';
     else {
-      sub.innerHTML = `<span class="rg-name">${esc(regionById(state.region).name)}</span><i class="rg-state ${shut ? 'closed' : 'open'}">${shut ? 'Fermé' : 'Ouvert'}</i>`;
-      if (shut) sub.title = `Fermé ${untilText(shut)} · ${closureTitle(shut).toLowerCase()}`; else sub.removeAttribute('title');
+      const name = regionById(state.region).name;
+      sub.innerHTML = `<i class="rg-state ${shut ? 'closed' : 'open'}" title="${esc(shut ? `Fermé ${untilText(shut)} · ${closureTitle(shut).toLowerCase()}` : 'Ouvert')}">${shut ? 'Fermé' : 'Ouvert'}</i><span class="rg-name" title="${esc(name)}">${esc(name)}</span>`;
     }
     $('.brandbar').classList.toggle('region-on', !!state.region);
   }

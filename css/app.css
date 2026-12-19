@@ -902,8 +902,12 @@ svg.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 .region-pick.on { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 10%, var(--card)); }
 .region-pick.on b { color: var(--brand); }
 .brandbar.region-on .brand-txt small { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--ink); font-weight: 700; }
-.brand-txt .rg-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.brand-txt .rg-state { flex: none; font-style: normal; font-size: 10.5px; font-weight: 700; padding: 1px 7px 1px 6px; border-radius: 999px; display: inline-flex; align-items: center; gap: 4px; }
+.brand-txt .rg-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
+/* Nom de secteur long : le bouton du titre prend la place libre sans passer sous les boutons de synchro ;
+   le nom se coupe avec « … » et la pastille reste entière. */
+.brandbar.region-on .brand-btn { flex: 1 1 auto; overflow: hidden; }
+.brandbar.region-on .brand-txt { flex: 1 1 auto; min-width: 0; }
+.brand-txt .rg-state { flex: none; font-style: normal; font-family: system-ui, -apple-system, sans-serif; letter-spacing: 0; line-height: 1.4; font-size: 10.5px; font-weight: 700; padding: 1px 7px 1px 6px; border-radius: 999px; display: inline-flex; align-items: center; gap: 4px; }
 .brand-txt .rg-state::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .brand-txt .rg-state.open { background: #dcfce7; color: #15803d; }
 .brand-txt .rg-state.closed { background: #fde4e1; color: #b91c1c; }
