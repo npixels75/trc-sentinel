@@ -33,19 +33,24 @@ const base = { created: ts(-40), updated: ts(-3) };
 export const CENTER = { lat: 50.1838, lng: 5.5745, z: 15 };
 
 export const trails = [
-  { id: 't-cretes', name: 'Boucle des Crêtes', type: 'sentier', difficulty: 'difficile', status: 'ouvert', activity: 'rando', direction: 'double',
+  { id: 't-cretes', name: 'Boucle des Crêtes', type: 'sentier', difficulty: 'difficile', status: 'ouvert', activity: 'multi', direction: 'double',
+    practices: ['vtt', 'vae', 'rando', 'trail'], tech: 'S2', phys: '4', regionId: 'sc-nord',
     notes: 'Belle vue sur la vallée. Passage raide au-dessus du moulin.',
     coords: path([[50.1846, 5.5713], [50.1872, 5.5741], [50.1889, 5.5789], [50.1871, 5.5836], [50.1838, 5.5829], [50.1819, 5.5788], [50.1826, 5.5742], [50.1846, 5.5713]]) },
   { id: 't-ourthe', name: 'Sentier de l\'Ourthe', type: 'sentier', difficulty: 'facile', status: 'ouvert', activity: 'multi', direction: 'double',
+    practices: ['rando', 'trail', 'equestre'], tech: 'S0', phys: '1', regionId: 'rg-ourthe',
     notes: 'Le long de la rivière, accessible aux poussettes.',
     coords: path([[50.1812, 5.5655], [50.1806, 5.5700], [50.1801, 5.5752], [50.1797, 5.5808], [50.1789, 5.5862]]) },
   { id: 't-belvedere', name: 'Promenade du Belvédère', type: 'sentier', difficulty: 'moyen', status: 'travaux', activity: 'rando', direction: 'unique',
+    practices: ['rando'], phys: '3', regionId: 'sc-sud',
     notes: 'À parcourir dans le sens de la montée.',
     coords: path([[50.1801, 5.5752], [50.1772, 5.5741], [50.1751, 5.5763], [50.1748, 5.5808], [50.1768, 5.5822]]) },
-  { id: 't-liaison', name: 'Liaison du Moulin', type: 'liaison', difficulty: 'facile', status: 'ouvert', activity: 'rando', direction: 'double', notes: '',
+  { id: 't-liaison', name: 'Liaison du Moulin', type: 'liaison', difficulty: 'facile', status: 'ouvert', activity: 'multi', direction: 'double', notes: '',
+    practices: ['vtt', 'rando'], regionId: 'sc-sud',
     coords: path([[50.1819, 5.5788], [50.1808, 5.5781], [50.1801, 5.5752]]) },
-  { id: 't-fagnes', name: 'Chemin des Fagnes', type: 'sentier', difficulty: 'expert', status: 'ferme', activity: 'vtt', direction: 'double',
-    notes: 'Fermé après la tempête, en attente d\'expertise.',
+  { id: 't-fagnes', name: 'Chemin des Fagnes', type: 'sentier', difficulty: 'expert', status: 'ouvert', activity: 'vtt', direction: 'double',
+    practices: ['vtt'], tech: 'S4', phys: '5', regionId: 'rg-plateau',
+    notes: 'Traverse la forêt domaniale : fermé les jours de battue.',
     coords: path([[50.1889, 5.5789], [50.1912, 5.5768], [50.1931, 5.5722], [50.1929, 5.5671]]) },
 ].map((t) => ({ ...t, ...base }));
 
@@ -90,6 +95,23 @@ export const shapes = [
   { id: 'sh-deviation', kind: 'fleche', label: 'Déviation', color: '#dc2626', notes: '',
     coords: [[50.1886, 5.5795], [50.1900, 5.5822], [50.1888, 5.5858]], ...base },
   { id: 'sh-parking', kind: 'texte', label: 'Parking', color: '#2563eb', notes: '', coords: [[50.1817, 5.5640]], ...base },
+];
+
+// Deux régions ; la première a deux secteurs.
+export const regions = [
+  { id: 'rg-ourthe', name: 'Vallée de l\'Ourthe', parentId: null },
+  { id: 'sc-nord', name: 'Rive nord', parentId: 'rg-ourthe' },
+  { id: 'sc-sud', name: 'Rive sud', parentId: 'rg-ourthe' },
+  { id: 'rg-plateau', name: 'Hauts plateaux', parentId: null },
+].map((r) => ({ ...r, ...base }));
+
+// Fermetures : une battue aujourd'hui et demain, une coupe de bois en cours sur une zone, un événement à venir.
+export const closures = [
+  { id: 'f-battue', reason: 'chasse', from: iso(0), to: iso(1), toTime: '17:00', trailIds: ['t-fagnes'],
+    contact: 'Société de chasse des Fagnes, 0470 00 00 00', notes: 'Prendre le Sentier de l\'Ourthe.', ...base },
+  { id: 'f-coupe', reason: 'coupe', from: iso(-4), to: iso(24), trailIds: [], zoneId: 'sh-coupe', contact: 'DNF, cantonnement de La Roche', notes: '', ...base },
+  { id: 'f-trail', reason: 'evenement', from: iso(9), to: iso(9), fromTime: '08:00', toTime: '14:00', trailIds: ['t-ourthe', 't-liaison'],
+    contact: 'Trail de l\'Ourthe (organisateur)', notes: 'Passage des coureurs : sentier réservé à la course.', ...base },
 ];
 
 export const checklists = [

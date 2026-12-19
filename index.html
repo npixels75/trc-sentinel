@@ -19,6 +19,13 @@
 <body class="map-soft">
   <script>(function () { var t = localStorage.getItem('jalon.theme'); if (t === 'sauge' || t === 'blason') document.body.classList.add('theme-' + t); })();</script>
   <div id="map"></div>
+  <!-- Hachures des zones fermées (référencées par css/app.css) -->
+  <svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><defs>
+    <pattern id="vt-hatch" patternUnits="userSpaceOnUse" width="9" height="9" patternTransform="rotate(45)">
+      <rect width="9" height="9" fill="#6b7280" fill-opacity=".1"/><rect width="3" height="9" fill="#6b7280" fill-opacity=".55"/></pattern>
+    <pattern id="vt-hatch-red" patternUnits="userSpaceOnUse" width="9" height="9" patternTransform="rotate(45)">
+      <rect width="9" height="9" fill="#dc2626" fill-opacity=".08"/><rect width="3" height="9" fill="#dc2626" fill-opacity=".5"/></pattern>
+  </defs></svg>
 
   <header class="brandbar">
     <button id="btn-about" class="brand-btn" aria-label="À propos de VigiTrail" title="À propos">
@@ -52,6 +59,7 @@
       <button data-theme="blason"><span class="sw"><i style="background:#163a22"></i><i style="background:#f2a71b"></i></span>Blason</button>
     </div>
     <hr>
+    <button data-act="regions">Régions et secteurs</button>
     <button data-act="near">Alertes de proximité</button>
     <button data-act="storage">Stockage et sauvegarde</button>
     <a class="menu-link" data-act="manual" href="manuel/" target="_blank" rel="noopener">Guide de l'utilisateur <span aria-hidden="true">↗</span></a>
@@ -67,6 +75,8 @@
       </button>
     </div>
     <div class="sidebar-scroll">
+      <button type="button" id="btn-region" class="region-pick" aria-haspopup="dialog"><span>Région</span><b>Tout le réseau</b>
+        <svg viewBox="0 0 24 24" class="i" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
       <h2 class="section-title">Vue d'ensemble</h2>
       <div class="stats-grid" id="stat-cards"></div>
       <div class="chart-card" id="chart"></div>
@@ -75,6 +85,7 @@
         <summary>Plus de statistiques</summary>
         <div class="chart-card" id="breakdown" hidden></div>
         <div class="chart-card" id="hours" hidden></div>
+        <div class="chart-card" id="region-stats" hidden></div>
       </details>
 
       <div class="tabs" role="tablist">
@@ -83,6 +94,7 @@
         <button class="tab" data-tab="structures" role="tab">Ouvrages <span id="count-structures">0</span></button>
         <button class="tab" data-tab="projects" role="tab">Projets <span id="count-projects">0</span></button>
         <button class="tab" data-tab="checklists" role="tab">Checklists <span id="count-checklists">0</span></button>
+        <button class="tab" data-tab="closures" role="tab">Fermetures <span id="count-closures">0</span></button>
         <button class="tab" data-tab="shapes" role="tab">Dessins <span id="count-shapes">0</span></button>
       </div>
       <div class="filters" id="filters-points">
@@ -98,7 +110,10 @@
       </div>
       <div class="filters" id="filters-trails" hidden>
         <input type="search" id="q-trails" placeholder="Rechercher un sentier…" autocomplete="off">
-        <select id="f-trail-status" aria-label="Filtrer par état"></select>
+        <div class="row">
+          <select id="f-trail-status" aria-label="Filtrer par état"></select>
+          <select id="f-practice" aria-label="Filtrer par pratique"></select>
+        </div>
       </div>
       <div class="filters" id="filters-structures" hidden>
         <input type="search" id="q-structures" placeholder="Rechercher un ouvrage…" autocomplete="off">
@@ -122,6 +137,16 @@
           <input type="search" id="q-checklists" placeholder="Rechercher…" autocomplete="off">
           <button type="button" class="btn primary" id="btn-add-checklist">＋ Checklist</button>
         </div>
+      </div>
+      <div class="filters" id="filters-closures" hidden>
+        <div class="filter-row">
+          <input type="search" id="q-closures" placeholder="Rechercher…" autocomplete="off">
+          <button type="button" class="btn primary" id="btn-add-closure">＋ Fermeture</button>
+        </div>
+        <select id="f-closure-state" aria-label="Filtrer les fermetures">
+          <option value="current">En cours et à venir</option>
+          <option value="all">Toutes, avec les passées</option>
+        </select>
       </div>
       <div class="filters" id="filters-shapes" hidden>
         <input type="search" id="q-shapes" placeholder="Rechercher un dessin…" autocomplete="off">

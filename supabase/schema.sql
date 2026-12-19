@@ -29,7 +29,7 @@ create sequence if not exists private.record_rev;
 
 create table if not exists public.records (
   store      text not null check (store in
-    ('trails', 'points', 'photos', 'shapes', 'structures', 'projects', 'checklists', 'rounds')),
+    ('trails', 'points', 'photos', 'shapes', 'structures', 'projects', 'checklists', 'rounds', 'regions', 'closures')),
   id         text not null check (length(id) between 1 and 100),
   data       jsonb check (data is null or (jsonb_typeof(data) = 'object' and length(data::text) < 5000000)),
   updated    bigint not null,                 -- date de modification sur l'appareil (ms)
@@ -42,6 +42,10 @@ create table if not exists public.records (
   check (deleted or data is not null)
 );
 create unique index if not exists records_rev on public.records (rev);
+-- Base créée avec une version précédente : la liste des types de fiches s'agrandit (régions, fermetures).
+alter table public.records drop constraint if exists records_store_check;
+alter table public.records add constraint records_store_check check (store in
+  ('trails', 'points', 'photos', 'shapes', 'structures', 'projects', 'checklists', 'rounds', 'regions', 'closures'));
 
 -- Fiches privées : visibles par leur propriétaire seulement, sur tous ses appareils.
 alter table public.records

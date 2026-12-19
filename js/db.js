@@ -1,6 +1,6 @@
 /* Stockage local dans le navigateur (IndexedDB).
    Magasins : trails (sentiers), points, photos (Blob, notes vocales comprises), shapes (dessins), structures (ouvrages),
-   projects (projets), checklists (modèles), rounds (tournées),
+   projects (projets), checklists (modèles), rounds (tournées), regions (régions et secteurs), closures (fermetures datées),
    deletions (registre des suppressions), outbox (fiches modifiées ici, à envoyer),
    meta (état de la synchronisation).
    Champs internes, jamais envoyés ni exportés : _by (auteur de la version reçue), _cby (propriétaire),
@@ -8,8 +8,8 @@
 const DB = (() => {
   'use strict';
   const NAME = 'jalon'; // identifiant interne : ne pas changer (données existantes)
-  const VERSION = 6;
-  const STORES = ['trails', 'points', 'photos', 'shapes', 'structures', 'projects', 'checklists', 'rounds'];
+  const VERSION = 7;
+  const STORES = ['trails', 'points', 'photos', 'shapes', 'structures', 'projects', 'checklists', 'rounds', 'regions', 'closures'];
   const tombKey = (store, id) => `${store}:${id}`;
   const outEntry = (store, id) => ({ key: tombKey(store, id), store, id, stamp: `${Date.now()}-${Math.random()}` });
   const changed = () => window.dispatchEvent(new CustomEvent('db-changed'));
@@ -33,7 +33,7 @@ const DB = (() => {
           }
           if (!db.objectStoreNames.contains('shapes')) db.createObjectStore('shapes', { keyPath: 'id' });
           if (!db.objectStoreNames.contains('structures')) db.createObjectStore('structures', { keyPath: 'id' });
-          ['projects', 'checklists', 'rounds'].forEach(n => {
+          ['projects', 'checklists', 'rounds', 'regions', 'closures'].forEach(n => {
             if (!db.objectStoreNames.contains(n)) db.createObjectStore(n, { keyPath: 'id' });
           });
           if (!db.objectStoreNames.contains('deletions')) db.createObjectStore('deletions', { keyPath: 'key' });

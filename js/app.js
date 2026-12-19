@@ -31,6 +31,7 @@
     play: svg('<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>'),
     stop: svg('<rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/>'),
     pencil: svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'),
+    closed: svg('<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>'),
   };
 
   /* ================= Référentiels ================= */
@@ -76,6 +77,32 @@
     rando: 'Randonnée', trail: 'Trail / course', vtt: 'VTT', raquette: 'Raquette',
     ski: 'Ski de fond', equestre: 'Équestre', multi: 'Multi-activités',
   };
+  // Pratiques autorisées sur un sentier (plusieurs possibles). Remplace l'ancienne « activité » unique.
+  const PRACTICES = {
+    vtt: 'VTT', vae: 'Vélo électrique', rando: 'Randonnée', trail: 'Trail / course',
+    equestre: 'Équitation', raquette: 'Raquette', ski: 'Ski de fond',
+  };
+  const practicesOf = t => Array.isArray(t.practices) ? t.practices.filter(k => PRACTICES[k])
+    : PRACTICES[t.activity] ? [t.activity] : [];
+  // Niveau technique : échelle VTT S0 à S5 (celle d'OpenStreetMap, « mtb:scale »).
+  const TECH_LEVELS = {
+    S0: { label: 'S0', hint: 'Roulant, sans obstacle' },
+    S1: { label: 'S1', hint: 'Petits obstacles : racines, pierres' },
+    S2: { label: 'S2', hint: 'Marches et racines plus hautes, virages serrés' },
+    S3: { label: 'S3', hint: 'Passages rocheux, marches hautes, épingles' },
+    S4: { label: 'S4', hint: 'Très raide, épingles serrées, gros obstacles' },
+    S5: { label: 'S5', hint: 'Extrême, réservé aux experts' },
+  };
+  const PHYS_LEVELS = {
+    1: { label: '1', hint: 'Très facile' }, 2: { label: '2', hint: 'Facile' }, 3: { label: '3', hint: 'Moyen' },
+    4: { label: '4', hint: 'Soutenu' }, 5: { label: '5', hint: 'Très exigeant' },
+  };
+  const levelText = t => [TECH_LEVELS[t.tech] && `Technique ${t.tech}`, PHYS_LEVELS[t.phys] && `Physique ${t.phys}/5`].filter(Boolean).join(' · ');
+  // Fermetures datées d'un sentier ou d'une zone.
+  const CLOSURE_REASONS = {
+    chasse: 'Battue de chasse', travaux: 'Travaux', coupe: 'Coupe de bois', evenement: 'Événement', danger: 'Danger', autre: 'Autre',
+  };
+  const CLOSED_COLOR = '#6b7280';
 
   const SHAPE_KINDS = {
     zone: { label: 'Zone', icon: ICON.zone, min: 3 },
@@ -214,6 +241,9 @@
     projects: new Map(),
     checklists: new Map(),
     rounds: new Map(),
+    regions: new Map(),
+    closures: new Map(),
+    region: localStorage.getItem('jalon.region') || '', // région ou secteur choisi ('' : tout le réseau)
     linked: false,     // appareil rattaché au réseau partagé
     returnRound: null, // tournée à rouvrir après un signalement
     placeKind: 'point',
@@ -225,7 +255,7 @@
     edit: null,
     form: null,
     tab: 'points',
-    filters: { q: '', types: new Set(Object.keys(TYPES)), status: 'all', sort: 'priority', qt: '', trailStatus: 'all', qs: '', qo: '', structState: 'all', qp: '', qc: '' },
+    filters: { q: '', types: new Set(Object.keys(TYPES)), status: 'all', sort: 'priority', qt: '', trailStatus: 'all', practice: 'all', qs: '', qo: '', structState: 'all', qp: '', qc: '', qf: '', closureState: 'current' },
     gps: { watchId: null, latlng: null, acc: null, ts: 0, follow: false, zoomIn: false, heading: null, headingTs: 0, from: null }, // follow : la carte suit la position
   };
 
@@ -249,6 +279,7 @@
   // Les dessins (zones, lignes) passent sous les sentiers pour ne pas gêner les clics.
   map.createPane('shapes').style.zIndex = 350;
   const shapeGroup = L.layerGroup().addTo(map);
+  const closureGroup = L.layerGroup().addTo(map); // zones fermées, par-dessus leur dessin
   const trailGroup = L.layerGroup().addTo(map);
   const arrowGroup = L.layerGroup(); // sens de parcours, affiché avec les sentiers
   const structGroup = L.layerGroup().addTo(map);
@@ -317,13 +348,82 @@
   }
   function fitAll() {
     const coords = [];
-    state.trails.forEach(t => coords.push(...t.coords));
-    state.points.forEach(p => coords.push([p.lat, p.lng]));
-    state.shapes.forEach(s => coords.push(...s.coords));
-    state.structures.forEach(s => coords.push([s.lat, s.lng]));
+    state.trails.forEach(t => { if (inRegion.trail(t)) coords.push(...t.coords); });
+    state.points.forEach(p => { if (inRegion.place(p)) coords.push([p.lat, p.lng]); });
+    state.shapes.forEach(s => { if (inRegion.place(s)) coords.push(...s.coords); });
+    state.structures.forEach(s => { if (inRegion.place(s)) coords.push([s.lat, s.lng]); });
     if (coords.length === 1) map.setView(coords[0], 15);
     else if (coords.length) fitCoords(coords);
   }
+
+  /* ================= Régions ================= */
+  // Deux niveaux : une région et ses secteurs (parentId). Un sentier est rangé dans l'une ou l'autre.
+  const byName = (a, b) => (a.name || '').localeCompare(b.name || '', 'fr');
+  const regionById = id => (id && state.regions.get(id)) || null;
+  const regionLabel = id => { const r = regionById(id); if (!r) return ''; const p = regionById(r.parentId); return p ? `${p.name} › ${r.name}` : r.name; };
+  const topRegions = () => [...state.regions.values()].filter(r => !regionById(r.parentId)).sort(byName);
+  const sectorsOf = id => [...state.regions.values()].filter(r => r.parentId === id).sort(byName);
+  // Ce qui est rangé dans regionId fait-il partie de la région choisie sel ('' : tout le réseau) ?
+  function regionHas(sel, regionId) {
+    if (!sel) return true;
+    const r = regionById(regionId);
+    return !!r && (r.id === sel || r.parentId === sel);
+  }
+  const trailRegion = t => (t && regionById(t.regionId)) ? t.regionId : null;
+  // Points, ouvrages, dessins : la région de leur sentier, sinon celle du sentier le plus proche (3 km au plus).
+  const placeCache = new Map();
+  function placeRegion(x) {
+    if (!state.regions.size) return null;
+    if (x.trailId && state.trails.has(x.trailId)) return trailRegion(state.trails.get(x.trailId));
+    const at = x.coords ? (x.coords.length ? Geo.centroid(x.coords) : null) : [x.lat, x.lng];
+    if (!at || !Number.isFinite(at[0]) || !Number.isFinite(at[1])) return null;
+    const key = `${at[0].toFixed(5)},${at[1].toFixed(5)}`;
+    if (placeCache.has(key)) return placeCache.get(key);
+    let best = null, min = 3000;
+    state.trails.forEach(t => {
+      const d = Geo.distToLine(at, t.coords);
+      if (d < min) { min = d; best = trailRegion(t); }
+    });
+    placeCache.set(key, best);
+    return best;
+  }
+  const inRegion = {
+    trail: t => !state.region || regionHas(state.region, trailRegion(t)),
+    place: x => !state.region || regionHas(state.region, placeRegion(x)),
+    closure: c => !state.region || closureTrails(c).some(t => inRegion.trail(t)) || (!!closureZone(c) && inRegion.place(closureZone(c))),
+    checklist: c => !state.region || c.targets.includes('all') || c.targets.some(id => state.trails.has(id) && inRegion.trail(state.trails.get(id))),
+    project: pr => { if (!state.region) return true; const tasks = projectTasks(pr.id); return !tasks.length || tasks.some(inRegion.place); },
+  };
+  const regPoints = () => [...state.points.values()].filter(inRegion.place);
+  const regStructs = () => [...state.structures.values()].filter(inRegion.place);
+
+  /* ================= Fermetures datées ================= */
+  const closureStart = c => new Date(`${c.from}T${c.fromTime || '00:00'}`).getTime();
+  const closureEnd = c => new Date(`${c.to || c.from}T${c.toTime || '23:59'}`).getTime() + 59999;
+  const closureState = (c, now = Date.now()) => !c.from ? 'none' : now < closureStart(c) ? 'future' : now > closureEnd(c) ? 'past' : 'active';
+  const closureTrails = c => (c.trailIds || []).map(id => state.trails.get(id)).filter(Boolean);
+  const closureZone = c => { const s = c.zoneId && state.shapes.get(c.zoneId); return s && s.kind === 'zone' && s.coords?.length >= 3 ? s : null; };
+  const activeClosures = () => [...state.closures.values()].filter(c => closureState(c) === 'active');
+  // Fermeture en cours sur ce sentier (celle qui dure le plus longtemps s'il y en a plusieurs).
+  function trailClosure(t) {
+    let best = null;
+    activeClosures().forEach(c => { if ((c.trailIds || []).includes(t.id) && (!best || closureEnd(c) > closureEnd(best))) best = c; });
+    return best;
+  }
+  const closureTitle = c => CLOSURE_REASONS[c.reason] || 'Fermeture';
+  const dayShort = iso => new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  const hhmm = t => t ? t.replace(':', ' h ').replace(' h 00', ' h') : '';
+  function untilText(c) {
+    const day = c.to || c.from;
+    if (day === today()) return c.toTime ? `jusqu'à ${hhmm(c.toTime)}` : 'jusqu\'à ce soir';
+    return `jusqu'au ${dayShort(day)}${c.toTime ? `, ${hhmm(c.toTime)}` : ''}`;
+  }
+  function periodText(c) {
+    const to = c.to || c.from;
+    if (to === c.from) return `Le ${fmtDay(c.from)}${c.fromTime || c.toTime ? `, ${hhmm(c.fromTime) || '0 h'} – ${hhmm(c.toTime) || '24 h'}` : ''}`;
+    return `Du ${fmtDay(c.from)}${c.fromTime ? `, ${hhmm(c.fromTime)}` : ''} au ${fmtDay(to)}${c.toTime ? `, ${hhmm(c.toTime)}` : ''}`;
+  }
+  const closureWhere = c => [...closureTrails(c).map(t => t.name || 'Sentier sans nom'), ...(closureZone(c) ? [`Zone : ${shapeTitle(closureZone(c))}`] : [])].join(', ');
 
   /* ================= Rendu : sentiers ================= */
   // Cadenas des fiches privées, dans les listes et sur la carte.
@@ -333,7 +433,9 @@
 
   function trailMatches(t) {
     const f = state.filters;
+    if (!inRegion.trail(t)) return false;
     if (f.trailStatus !== 'all' && t.status !== f.trailStatus) return false;
+    if (f.practice !== 'all' && !practicesOf(t).includes(f.practice)) return false;
     if (f.qt && !(`${t.name} ${t.notes || ''}`).toLowerCase().includes(f.qt)) return false;
     return true;
   }
@@ -345,6 +447,14 @@
     state.trails.forEach(t => {
       if (t.id === hidden || !trailMatches(t)) return;
       const sel = t.id === selected;
+      const closed = trailClosure(t);
+      if (closed) { // fermeture en cours : pointillés gris
+        const line = L.polyline(t.coords, { color: CLOSED_COLOR, weight: sel ? 6 : 4, opacity: 1, dashArray: '3 9', lineCap: 'round' });
+        line.bindTooltip(`${lock(t)}${esc(t.name || 'Sentier sans nom')} : fermé ${esc(untilText(closed))} · ${esc(closureTitle(closed))}`, { sticky: true });
+        line.on('click', e => { L.DomEvent.stopPropagation(e); onTrailClick(t.id, e.latlng); });
+        L.layerGroup([L.polyline(t.coords, { color: '#fff', weight: sel ? 12 : 8, opacity: .95, interactive: false }), line]).addTo(trailGroup);
+        return;
+      }
       const casingColor = t.status === 'travaux' ? '#c2410c' : t.status === 'ferme' ? '#ef4444' : '#ffffff';
       // Liaison en travaux ou fermée : un fond blanc garde les pointillés orange lisibles entre les bords colorés.
       const inner = isLiaison(t) && t.status !== 'ouvert' ? [L.polyline(t.coords, { color: '#fff', weight: sel ? 9 : 7, interactive: false })] : [];
@@ -411,6 +521,7 @@
   const shapeTitle = s => s.label || (s.kind === 'zone' && ZONE_CATS[s.category]?.label) || SHAPE_KINDS[s.kind]?.label || 'Dessin';
 
   function shapeMatches(s) {
+    if (!inRegion.place(s)) return false;
     const q = state.filters.qs;
     if (!q) return true;
     return [s.label, s.notes, ZONE_CATS[s.category]?.label, SHAPE_KINDS[s.kind]?.label].join(' ').toLowerCase().includes(q);
@@ -449,7 +560,7 @@
         pane: 'shapes', color, weight: sel ? 4 : 2.5, fillColor: color, fillOpacity: sel ? .3 : .18,
         dashArray: s.category === 'fermeture' ? '7 6' : null,
       });
-      if (s.label) poly.bindTooltip(lock(s) + esc(s.label), { permanent: true, direction: 'center', className: 'shape-label' });
+      if (s.label && !(s.id && closedZones.has(s.id))) poly.bindTooltip(lock(s) + esc(s.label), { permanent: true, direction: 'center', className: 'shape-label' });
       else poly.bindTooltip(lock(s) + esc(shapeTitle(s)), { sticky: true });
       out.push(poly);
       return out;
@@ -460,6 +571,22 @@
     out.push(line);
     if (s.kind === 'fleche' && s.coords.length >= 2) out.push(arrowHead(s.coords, color, sel));
     return out;
+  }
+
+  // Zones fermées en ce moment : hachurées, avec la fermeture en étiquette.
+  let closedZones = new Map();
+  function renderClosures() {
+    closureGroup.clearLayers();
+    closedZones = new Map();
+    activeClosures().forEach(c => { const z = closureZone(c); if (z && !closedZones.has(z.id)) closedZones.set(z.id, c); });
+    closedZones.forEach((c, zid) => {
+      const z = state.shapes.get(zid);
+      if (!shapeMatches(z)) return;
+      const poly = L.polygon(z.coords, { pane: 'shapes', className: 'closure-zone', color: CLOSED_COLOR, weight: 2.5, dashArray: '6 6', fillColor: CLOSED_COLOR, fillOpacity: 1 });
+      poly.bindTooltip(`<b>Fermé ${esc(untilText(c))}</b><br>${esc(closureTitle(c))}${z.label && z.label !== closureTitle(c) ? ` · ${esc(z.label)}` : ''}`, { permanent: true, direction: 'center', className: 'shape-label closure-label' });
+      poly.on('click', e => { L.DomEvent.stopPropagation(e); if (modeClick(e.latlng) || state.mode) return; openClosure(c.id); });
+      poly.addTo(closureGroup);
+    });
   }
 
   function renderShapes() {
@@ -541,6 +668,7 @@
 
   function structMatches(s) {
     const f = state.filters;
+    if (!inRegion.place(s)) return false;
     if (f.structState === 'inspect' && !['retard', 'jamais', 'bientot'].includes(inspectionDue(s).state)) return false;
     if (f.structState === 'risk' && !['degrade', 'dangereux'].includes(s.condition)) return false;
     if (f.qo) {
@@ -574,6 +702,7 @@
   const hoursOf = p => (p.times || []).reduce((s, t) => s + entryHours(t), 0);
   const timeEntries = () => [...state.points.values()].flatMap(p =>
     (p.times || []).map(t => ({ date: t.date, total: entryHours(t), trailId: p.trailId, pointId: p.id })));
+  const regTimeEntries = () => state.region ? timeEntries().filter(e => inRegion.place(state.points.get(e.pointId))) : timeEntries();
   // Ajoute n mois à une date AAAA-MM-JJ, en restant dans le mois visé (31 janvier + 1 mois = 28 février).
   function addMonths(iso, n) {
     const [y, m, d] = iso.split('-').map(Number);
@@ -615,8 +744,8 @@
     const label = open ? 'En cours' : !last ? 'À faire' : !next ? 'Faite' : next < t ? 'En retard' : next === t ? 'À faire' : 'À jour';
     return { open, last, next, todo, label, late: !!next && next < t };
   }
-  const checksTodo = () => [...state.checklists.values()].reduce((n, c) =>
-    n + checkTargets(c).filter(t => checkStatus(c, t).todo).length, 0);
+  const checksTodo = () => [...state.checklists.values()].filter(c => inRegion.checklist(c)).reduce((n, c) =>
+    n + checkTargets(c).filter(t => checkStatus(c, t).todo && (t === 'all' || inRegion.trail(state.trails.get(t)))).length, 0);
 
   // Fenêtre avec champs : les valeurs sont lues au clic sur le bouton principal, avant la fermeture.
   async function formModal({ title, html, okLabel, read, cancel = 'Annuler' }) {
@@ -649,6 +778,7 @@
 
   function pointMatches(p) {
     const f = state.filters;
+    if (!inRegion.place(p)) return false;
     if (!f.types.has(p.type)) return false;
     if (f.status === 'open' && (!isWork(p.type) || p.status === 'termine')) return false;
     if (f.status === 'late' && !isLateTask(p)) return false;
@@ -686,16 +816,18 @@
   }
 
   function renderList() {
-    $('#count-points').textContent = state.points.size;
-    $('#count-trails').textContent = state.trails.size;
-    $('#count-shapes').textContent = state.shapes.size;
-    $('#count-structures').textContent = state.structures.size;
-    $('#count-projects').textContent = state.projects.size;
-    $('#count-checklists').textContent = state.checklists.size;
+    const count = (store, fn) => [...state[store].values()].filter(fn).length;
+    $('#count-points').textContent = count('points', inRegion.place);
+    $('#count-trails').textContent = count('trails', inRegion.trail);
+    $('#count-shapes').textContent = count('shapes', inRegion.place);
+    $('#count-structures').textContent = count('structures', inRegion.place);
+    $('#count-projects').textContent = count('projects', inRegion.project);
+    $('#count-checklists').textContent = count('checklists', inRegion.checklist);
+    $('#count-closures').textContent = count('closures', c => inRegion.closure(c) && closureState(c) !== 'past');
     const list = $('#list');
     const selId = state.form?.id;
     if (state.tab === 'projects') {
-      const arr = [...state.projects.values()].filter(p => `${p.name} ${p.notes || ''}`.toLowerCase().includes(state.filters.qp))
+      const arr = [...state.projects.values()].filter(p => inRegion.project(p) && `${p.name} ${p.notes || ''}`.toLowerCase().includes(state.filters.qp))
         .map(p => ({ p, i: projectInfo(p) })).sort((a, b) => a.i.finished - b.i.finished || a.p.name.localeCompare(b.p.name, 'fr'));
       list.innerHTML = arr.length ? arr.map(({ p, i }) => `<button class="item col${p.id === selId ? ' sel' : ''}" data-kind="project" data-id="${p.id}">
           <span class="proj-line"><b>${esc(p.name)}</b><span>${i.pct} %</span></span>${progressBar(i.done, i.total)}
@@ -705,7 +837,7 @@
       return;
     }
     if (state.tab === 'checklists') {
-      const arr = [...state.checklists.values()].filter(c => `${c.name} ${c.items.join(' ')}`.toLowerCase().includes(state.filters.qc))
+      const arr = [...state.checklists.values()].filter(c => inRegion.checklist(c) && `${c.name} ${c.items.join(' ')}`.toLowerCase().includes(state.filters.qc))
         .map(c => ({ c, st: checkTargets(c).map(t => checkStatus(c, t)) }))
         .map(x => ({ ...x, todo: x.st.filter(s => s.todo).length, open: x.st.filter(s => s.open).length }))
         .sort((a, b) => b.todo - a.todo || a.c.name.localeCompare(b.c.name, 'fr'));
@@ -742,6 +874,21 @@
           ${flag}
         </button>`;
       }).join('');
+      return;
+    }
+    if (state.tab === 'closures') {
+      const f = state.filters, rank = { active: 0, future: 1, past: 2, none: 3 };
+      const arr = [...state.closures.values()].filter(c => inRegion.closure(c))
+        .map(c => ({ c, st: closureState(c) }))
+        .filter(({ c, st }) => (f.closureState === 'all' || st !== 'past')
+          && (!f.qf || [closureTitle(c), closureWhere(c), c.contact, c.notes].join(' ').toLowerCase().includes(f.qf)))
+        .sort((a, b) => rank[a.st] - rank[b.st] || (a.st === 'past' ? b.c.from.localeCompare(a.c.from) : (a.c.from || '').localeCompare(b.c.from || '')));
+      list.innerHTML = arr.length ? arr.map(({ c, st }) => `<button class="item${c.id === selId ? ' sel' : ''}${st === 'past' ? ' done' : ''}" data-kind="closure" data-id="${c.id}">
+          <span class="ico sq" style="--c:${CLOSED_COLOR}">${ICON.closed}</span>
+          <span class="txt"><b>${esc(closureTitle(c))}</b><small>${esc(periodText(c))}${closureWhere(c) ? ` · ${esc(closureWhere(c))}` : ''}</small></span>
+          <span class="badge ${{ active: 'late', future: 'soon', past: 'termine' }[st] || ''}">${{ active: 'En cours', future: 'À venir', past: 'Passée' }[st] || ''}</span></button>`).join('')
+        : state.closures.size ? '<div class="empty"><b>Aucune fermeture à afficher.</b>Choisissez « Toutes » pour voir aussi les fermetures passées.</div>'
+          : '<div class="empty"><b>Aucune fermeture pour l\'instant.</b>Une fermeture datée (battue, travaux, coupe…) grise les sentiers concernés sur la carte pendant la période, et prévient à l\'approche.</div>';
       return;
     }
     if (state.tab === 'shapes') {
@@ -808,12 +955,14 @@
       list.innerHTML = arr.map(t => {
         const d = DIFFICULTIES[t.difficulty] || DIFFICULTIES.moyen;
         const open = [...state.points.values()].filter(p => p.trailId === t.id && isWork(p.type) && p.status !== 'termine').length;
-        const meta = [...(isLiaison(t) ? ['Liaison'] : []), d.label, Geo.fmtLen(trailLen(t)), ...(t.direction === 'unique' ? ['Sens unique'] : []), ACTIVITIES[t.activity] || ''];
+        const closed = trailClosure(t);
+        const meta = [...(isLiaison(t) ? ['Liaison'] : []), d.label, TECH_LEVELS[t.tech] && t.tech, Geo.fmtLen(trailLen(t)), ...(t.direction === 'unique' ? ['Sens unique'] : []),
+          practicesOf(t).map(k => PRACTICES[k]).join(', '), !state.region && regionLabel(t.regionId)];
         if (open) meta.push(`${open} à faire`);
         return `<button class="item${t.id === selId ? ' sel' : ''}" data-kind="trail" data-id="${t.id}">
-          <span class="swatch" style="--c:${trailLook(t).color}">${ICON.route}</span>
-          <span class="txt"><b>${lock(t)}${esc(t.name || 'Sentier sans nom')}</b><small>${meta.filter(Boolean).join(' · ')}</small></span>
-          <span class="badge ${t.status}">${TRAIL_STATUSES[t.status]?.label || ''}</span>
+          <span class="swatch" style="--c:${closed ? CLOSED_COLOR : trailLook(t).color}">${ICON.route}</span>
+          <span class="txt"><b>${lock(t)}${esc(t.name || 'Sentier sans nom')}</b><small>${meta.filter(Boolean).map(esc).join(' · ')}</small></span>
+          ${closed ? `<span class="badge late">Fermé</span>` : `<span class="badge ${t.status}">${TRAIL_STATUSES[t.status]?.label || ''}</span>`}
         </button>`;
       }).join('');
     }
@@ -824,16 +973,16 @@
   const shortKm = m => m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toLocaleString('fr-FR', { maximumFractionDigits: m < 100000 ? 1 : 0 })} km`;
 
   function renderStats() {
-    const work = [...state.points.values()].filter(p => isWork(p.type) && p.status !== 'termine');
+    const work = regPoints().filter(p => isWork(p.type) && p.status !== 'termine');
     const crit = work.filter(p => p.priority === 'critique').length;
-    const insp = [...state.structures.values()].filter(needsInspection).length;
+    const insp = regStructs().filter(needsInspection).length;
     const late = work.filter(isLateTask).length;
     const checks = checksTodo();
-    const projects = [...state.projects.values()].filter(p => !projectInfo(p).finished).length;
+    const projects = [...state.projects.values()].filter(p => inRegion.project(p) && !projectInfo(p).finished).length;
     const month = dayOf(Date.now()).slice(0, 7);
-    const hours = timeEntries().filter(e => (e.date || '').startsWith(month)).reduce((s, e) => s + e.total, 0);
+    const hours = regTimeEntries().filter(e => (e.date || '').startsWith(month)).reduce((s, e) => s + e.total, 0);
     let km = 0;
-    state.trails.forEach(t => { km += trailLen(t); });
+    state.trails.forEach(t => { if (inRegion.trail(t)) km += trailLen(t); });
     $('#stat-cards').innerHTML =
       statCard(ICON.tasks, 'À faire', work.length) +
       statCard(ICON.clock, 'En retard', late, late ? 'alert' : '') +
@@ -846,7 +995,37 @@
     renderChart();
     renderBreakdown();
     renderHours();
-    $('#more-stats').hidden = $('#breakdown').hidden && $('#hours').hidden;
+    renderRegionStats();
+    $('#more-stats').hidden = $('#breakdown').hidden && $('#hours').hidden && $('#region-stats').hidden;
+  }
+
+  // Tableau par région : réseau, travaux, ouvrages, heures et fermetures. Une ligne touchée choisit la région.
+  function renderRegionStats() {
+    const el = $('#region-stats');
+    const tops = topRegions();
+    el.hidden = !tops.length;
+    if (!tops.length) return;
+    const year = addMonths(today(), -12);
+    const entries = timeEntries().filter(e => (e.date || '') >= year);
+    const row = (id, name, cls) => {
+      const has = x => regionHas(id, x), trails = [...state.trails.values()].filter(t => id === null ? !trailRegion(t) : has(trailRegion(t)));
+      const pts = [...state.points.values()].filter(p => id === null ? !placeRegion(p) : has(placeRegion(p)));
+      const work = pts.filter(p => isWork(p.type) && p.status !== 'termine');
+      const insp = [...state.structures.values()].filter(s => (id === null ? !placeRegion(s) : has(placeRegion(s))) && needsInspection(s)).length;
+      const ptIds = new Set(pts.map(p => p.id));
+      const hours = entries.filter(e => ptIds.has(e.pointId)).reduce((s, e) => s + e.total, 0);
+      const closed = id === null ? 0 : activeClosures().filter(c => closureTrails(c).some(t => has(trailRegion(t))) || (closureZone(c) && has(placeRegion(closureZone(c))))).length;
+      if (id === null && !trails.length && !pts.length) return '';
+      const crit = work.filter(p => p.priority === 'critique').length;
+      const fig = (n, one, many, alert) => `<span class="${n ? (alert ? 'alert' : '') : 'zero'}">${n} ${n > 1 ? many : one}</span>`;
+      const body = `<span class="rs-head"><b>${esc(name)}</b><em>${shortKm(trails.reduce((s, t) => s + trailLen(t), 0))}</em></span>
+        <span class="rs-figs">${fig(work.length, 'à faire', 'à faire')}${fig(crit, 'critique', 'critiques', true)}${fig(insp, 'à inspecter', 'à inspecter', true)}
+          <span class="${hours ? '' : 'zero'}">${fmtHours(Math.round(hours * 10) / 10)}</span>${id === null ? '' : fig(closed, 'fermeture', 'fermetures', true)}</span>`;
+      return id ? `<button type="button" class="rs-row ${cls}${state.region === id ? ' on' : ''}" data-region="${id}">${body}</button>` : `<div class="rs-row ${cls}">${body}</div>`;
+    };
+    el.innerHTML = `<div class="chart-head"><h3>Par région</h3></div>
+      <div class="rs-list">${tops.map(r => row(r.id, r.name, 'top') + sectorsOf(r.id).map(s => row(s.id, s.name, 'sub')).join('')).join('')}${row(null, 'Sans région', 'none')}</div>
+      <p class="hint">Heures des 12 derniers mois ; fermetures en cours. Touchez une région pour n'afficher qu'elle.</p>`;
   }
 
   // Barres horizontales avec libellé et valeur : la couleur n'est jamais la seule information.
@@ -859,7 +1038,7 @@
   // Répartition des travaux à faire : type, priorité, catégorie.
   function renderBreakdown() {
     const el = $('#breakdown');
-    const work = [...state.points.values()].filter(p => isWork(p.type) && p.status !== 'termine');
+    const work = regPoints().filter(p => isWork(p.type) && p.status !== 'termine');
     el.hidden = !work.length;
     if (!work.length) return;
     const count = fn => work.filter(fn).length;
@@ -874,7 +1053,7 @@
   // Heures passées : six derniers mois, ou total par sentier.
   function renderHours() {
     const el = $('#hours');
-    const entries = timeEntries();
+    const entries = regTimeEntries();
     el.hidden = !entries.length;
     if (!entries.length) return;
     const byTrail = state.hoursView === 'T';
@@ -919,7 +1098,7 @@
         buckets.push({ from: +from, to: +new Date(from.getFullYear(), from.getMonth() + 1, 1) });
       }
     }
-    const pts = [...state.points.values()];
+    const pts = regPoints();
     const counts = buckets.map(b => pts.filter(p => p.created >= b.from && p.created < b.to).length);
     const max = Math.max(1, ...counts);
     const shade = i => {
@@ -967,7 +1146,7 @@
   function calendarItems() {
     const byDay = new Map();
     const add = (day, it) => { if (!byDay.has(day)) byDay.set(day, []); byDay.get(day).push(it); };
-    state.points.forEach(p => {
+    regPoints().forEach(p => {
       if (!isWork(p.type) || !p.due) return;
       const done = p.status === 'termine';
       add(p.due, {
@@ -976,7 +1155,7 @@
         rank: done ? 9 : (PRIORITIES[p.priority]?.rank ?? 4),
       });
     });
-    state.structures.forEach(s => {
+    regStructs().forEach(s => {
       const due = inspectionDue(s);
       if (!due.next) return;
       add(due.next, {
@@ -986,9 +1165,22 @@
       });
     });
     state.checklists.forEach(c => checkTargets(c).forEach(t => {
+      if (t !== 'all' && !inRegion.trail(state.trails.get(t))) return;
       const st = checkStatus(c, t);
       if (st.next) add(st.next, { kind: 'checklist', id: c.id, title: c.name, color: '#475569', done: false, late: st.late, insp: true, sub: targetName(t), rank: 6 });
     }));
+    // Fermetures : chaque jour de la période (un an au plus).
+    state.closures.forEach(c => {
+      if (!c.from || !inRegion.closure(c)) return;
+      const d = new Date(c.from + 'T12:00:00'), end = c.to && c.to > c.from ? c.to : c.from;
+      for (let i = 0; i < 366; i++) {
+        const day = ymd(d.getFullYear(), d.getMonth(), d.getDate());
+        if (day > end) break;
+        add(day, { kind: 'closure', id: c.id, title: `Fermeture : ${closureTitle(c)}`, color: CLOSED_COLOR, done: closureState(c) === 'past', late: false, closed: true,
+          sub: [periodText(c), closureWhere(c)].filter(Boolean).join(' · '), rank: -1 });
+        d.setDate(d.getDate() + 1);
+      }
+    });
     byDay.forEach(list => list.sort((a, b) => a.rank - b.rank));
     return byDay;
   }
@@ -1002,7 +1194,7 @@
     const lead = (first.getDay() + 6) % 7; // semaine commençant le lundi
     const days = new Date(c.y, c.m + 1, 0).getDate();
     const t = today();
-    const lateCount = [...state.points.values()].filter(isLateTask).length;
+    const lateCount = regPoints().filter(isLateTask).length;
     let cells = '';
     for (let i = 0; i < lead; i++) cells += '<span class="cal-cell empty"></span>';
     for (let d = 1; d <= days; d++) {
@@ -1013,10 +1205,11 @@
       if (key === t) cls.push('today');
       if (key === c.sel) cls.push('sel');
       if (open.some(it => it.late)) cls.push('late');
-      const dots = list.slice(0, 4).map(it =>
+      if (list.some(it => it.closed)) cls.push('closed');
+      const dots = list.filter(it => !it.closed).slice(0, 4).map(it =>
         `<i class="${it.insp ? 'sq' : ''}${it.done ? ' done' : ''}" style="--c:${it.color}"></i>`).join('');
       cells += `<button type="button" class="${cls.join(' ')}" data-cal-day="${key}" aria-label="${d} ${MONTHS[c.m]}${list.length ? ', ' + plural(list.length, 'élément') : ''}">
-        <span class="n">${d}</span><span class="dots">${dots}${list.length > 4 ? `<em>+${list.length - 4}</em>` : ''}</span></button>`;
+        <span class="n">${d}</span><span class="dots">${dots}${list.filter(it => !it.closed).length > 4 ? `<em>+${list.filter(it => !it.closed).length - 4}</em>` : ''}</span></button>`;
     }
     const sel = c.sel ? (items.get(c.sel) || []) : [];
     const selDate = c.sel ? new Date(c.sel + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) : '';
@@ -1040,14 +1233,15 @@
         ? Object.values(PRIORITIES).map(p => `<span><i style="--c:${p.color}"></i>${p.label}</span>`).join('')
         : Object.entries(CAT_COLORS).map(([k, v]) => `<span><i style="--c:${v}"></i>${esc(k)}</span>`).join('')}
         <span><i class="sq" style="--c:#64748b"></i>Inspection / checklist</span>
+        <span><i class="bar"></i>Fermeture</span>
         <button type="button" class="link-btn cal-ics" data-cal-ics>Exporter vers un agenda (.ics)</button></div>
       ${c.sel ? `<div class="cal-day">
         <div class="cal-day-head"><b>${esc(selDate)}</b>
           <button type="button" class="btn" data-cal-add="${c.sel}">＋ Tâche ce jour</button></div>
         ${sel.length ? sel.map(it => `<button class="item cal-item${it.done ? ' done' : ''}" data-kind="${it.kind}" data-id="${it.id}">
-            <span class="cal-dot ${it.insp ? 'sq' : ''}" style="--c:${it.color}"></span>
+            <span class="cal-dot ${it.insp ? 'sq' : ''}${it.closed ? ' bar' : ''}" style="--c:${it.color}"></span>
             <span class="txt"><b>${esc(it.title)}</b><small>${esc(it.sub)}</small></span>
-            ${it.done ? '<span class="badge termine">Terminé</span>' : it.late ? '<span class="badge late">En retard</span>' : ''}
+            ${it.closed ? (it.done ? '<span class="badge termine">Passée</span>' : '<span class="badge late">Fermé</span>') : it.done ? '<span class="badge termine">Terminé</span>' : it.late ? '<span class="badge late">En retard</span>' : ''}
           </button>`).join('') : '<p class="hint">Rien de prévu ce jour.</p>'}
       </div>` : '<p class="hint cal-hint">Touchez un jour pour voir ses travaux. Ajoutez une « date prévue » dans la fiche d\'une tâche pour la placer ici.</p>'}`;
   }
@@ -1086,7 +1280,14 @@
   }
 
   function renderAll() {
+    // Les sentiers ou les régions ont changé : la région déduite des points est à recalculer.
+    let sig = `${state.trails.size}:${state.regions.size}`;
+    state.trails.forEach(t => { sig += `,${t.updated}`; });
+    state.regions.forEach(r => { sig += `,${r.updated}`; });
+    if (sig !== placeCache.sig) { placeCache.clear(); placeCache.sig = sig; }
+    renderRegionPick();
     renderShapes();
+    renderClosures();
     renderTrails();
     renderStructures();
     renderPoints();
@@ -1516,6 +1717,14 @@
       });
     }
     const k = SHAPE_KINDS[d.kind];
+    if (d.forClosure) {
+      showModebar(`<b>Zone fermée</b> — touchez la carte pour poser les coins de la zone.<br><small>${plural(n, 'point')}${n >= 3 ? ' · ' + Geo.fmtArea(Geo.area(d.coords)) : ''}</small>`, [
+        { label: '↶ Retirer', fn: undoShapeVertex, disabled: !n },
+        { label: '✓ Terminer', cls: 'primary', fn: finishShape, disabled: n < k.min },
+        { label: 'Annuler', cls: 'ghost', fn: cancelShape },
+      ]);
+      return;
+    }
     const hint = d.kind === 'texte' ? 'touchez la carte à l\'endroit du texte.'
       : d.kind === 'zone' ? 'touchez la carte pour poser les coins de la zone.'
         : 'touchez la carte pour ajouter des points.';
@@ -1561,6 +1770,7 @@
     if (!d || d.coords.length < SHAPE_KINDS[d.kind].min) return;
     const { kind, color, coords } = d;
     exitMode();
+    if (d.forClosure) return closureZoneDrawn(d);
     openShapeForm(null, { kind, color, coords });
   }
 
@@ -1569,6 +1779,7 @@
     if (d && d.coords.length > 2 &&
       !(await confirmBox('Abandonner le dessin ?', 'Les points posés seront perdus.', 'Abandonner', true))) return;
     exitMode();
+    if (d?.forClosure) showClosureForm(d.forClosure.id, d.forClosure.data, true);
   }
 
   // --- Modification du tracé ---
@@ -1827,7 +2038,8 @@
     let info = [], acts = full, hint = '';
     if (f.kind === 'trail') {
       const p = Relief.fresh(d) ? d.profile : null;
-      info = [TRAIL_STATUSES[d.status]?.label, isLiaison(d) && 'Liaison', shortKm(trailLen(d)), p && `↗ ${fmtAlt(p.up)} ↘ ${fmtAlt(p.down)}`, d.direction === 'unique' && 'Sens unique'];
+      const closed = d.id && trailClosure(d);
+      info = [closed ? `Fermé ${untilText(closed)} · ${closureTitle(closed).toLowerCase()}` : TRAIL_STATUSES[d.status]?.label, isLiaison(d) && 'Liaison', d.tech, shortKm(trailLen(d)), p && `↗ ${fmtAlt(p.up)} ↘ ${fmtAlt(p.down)}`, d.direction === 'unique' && 'Sens unique'];
       acts = `<button type="button" class="btn" data-act="edit-geom">✏️ Tracé</button><button type="button" class="btn" data-act="reverse" aria-label="Inverser le sens">⇄ Sens</button><button type="button" class="btn" data-act="snap-profile">Profil</button>${full}`;
     } else if (f.kind === 'shape') {
       const k = SHAPE_KINDS[d.kind] || SHAPE_KINDS.ligne;
@@ -1948,7 +2160,7 @@
     const sheet = MAP_KINDS.has(f.kind);
     $('#panel').innerHTML = (sheet ? '<button type="button" class="panel-grab" aria-label="Changer la hauteur de la fiche"><i></i></button>' : '') + ({
       point: pointFormHTML, shape: shapeFormHTML, structure: structureFormHTML, trail: trailFormHTML,
-      project: projectFormHTML, checklist: checklistFormHTML, round: roundFormHTML,
+      project: projectFormHTML, checklist: checklistFormHTML, round: roundFormHTML, closure: closureFormHTML,
     })[f.kind](f);
     if (sheet) $('#panel .panel-head').insertAdjacentHTML('afterend', `<div class="panel-peek">${peekHTML(f)}</div>`);
     if (f.kind === 'trail') renderProfile();
@@ -1957,8 +2169,9 @@
     if (!$('#panel').hidden) applySnap();
   }
 
+  // options : objet, ou liste de paires [clé, valeur] quand l'ordre compte (clés numériques).
   const seg = (field, options, current) => `<div class="seg" data-field="${field}">` +
-    Object.entries(options).map(([k, v]) =>
+    (Array.isArray(options) ? options : Object.entries(options)).map(([k, v]) =>
       `<button type="button" data-v="${k}" class="${current === k ? 'on' : ''}" style="--c:${v.color || 'var(--accent)'}">${v.icon ? v.icon + ' ' : ''}${esc(v.label)}</button>`).join('') +
     '</div>';
 
@@ -2613,10 +2826,107 @@
     state.returnRound = id;
   }
 
+  /* ---------- Formulaire fermeture ---------- */
+  const closureCoords = c => [...closureTrails(c).flatMap(t => t.coords), ...(closureZone(c)?.coords || [])];
+  async function openClosure(id, init = {}) {
+    if (!(await guard())) return;
+    const c = id ? structuredClone(state.closures.get(id)) : { id: null, reason: 'chasse', from: today(), to: today(), trailIds: [], ...init };
+    showClosureForm(id || null, c, !id);
+    const coords = closureCoords(c);
+    if (coords.length) fitCoords(coords);
+  }
+  function showClosureForm(id, data, dirty) {
+    state.form = { kind: 'closure', id, data, dirty };
+    renderForm();
+    openPanel();
+    renderAll();
+    renderClosurePreview();
+  }
+  // Sentiers et zone choisis, mis en évidence sur la carte pendant la saisie.
+  function renderClosurePreview() {
+    const f = state.form;
+    if (f?.kind !== 'closure') return;
+    tempGroup.clearLayers();
+    closureTrails(f.data).forEach(t => {
+      L.polyline(t.coords, { color: '#fff', weight: 11, opacity: .9, interactive: false }).addTo(tempGroup);
+      L.polyline(t.coords, { color: '#dc2626', weight: 5, dashArray: '3 9', lineCap: 'round', interactive: false }).addTo(tempGroup);
+    });
+    const z = closureZone(f.data);
+    if (z) L.polygon(z.coords, { className: 'closure-zone', color: '#dc2626', weight: 2.5, dashArray: '6 6', fillColor: '#dc2626', fillOpacity: 1, interactive: false }).addTo(tempGroup);
+  }
+
+  function closureFormHTML(f) {
+    const c = f.data, st = f.id ? closureState(state.closures.get(f.id) || c) : null;
+    const chosen = new Set(c.trailIds || []);
+    const trails = [...state.trails.values()].filter(t => chosen.has(t.id) || inRegion.trail(t)).sort(byName);
+    const zones = [...state.shapes.values()].filter(s => s.kind === 'zone' && s.coords?.length >= 3).sort((a, b) => shapeTitle(a).localeCompare(shapeTitle(b), 'fr'));
+    return `
+      <div class="panel-head"><button class="round-btn" data-act="close" aria-label="Fermer">${ICON.back}</button>
+        ${formTitle(f.id ? `${esc(closureTitle(c))}${st ? ` <span class="badge ${{ active: 'late', future: 'soon', past: 'termine' }[st]}">${{ active: 'En cours', future: 'À venir', past: 'Passée' }[st]}</span>` : ''}` : 'Nouvelle fermeture', c)}</div>
+      <div class="panel-body">
+        <div class="field"><span class="label">Motif</span>${seg('reason', Object.fromEntries(Object.entries(CLOSURE_REASONS).map(([k, v]) => [k, { label: v }])), c.reason)}</div>
+        <div class="field"><span class="label">Période</span>
+          <div class="two-cols"><div><label for="f-cfrom">Du</label><input type="date" id="f-cfrom" data-field="from" value="${esc(c.from || '')}"></div>
+            <div><label for="f-cfromt">à partir de</label><input type="time" id="f-cfromt" data-field="fromTime" value="${esc(c.fromTime || '')}"></div></div>
+          <div class="two-cols"><div><label for="f-cto">Au</label><input type="date" id="f-cto" data-field="to" value="${esc(c.to || '')}"></div>
+            <div><label for="f-ctot">jusqu'à</label><input type="time" id="f-ctot" data-field="toTime" value="${esc(c.toTime || '')}"></div></div>
+          <span class="hint">Sans heure : du début du premier jour à la fin du dernier.</span></div>
+        <div class="field"><span class="label">Sentiers fermés${chosen.size ? ` (${chosen.size})` : ''}</span>
+          ${trails.length ? `<div class="check-list scroll">${trails.map(t => `<label class="check"><input type="checkbox" data-closure-trail="${t.id}" ${chosen.has(t.id) ? 'checked' : ''}><span>${lock(t)}${esc(t.name || 'Sentier sans nom')}</span></label>`).join('')}</div>`
+            : '<span class="hint">Aucun sentier dans cette région.</span>'}</div>
+        <div class="field"><label for="f-czone">Zone fermée</label>
+          <select id="f-czone" data-field="zoneId"><option value="">Aucune</option>${zones.map(s => `<option value="${s.id}" ${c.zoneId === s.id ? 'selected' : ''}>${esc(shapeTitle(s))}</option>`).join('')}</select>
+          <div class="actions-row"><button type="button" class="btn" data-act="closure-zone">✏️ Dessiner une zone</button></div></div>
+        <div class="field"><label for="f-ccontact">Contact ou source</label>
+          <input type="text" id="f-ccontact" data-field="contact" value="${esc(c.contact || '')}" placeholder="Ex. : société de chasse, téléphone, arrêté communal"></div>
+        <div class="field"><label for="f-cnotes">Notes</label>
+          <textarea id="f-cnotes" data-field="notes" rows="3" placeholder="Déviation conseillée, consignes…">${esc(c.notes || '')}</textarea></div>
+        ${f.id ? `<div class="meta">Créée le ${fmtDateTime(c.created)} · modifiée le ${fmtDateTime(c.updated)}${byWho(c)}</div>` : ''}
+      </div>
+      ${footHTML(f)}`;
+  }
+
+  async function saveClosure() {
+    const f = state.form, c = f.data;
+    if (!c.from) { toast('Indiquez le premier jour de la fermeture.', 'error'); return null; }
+    if (!c.to || c.to < c.from) c.to = c.from;
+    if (c.to === c.from && c.fromTime && c.toTime && c.toTime <= c.fromTime) { toast('L\'heure de fin doit suivre l\'heure de début.', 'error'); return null; }
+    c.trailIds = (c.trailIds || []).filter(id => state.trails.has(id));
+    if (!c.trailIds.length && !closureZone(c)) { toast('Choisissez au moins un sentier ou une zone.', 'error'); return null; }
+    ['fromTime', 'toTime', 'zoneId', 'contact', 'notes'].forEach(k => { if (typeof c[k] === 'string') c[k] = c[k].trim(); if (!c[k]) delete c[k]; });
+    return saveRecord('closures', f, c);
+  }
+  async function deleteClosure() {
+    const c = state.form.data;
+    if (!(await confirmBox('Supprimer cette fermeture ?', `« ${esc(closureTitle(c))} », ${esc(periodText(c).toLowerCase())}, sera supprimée.`, 'Supprimer', true))) return;
+    await DB.del('closures', c.id);
+    state.closures.delete(c.id);
+    state.form.dirty = false;
+    closePanel();
+    toast('Fermeture supprimée');
+  }
+  // Dessin d'une zone depuis la fiche : la fiche est rouverte ensuite, la zone choisie.
+  function drawClosureZone() {
+    const f = state.form, back = { id: f.id, data: structuredClone(f.data) };
+    f.dirty = false;
+    closePanel();
+    closeSidebar();
+    state.shape = { kind: 'zone', color: CLOSED_COLOR, coords: [], forClosure: back };
+    setMode('shape');
+    renderShapeDraw();
+  }
+  async function closureZoneDrawn(d) {
+    const now = Date.now();
+    const s = { id: uid(), kind: 'zone', color: CLOSED_COLOR, coords: d.coords, label: CLOSURE_REASONS[d.forClosure.data.reason] || '', category: 'fermeture', notes: '', created: now, updated: now };
+    try { await DB.put('shapes', s); } catch (err) { toast('Échec de l\'enregistrement : ' + err.message, 'error'); }
+    state.shapes.set(s.id, s);
+    showClosureForm(d.forClosure.id, { ...d.forClosure.data, zoneId: s.id }, true);
+  }
+
   // Ouvre une fiche depuis n'importe quelle liste.
   const openItem = (kind, id) => ({
     point: openPoint, shape: openShape, structure: openStructure, trail: openTrail,
-    project: openProject, checklist: openChecklist, round: openRound,
+    project: openProject, checklist: openChecklist, round: openRound, closure: openClosure,
   })[kind]?.(id);
 
   /* ---------- Formulaire sentier ---------- */
@@ -2631,7 +2941,7 @@
   function openTrailForm(id, coords) {
     const t = id
       ? { ...state.trails.get(id) }
-      : { id: null, name: '', type: 'sentier', difficulty: 'moyen', status: 'ouvert', activity: 'rando', notes: '', coords };
+      : { id: null, name: '', type: 'sentier', difficulty: 'moyen', status: 'ouvert', activity: 'rando', practices: ['rando'], notes: '', coords, ...(regionById(state.region) ? { regionId: state.region } : {}) };
     state.form = { kind: 'trail', id: id || null, data: t, dirty: !id };
     tempGroup.clearLayers();
     if (!id) {
@@ -2802,12 +3112,18 @@
         ${visibilityHTML(f)}
         <div class="field"><span class="label">Type</span>${seg('type', TRAIL_TYPES, t.type || 'sentier')}
           ${isLiaison(t) ? '<span class="hint">Tracé en orange et en pointillés sur la carte, quelle que soit la difficulté.</span>' : ''}</div>
-        <div class="field"><span class="label">Difficulté</span>${seg('difficulty', DIFFICULTIES, t.difficulty)}</div>
+        <div class="field"><span class="label">Difficulté (couleur sur la carte)</span>${seg('difficulty', DIFFICULTIES, t.difficulty)}</div>
         <div class="field"><span class="label">État</span>${seg('status', TRAIL_STATUSES, t.status)}</div>
         <div class="field"><span class="label">Sens</span>${seg('direction', TRAIL_WAYS, t.direction || 'double')}
           <button class="btn" type="button" data-act="reverse">⇄ Inverser le sens</button></div>
-        <div class="field"><label for="f-act">Activité</label>
-          <select id="f-act" data-field="activity">${Object.entries(ACTIVITIES).map(([k, v]) => `<option value="${k}" ${t.activity === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+        <div class="field"><span class="label">Pratiques autorisées</span>
+          <div class="check-grid">${Object.entries(PRACTICES).map(([k, v]) =>
+            `<label class="check"><input type="checkbox" data-practice="${k}" ${practicesOf(t).includes(k) ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div></div>
+        <div class="field"><span class="label">Niveau technique</span>${seg('tech', [['', { label: '—' }], ...Object.entries(TECH_LEVELS)], t.tech || '')}
+          <span class="hint">${TECH_LEVELS[t.tech] ? esc(TECH_LEVELS[t.tech].hint) : 'Échelle VTT : de S0 (roulant) à S5 (extrême).'}</span></div>
+        <div class="field"><span class="label">Niveau physique</span>${seg('phys', [['', { label: '—' }], ...Object.entries(PHYS_LEVELS)], t.phys || '')}
+          <span class="hint">${PHYS_LEVELS[t.phys] ? esc(PHYS_LEVELS[t.phys].hint) : 'Effort demandé : longueur, dénivelé, pentes.'}</span></div>
+        ${regionFieldHTML(t.regionId)}
         <div class="field"><label for="f-notes">Notes</label>
           <textarea id="f-notes" data-field="notes" rows="3" placeholder="Balisage, accès, période d'ouverture…">${esc(t.notes)}</textarea></div>
         <div class="stats-grid">
@@ -2816,12 +3132,14 @@
           ${statCard(ICON.pin, 'Points', linked.length)}
           ${statCard(ICON.tasks, 'À faire', open, open ? 'alert' : '')}
         </div>
+        ${f.id ? trailClosuresHTML(f.id) : ''}
         <div class="field" id="trail-profile"></div>
         ${f.id ? `<div class="actions-row">
           <button class="btn" data-act="edit-geom">✏️ Modifier le tracé</button>
           <button class="btn" data-act="extend">⇢ Prolonger</button>
           <button class="btn" data-act="trail-gpx">⤓ GPX</button>
           <button class="btn" data-act="report">Rapport</button>
+          <button class="btn" data-act="close-trail">${ICON.closed} Fermer ce sentier…</button>
           ${linked.length ? '<button class="btn" data-act="show-points">Voir les points</button>' : ''}
         </div>
         ${checks.length ? `<div class="field"><span class="label">Checklists</span>${checks.map(c => checkRowHTML(c, f.id, c.name)).join('')}</div>` : ''}` : ''}
@@ -2835,10 +3153,34 @@
       </div>`;
   }
 
+  // Choix de la région ou du secteur d'un sentier.
+  function regionFieldHTML(current) {
+    const tops = topRegions();
+    if (!tops.length) return `<div class="field"><span class="label">Région</span><span class="hint">Aucune région pour l'instant. <button type="button" class="text-btn" data-act="manage-regions">Créer des régions…</button></span></div>`;
+    return `<div class="field"><label for="f-region">Région ou secteur</label>
+      <select id="f-region" data-field="regionId"><option value="">Sans région</option>${tops.map(r => `<optgroup label="${esc(r.name)}">
+        <option value="${r.id}" ${current === r.id ? 'selected' : ''}>${esc(r.name)} (toute la région)</option>
+        ${sectorsOf(r.id).map(s => `<option value="${s.id}" ${current === s.id ? 'selected' : ''}>${esc(r.name)} › ${esc(s.name)}</option>`).join('')}</optgroup>`).join('')}</select></div>`;
+  }
+  // Fermetures en cours ou à venir d'un sentier, dans sa fiche.
+  function trailClosuresHTML(id) {
+    const list = [...state.closures.values()].filter(c => (c.trailIds || []).includes(id) && closureState(c) !== 'past').sort((a, b) => a.from.localeCompare(b.from));
+    if (!list.length) return '';
+    return `<div class="field"><span class="label">Fermetures</span><div class="list">${list.map(c => {
+      const st = closureState(c);
+      return `<button type="button" class="item" data-act="open-item" data-kind="closure" data-id="${c.id}"><span class="ico sq" style="--c:${CLOSED_COLOR}">${ICON.closed}</span>
+        <span class="txt"><b>${esc(closureTitle(c))}</b><small>${esc(periodText(c))}</small></span><span class="badge ${st === 'active' ? 'late' : 'soon'}">${st === 'active' ? 'En cours' : 'À venir'}</span></button>`;
+    }).join('')}</div></div>`;
+  }
+
   async function saveTrail() {
     const f = state.form;
     const t = f.data;
     const now = Date.now();
+    t.practices = practicesOf(t);
+    // Pour les versions précédentes de l'app, qui ne lisent qu'une activité.
+    t.activity = t.practices.length === 1 ? ({ vae: 'vtt' }[t.practices[0]] || t.practices[0]) : t.practices.length ? 'multi' : 'rando';
+    ['tech', 'phys', 'regionId'].forEach(k => { if (!t[k]) delete t[k]; });
     t.name = (t.name || '').trim() || `${isLiaison(t) ? 'Liaison' : 'Sentier'} ${state.trails.size + (t.id ? 0 : 1)}`;
     if (!t.id) { t.id = uid(); t.created = now; }
     t.updated = now;
@@ -3284,6 +3626,7 @@
         else if (f.kind === 'checklist') { const isNew = !f.id; if (await saveChecklist()) { toast('Checklist enregistrée'); if (isNew) renderForm(); else closePanel(); renderList(); renderStats(); } }
         else if (f.kind === 'round') { await f.queue; if (await saveRound()) { closePanel(); toast('Tournée enregistrée'); } }
         else if (f.kind === 'structure') { if (await saveStructure()) { closePanel(); toast('Ouvrage enregistré'); } }
+        else if (f.kind === 'closure') { if (await saveClosure()) { closePanel(); toast('Fermeture enregistrée'); } }
         else if (await saveTrail()) { closePanel(); toast('Sentier enregistré'); }
       } finally {
         f.saving = false;
@@ -3294,7 +3637,7 @@
     if (act === 'delete') {
       return ({
         point: deletePoint, shape: deleteShape, structure: deleteStructure, trail: deleteTrail,
-        project: deleteProject, checklist: deleteChecklist, round: deleteRound,
+        project: deleteProject, checklist: deleteChecklist, round: deleteRound, closure: deleteClosure,
       })[f.kind]();
     }
     if (act === 'open-item') return openItem(b.dataset.kind, b.dataset.id);
@@ -3330,6 +3673,12 @@
     if (act === 'round-reopen') return reopenRound();
     if (act === 'round-report') return reportFromRound(Number(b.dataset.i));
     if (act === 'report') return askReport(f.id);
+    if (act === 'closure-zone') return drawClosureZone();
+    if (act === 'manage-regions') return manageRegions();
+    if (act === 'close-trail') {
+      if (f.dirty && !(await saveTrail())) return;
+      return openClosure(null, { trailIds: [f.id] });
+    }
     if (act === 'profile') return loadProfile(f);
     if (act === 'reverse') return reverseTrail(f);
     if (act === 'snap-profile') return showProfile();
@@ -3396,6 +3745,21 @@
       f.dirty = true;
     }
     if (e.target.dataset.roundItem && f?.kind === 'round') toggleRoundItem(Number(e.target.dataset.roundItem), e.target.checked);
+    const pr = e.target.dataset.practice;
+    if (pr && f?.kind === 'trail') {
+      const set = new Set(practicesOf(f.data));
+      if (e.target.checked) set.add(pr); else set.delete(pr);
+      f.data.practices = Object.keys(PRACTICES).filter(k => set.has(k));
+      f.dirty = true;
+    }
+    const ct = e.target.dataset.closureTrail;
+    if (ct && f?.kind === 'closure') {
+      f.data.trailIds = (f.data.trailIds || []).filter(id => id !== ct);
+      if (e.target.checked) f.data.trailIds.push(ct);
+      f.dirty = true;
+      renderClosurePreview();
+    }
+    if (f?.kind === 'closure' && e.target.dataset.field === 'zoneId') renderClosurePreview();
   });
 
   const slug = s => (s || 'sentier').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'sentier';
@@ -3529,6 +3893,19 @@
     if (o.structs) state.structures.forEach(s => {
       if (needsInspection(s)) items.push({ id: s.id, lat: s.lat, lng: s.lng, kind: 'structure' });
     });
+    // Fermetures en cours : le point le plus proche du sentier ou de la zone, prévenu de plus loin (100 m au moins).
+    const g = state.gps.latlng;
+    if (o.closures && g) activeClosures().forEach(c => {
+      const here = [g.lat, g.lng];
+      let best = { d: Infinity, at: null }, inside = false;
+      closureTrails(c).forEach(t => { const r = Geo.nearestOnLine(here, t.coords); if (r.d < best.d) best = r; });
+      const z = closureZone(c);
+      if (z) {
+        if (Geo.inPolygon(here, z.coords)) { best = { d: 0, at: here }; inside = true; }
+        else { const r = Geo.nearestOnLine(here, [...z.coords, z.coords[0]]); if (r.d < best.d) best = r; }
+      }
+      if (best.at) items.push({ id: 'closure:' + c.id, cid: c.id, lat: best.at[0], lng: best.at[1], kind: 'closure', inside, radius: Math.max(100, o.radius) });
+    });
     return items.filter(it => it.id !== state.form?.id && Number.isFinite(it.lat) && Number.isFinite(it.lng));
   }
   function checkNearby() {
@@ -3546,6 +3923,10 @@
     if (!near.dismissed) renderNear(o);
   }
   function nearInfo(it) {
+    if (it.kind === 'closure') {
+      const c = state.closures.get(it.cid);
+      return c && { title: `Fermé ${untilText(c)} · ${closureTitle(c).toLowerCase()}`, sub: closureWhere(c), color: '#dc2626', inside: it.inside };
+    }
     if (it.kind === 'structure') {
       const s = state.structures.get(it.id);
       return s && { title: structTitle(s), sub: inspectionDue(s).state === 'jamais' ? 'Ouvrage jamais inspecté' : 'Inspection en retard', color: '#b45309' };
@@ -3559,11 +3940,11 @@
     const g = state.gps, here = [g.latlng.lat, g.latlng.lng];
     const walking = g.heading != null && Date.now() - g.headingTs < 30000;
     const where = walking ? ', ' + Near.side(g.heading, Near.bearing(here, [first.item.lat, first.item.lng])) : '';
-    const dist = `${g.acc > 15 ? 'à environ' : 'à'} ${Math.max(1, Math.round(first.d))} m${where}`;
+    const dist = info.inside ? 'Vous êtes dans la zone fermée' : `${g.acc > 15 ? 'à environ' : 'à'} ${Math.max(1, Math.round(first.d))} m${where}`;
     const more = near.hits.length - 1;
     bar.style.setProperty('--c', info.color);
     bar.innerHTML = `<span class="nb-ic" aria-hidden="true">⚠</span>
-      <div class="nb-txt"><b>${esc(info.title)}</b><small>${esc(dist)} · ${esc(info.sub)}${more ? ` · ${more === 1 ? 'un autre' : `${more} autres`} à moins de ${o.radius} m` : ''}</small></div>
+      <div class="nb-txt"><b>${esc(info.title)}</b><small>${esc(dist)} · ${esc(info.sub)}${more ? ` · ${more === 1 ? 'un autre' : `${more} autres`} à moins de ${Math.max(...near.hits.slice(1).map(h => h.item.radius || o.radius))} m` : ''}</small></div>
       <button type="button" class="btn primary" data-near="open">Voir</button>
       <button type="button" class="btn ghost nb-x" data-near="hide" aria-label="Ignorer l'alerte">✕</button>`;
     const box = Math.max($('.brandbar').getBoundingClientRect().bottom * (isMobile() ? 1 : 0), $('#trackbar').getBoundingClientRect().bottom);
@@ -3588,7 +3969,7 @@
       const it = near.hits[0]?.item;
       near.dismissed = true;
       hideNear();
-      if (act === 'open' && it) (it.kind === 'structure' ? openStructure : openPoint)(it.id);
+      if (act === 'open' && it) it.kind === 'closure' ? openClosure(it.cid) : (it.kind === 'structure' ? openStructure : openPoint)(it.id);
     });
     // Le son n'est permis qu'après un geste dans la page.
     document.addEventListener('pointerdown', () => { if (Near.settings().sound) Near.unlockSound(); }, { passive: true });
@@ -3606,7 +3987,8 @@
         <div class="field"><span class="label">Prévenir pour</span><div class="check-list">
           ${box('n-work', o.work, 'Les problèmes et tâches non terminés')}
           ${box('n-high', o.onlyHigh, 'Seulement les priorités haute et critique')}
-          ${box('n-structs', o.structs, 'Les ouvrages à inspecter (en retard ou jamais inspectés)')}</div></div>
+          ${box('n-structs', o.structs, 'Les ouvrages à inspecter (en retard ou jamais inspectés)')}
+          ${box('n-closures', o.closures, 'Les sentiers et zones fermés en ce moment (dès 100 m)')}</div></div>
         <div style="margin-top:12px">${box('n-sound', o.sound, 'Jouer un son')}</div>
         <p class="hint">Le téléphone vibre aussi sur Android. Sur iPhone, l'alerte est seulement visuelle (et sonore si activé). Pas d'alerte si le GPS est imprécis (plus de ${Near.MAX_ACC} m).</p>
       </div>`,
@@ -3614,7 +3996,7 @@
       read: m => ({
         on: m.querySelector('#n-on').checked, radius: Number(m.querySelector('#n-radius').value),
         work: m.querySelector('#n-work').checked, onlyHigh: m.querySelector('#n-high').checked,
-        structs: m.querySelector('#n-structs').checked, sound: m.querySelector('#n-sound').checked,
+        structs: m.querySelector('#n-structs').checked, closures: m.querySelector('#n-closures').checked, sound: m.querySelector('#n-sound').checked,
       }),
     });
     if (!out) return;
@@ -3666,9 +4048,118 @@
   function openSidebar() { $('#sidebar').classList.add('open'); }
   function closeSidebar() { $('#sidebar').classList.remove('open'); }
 
+  /* ---------- Choix et gestion des régions ---------- */
+  function setRegion(id) {
+    state.region = regionById(id) ? id : '';
+    if (state.region) localStorage.setItem('jalon.region', state.region); else localStorage.removeItem('jalon.region');
+    renderRegionPick();
+    renderAll();
+    if (state.form?.kind === 'closure') renderForm();
+    if (!state.form && !state.mode) fitAll();
+  }
+  function renderRegionPick() {
+    if (state.region && !regionById(state.region)) { state.region = ''; localStorage.removeItem('jalon.region'); }
+    const label = state.region ? regionLabel(state.region) : 'Tout le réseau';
+    $('#btn-region b').textContent = label;
+    $('#btn-region').classList.toggle('on', !!state.region);
+    $('.brand-txt small').textContent = state.region ? label : 'Gestion des sentiers';
+    $('.brandbar').classList.toggle('region-on', !!state.region);
+  }
+  async function pickRegion() {
+    let pick;
+    const count = id => plural([...state.trails.values()].filter(t => id ? regionHas(id, trailRegion(t)) : true).length, 'sentier');
+    const row = (id, name, cls = '') => `<li><button type="button" data-region="${id}" class="${cls}${state.region === id ? ' on' : ''}"><b>${esc(name)}</b><small>${count(id)}</small></button></li>`;
+    const shown = modal({
+      title: 'Région affichée',
+      html: `<ul class="done-list region-list">${row('', 'Tout le réseau')}${topRegions().map(r => row(r.id, r.name) + sectorsOf(r.id).map(s => row(s.id, s.name, 'sub')).join('')).join('')}</ul>
+        ${state.regions.size ? '<p class="hint">Carte, vue d\'ensemble, calendrier, listes et rapport n\'affichent que la région choisie.</p>' : '<p class="hint">Créez des régions (et leurs secteurs) pour ranger les sentiers et n\'afficher qu\'une partie du réseau.</p>'}`,
+      buttons: [{ label: 'Gérer les régions…', cls: 'ghost', value: 'manage' }, { label: 'Fermer', cls: 'primary', value: null }],
+    });
+    $('#modal .region-list').addEventListener('click', ev => {
+      const b = ev.target.closest('[data-region]');
+      if (!b) return;
+      pick = b.dataset.region;
+      $('#modal .modal-actions .primary').click();
+    });
+    const v = await shown;
+    if (v === 'manage') return manageRegions();
+    if (pick !== undefined) setRegion(pick);
+  }
+  async function askRegionName(title, value = '') {
+    const name = await formModal({
+      title, okLabel: 'Enregistrer',
+      html: `<div class="field"><label for="r-name">Nom</label><input type="text" id="r-name" maxlength="60" value="${esc(value)}" placeholder="Ex. : Vallée de la Lesse" autocomplete="off"></div>`,
+      read: m => m.querySelector('#r-name').value.trim(),
+    });
+    return name || null;
+  }
+  async function saveRegionRec(r) {
+    const now = Date.now();
+    if (!r.created) r.created = now;
+    r.updated = now;
+    await DB.put('regions', r);
+    state.regions.set(r.id, r);
+  }
+  async function manageRegions() {
+    if (state.form?.kind !== 'trail' && !(await guard())) return;
+    for (;;) {
+      let act = null;
+      const n = id => [...state.trails.values()].filter(t => regionHas(id, trailRegion(t))).length;
+      const line = (r, sub) => `<li class="${sub ? 'sub' : ''}"><span class="ra-name"><b>${esc(r.name)}</b><small>${plural(n(r.id), 'sentier')}</small></span>
+        ${sub ? '' : `<button type="button" class="btn small" data-ract="sector" data-id="${r.id}">＋ Secteur</button>`}
+        <button type="button" class="btn small ghost" data-ract="rename" data-id="${r.id}">Renommer</button>
+        <button type="button" class="btn small ghost danger-text" data-ract="delete" data-id="${r.id}" aria-label="Supprimer ${esc(r.name)}">✕</button></li>`;
+      const tops = topRegions();
+      const shown = modal({
+        title: 'Régions et secteurs',
+        html: `<p class="hint">Deux niveaux : la région, puis ses secteurs. Chaque sentier se range dans une région ou un secteur, depuis sa fiche.</p>
+          ${tops.length ? `<ul class="region-admin">${tops.map(r => line(r) + sectorsOf(r.id).map(s => line(s, true)).join('')).join('')}</ul>` : '<p><b>Aucune région pour l\'instant.</b></p>'}`,
+        buttons: [{ label: '＋ Région', value: 'add' }, { label: 'Fermer', cls: 'primary', value: null }],
+      });
+      $('#modal .region-admin')?.addEventListener('click', ev => {
+        const b = ev.target.closest('[data-ract]');
+        if (!b) return;
+        act = { kind: b.dataset.ract, id: b.dataset.id };
+        $('#modal .modal-actions .primary').click();
+      });
+      const v = await shown;
+      if (v === 'add') act = { kind: 'add' };
+      if (!act) break;
+      try { await regionAction(act); } catch (err) { toast('Échec : ' + err.message, 'error'); }
+    }
+    renderRegionPick();
+    renderAll();
+    if (state.form) renderForm();
+  }
+  async function regionAction({ kind, id }) {
+    const r = regionById(id);
+    if (kind === 'add' || kind === 'sector') {
+      const name = await askRegionName(kind === 'add' ? 'Nouvelle région' : `Nouveau secteur de ${r.name}`);
+      if (name) await saveRegionRec({ id: uid(), name, parentId: kind === 'sector' ? r.id : null });
+      requestPersist();
+    } else if (kind === 'rename' && r) {
+      const name = await askRegionName('Renommer', r.name);
+      if (name && name !== r.name) await saveRegionRec({ ...r, name });
+    } else if (kind === 'delete' && r) {
+      const gone = [r, ...sectorsOf(r.id)];
+      const ids = new Set(gone.map(x => x.id));
+      const trails = [...state.trails.values()].filter(t => ids.has(t.regionId));
+      const ok = await confirmBox(`Supprimer « ${esc(r.name)} » ?`,
+        `${gone.length === 2 ? 'Son secteur sera supprimé aussi. ' : gone.length > 2 ? `Ses ${gone.length - 1} secteurs seront supprimés aussi. ` : ''}` +
+        `${trails.length ? `${plural(trails.length, 'sentier')} rangé${trails.length > 1 ? 's' : ''} dedans ${trails.length > 1 ? 'restent' : 'reste'}, sans région.` : 'Aucun sentier n\'y est rangé.'}`, 'Supprimer', true);
+      if (!ok) return;
+      const now = Date.now();
+      trails.forEach(t => { delete t.regionId; t.updated = now; });
+      await DB.bulkPut('trails', trails);
+      for (const x of gone) { await DB.del('regions', x.id); state.regions.delete(x.id); }
+      if (ids.has(state.region)) state.region = '';
+    }
+  }
+
   function setTab(tab) {
     state.tab = tab;
     document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    $('#filters-closures').hidden = tab !== 'closures';
     $('#filters-points').hidden = tab !== 'points';
     $('#filters-trails').hidden = tab !== 'trails';
     $('#filters-shapes').hidden = tab !== 'shapes';
@@ -3689,6 +4180,8 @@
       Object.entries(STATUSES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
     $('#f-trail-status').innerHTML = '<option value="all">Tous les états</option>' +
       Object.entries(TRAIL_STATUSES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
+    $('#f-practice').innerHTML = '<option value="all">Toutes les pratiques</option>' +
+      Object.entries(PRACTICES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
     renderChips();
 
     $('#type-chips').addEventListener('click', e => {
@@ -3723,6 +4216,12 @@
     $('#f-status').addEventListener('change', e => { state.filters.status = e.target.value; renderPoints(); renderList(); });
     $('#f-sort').addEventListener('change', e => { state.filters.sort = e.target.value; renderList(); });
     $('#f-trail-status').addEventListener('change', e => { state.filters.trailStatus = e.target.value; renderTrails(); renderList(); });
+    $('#f-practice').addEventListener('change', e => { state.filters.practice = e.target.value; renderTrails(); renderList(); });
+    $('#q-closures').addEventListener('input', e => { state.filters.qf = e.target.value.trim().toLowerCase(); renderList(); });
+    $('#f-closure-state').addEventListener('change', e => { state.filters.closureState = e.target.value; renderList(); });
+    $('#btn-add-closure').addEventListener('click', () => { if (!state.mode) openClosure(null); });
+    $('#btn-region').addEventListener('click', pickRegion);
+    $('#region-stats').addEventListener('click', e => { const r = e.target.closest('[data-region]'); if (r) setRegion(r.dataset.region); });
 
     document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
     $('#chart').addEventListener('click', e => {
@@ -3791,6 +4290,7 @@
         'report': () => askReport(state.form?.kind === 'trail' ? state.form.id || '' : ''),
         'storage': showStorage,
         'near': showNearSettings,
+        'regions': manageRegions,
         'manual': () => {}, // lien ordinaire : le guide s'ouvre dans un nouvel onglet
         'about': showAbout,
         'account': showAccount,
@@ -3863,7 +4363,8 @@
       if (coords.length > 1500) { coords = Geo.simplify(coords, 2); simplified++; }
       return {
         id: uid(), name: t.name || (res.trails.length > 1 ? `${base} ${i + 1}` : base),
-        difficulty: 'moyen', status: 'ouvert', activity: 'rando', notes: t.notes || '', coords, created: now, updated: now,
+        difficulty: 'moyen', status: 'ouvert', activity: 'rando', practices: ['rando'], notes: t.notes || '', coords, created: now, updated: now,
+        ...(regionById(state.region) ? { regionId: state.region } : {}),
       };
     });
     const points = res.points.map(w => {
@@ -3896,11 +4397,14 @@
     const projects = Array.isArray(data.projects) ? data.projects.filter(x => x?.id && typeof x.name === 'string') : [];
     const checklists = Array.isArray(data.checklists) ? data.checklists.filter(x => x?.id && Array.isArray(x.items) && Array.isArray(x.targets)) : [];
     const rounds = Array.isArray(data.rounds) ? data.rounds.filter(x => x?.id && Array.isArray(x.items)) : [];
+    const regions = Array.isArray(data.regions) ? data.regions.filter(x => x?.id && typeof x.name === 'string') : [];
+    const closures = Array.isArray(data.closures) ? data.closures.filter(x => x?.id && typeof x.from === 'string' && Array.isArray(x.trailIds)) : [];
     const nVoices = (data.photos || []).filter(ph => ph.kind === 'audio').length;
     const nPhotos = (data.photos?.length || 0) - nVoices;
     const choice = await modal({
       title: 'Importer la sauvegarde',
       html: `<p>${plural(data.trails.length, 'sentier')}, ${plural(data.points.length, 'point')}, ${plural(nPhotos, 'photo')}, ${nVoices ? `${nVoices} note${nVoices > 1 ? 's' : ''} vocale${nVoices > 1 ? 's' : ''}, ` : ''}${plural(structures.length, 'ouvrage')}, ${plural(shapes.length, 'dessin')}, ${plural(projects.length, 'projet')}, ${plural(checklists.length, 'checklist')}` +
+        (regions.length ? `, ${plural(regions.length, 'région')}` : '') + (closures.length ? `, ${plural(closures.length, 'fermeture')}` : '') +
         ` — exportée le ${fmtDateTime(Date.parse(data.exportedAt))}.</p>` +
         (state.linked ? '<p>Elles seront ajoutées au réseau partagé, sans remplacer les fiches plus récentes.</p>' : '<p>Que faire des données actuelles ?</p>'),
       buttons: [
@@ -3912,7 +4416,7 @@
     if (!choice) return;
     const photos = (data.photos || []).filter(ph => ph.dataUrl)
       .map(ph => ({ id: ph.id, pointId: ph.pointId, created: ph.created, updated: ph.updated || ph.created, ...(ph.kind === 'audio' ? { kind: 'audio', dur: Number(ph.dur) || 0 } : {}), ...(Annot.has(ph.marks) ? { marks: ph.marks } : {}), blob: dataURLToBlob(ph.dataUrl) }));
-    const incoming = { trails: data.trails, points: data.points, shapes, structures, projects, checklists, rounds };
+    const incoming = { trails: data.trails, points: data.points, shapes, structures, projects, checklists, rounds, regions, closures };
     Object.values(incoming).flat().forEach(o => Object.keys(o).forEach(k => { if (k[0] === '_') delete o[k]; })); // champs internes
     let kept = 0;
     const keptParents = new Set();
@@ -3940,6 +4444,7 @@
     if (choice === 'replace') await DB.clearAll();
     for (const [store, list] of Object.entries(incoming)) await DB.bulkPut(store, list);
     await loadData();
+    renderRegionPick();
     renderAll();
     fitAll();
     toast('Sauvegarde importée' + (kept ? ` (${plural(kept, 'fiche')} plus récente${kept > 1 ? 's' : ''} ici : conservée${kept > 1 ? 's' : ''})` : ''));
@@ -3959,6 +4464,8 @@
         projects: [...state.projects.values()],
         checklists: [...state.checklists.values()],
         rounds: [...state.rounds.values()],
+        regions: [...state.regions.values()],
+        closures: [...state.closures.values()],
         photos: await Promise.all(photos.map(async ph => ({
           id: ph.id, pointId: ph.pointId, created: ph.created, updated: ph.updated || ph.created, kind: ph.kind, dur: ph.dur, marks: ph.marks, dataUrl: await blobToDataURL(ph.blob),
         }))),
@@ -4097,14 +4604,16 @@
   }
 
   async function askReport(trailId = '') {
-    const trails = [...state.trails.values()].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr'));
+    const trails = [...state.trails.values()].filter(t => t.id === trailId || inRegion.trail(t)).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr'));
+    const regionOpts = topRegions().flatMap(r => [r, ...sectorsOf(r.id)])
+      .map(r => `<option value="r:${r.id}" ${!trailId && r.id === state.region ? 'selected' : ''}>Région : ${esc(regionLabel(r.id))}</option>`).join('');
     const m = $('#modal');
     const onChange = e => { if (e.target.id === 'r-period') $('#r-dates').hidden = e.target.value !== 'custom'; };
     m.addEventListener('change', onChange);
     const opt = await formModal({
       title: 'Rapport', okLabel: 'Créer le rapport',
       html: `<div class="modal-fields">
-        <div class="field"><label for="r-trail">Contenu</label><select id="r-trail"><option value="">Tout le réseau</option>
+        <div class="field"><label for="r-trail">Contenu</label><select id="r-trail"><option value="">Tout le réseau</option>${regionOpts}
           ${trails.map(t => `<option value="${t.id}" ${t.id === trailId ? 'selected' : ''}>Sentier : ${esc(t.name || 'sans nom')}</option>`).join('')}</select></div>
         <div class="field"><label for="r-period">Période</label><select id="r-period">
           ${Object.entries(REPORT_PERIODS).map(([k, v]) => `<option value="${k}" ${k === 'year' ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
@@ -4114,7 +4623,8 @@
         <label class="check"><input type="checkbox" id="r-photos" checked><span>Inclure les photos</span></label>
         ${['trails', 'points', 'structures'].some(k => [...state[k].values()].some(r => r.private)) ? '<label class="check"><input type="checkbox" id="r-private"><span>Inclure mes fiches privées</span></label>' : ''}</div>`,
       read: () => ({
-        trailId: $('#r-trail').value || null, org: $('#r-org').value.trim(), photos: $('#r-photos').checked, priv: !!$('#r-private')?.checked,
+        trailId: $('#r-trail').value.startsWith('r:') ? null : $('#r-trail').value || null,
+        regionId: $('#r-trail').value.startsWith('r:') ? $('#r-trail').value.slice(2) : null, org: $('#r-org').value.trim(), photos: $('#r-photos').checked, priv: !!$('#r-private')?.checked,
         range: reportRange($('#r-period').value, $('#r-from').value, $('#r-to').value),
       }),
     });
@@ -4194,13 +4704,15 @@
   }
 
   const report = { urls: [], title: '' };
-  async function showReport({ trailId, org, photos, priv, range: [from, to] }) {
+  async function showReport({ trailId, regionId, org, photos, priv, range: [from, to] }) {
     const seen = r => priv || !r?.private; // sans l'option, les fiches privées restent hors du rapport
     const trailName = id => { const t = state.trails.get(id); return t && (seen(t) || id === trailId) ? t.name || '' : ''; };
     const inRange = day => !!day && (!from || day >= from) && day <= to;
     const trail = trailId ? state.trails.get(trailId) : null;
-    const scope = x => !trail || x.trailId === trail.id;
-    const trails = trail ? [trail] : [...state.trails.values()].filter(seen).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr'));
+    const region = !trail && regionById(regionId) ? regionId : null;
+    const inReg = x => !region || regionHas(region, placeRegion(x));
+    const scope = x => trail ? x.trailId === trail.id : inReg(x);
+    const trails = trail ? [trail] : [...state.trails.values()].filter(t => seen(t) && (!region || regionHas(region, trailRegion(t)))).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr'));
     const work = [...state.points.values()].filter(p => isWork(p.type) && scope(p) && seen(p));
     const open = work.filter(p => p.status !== 'termine')
       .sort((a, b) => (PRIORITIES[a.priority]?.rank ?? 4) - (PRIORITIES[b.priority]?.rank ?? 4) || (a.due || '9').localeCompare(b.due || '9'));
@@ -4208,11 +4720,16 @@
     const created = work.filter(p => p.created && inRange(dayOf(p.created))).length;
     const structures = [...state.structures.values()].filter(s => scope(s) && seen(s)).sort((a, b) => structTitle(a).localeCompare(structTitle(b), 'fr'));
     const insp = structures.flatMap(s => (s.inspections || []).filter(i => inRange(i.date)));
-    const rounds = [...state.rounds.values()].filter(r => r.doneAt && inRange(dayOf(r.doneAt)) && (trail ? r.target === trail.id : seen(state.trails.get(r.target)))).sort((a, b) => a.doneAt - b.doneAt);
-    const times = timeEntries().filter(e => scope(e) && inRange(e.date) && seen(state.points.get(e.pointId)));
+    const rounds = [...state.rounds.values()].filter(r => r.doneAt && inRange(dayOf(r.doneAt)) && (trail ? r.target === trail.id
+      : region ? state.trails.has(r.target) && regionHas(region, trailRegion(state.trails.get(r.target))) && seen(state.trails.get(r.target)) : seen(state.trails.get(r.target)))).sort((a, b) => a.doneAt - b.doneAt);
+    const times = timeEntries().filter(e => (trail ? e.trailId === trail.id : inReg(state.points.get(e.pointId))) && inRange(e.date) && seen(state.points.get(e.pointId)));
+    // Fermetures de la période, et celles encore en cours ou à venir.
+    const closures = [...state.closures.values()].filter(c => c.from && (trail ? (c.trailIds || []).includes(trail.id)
+      : !region || closureTrails(c).some(t => regionHas(region, trailRegion(t))) || (closureZone(c) && regionHas(region, placeRegion(closureZone(c)))))
+      && ((c.to || c.from) >= (from || '') && c.from <= to || closureState(c) !== 'past')).sort((a, b) => a.from.localeCompare(b.from));
     const hours = times.reduce((s, e) => s + e.total, 0);
     const hoursFor = id => times.filter(e => e.pointId === id).reduce((s, e) => s + e.total, 0);
-    const title = trail ? `Sentier : ${trail.name || 'sans nom'}` : 'Bilan du réseau de sentiers';
+    const title = trail ? `Sentier : ${trail.name || 'sans nom'}` : region ? `Bilan : ${regionLabel(region)}` : 'Bilan du réseau de sentiers';
     const period = from ? `Du ${fmtDay(from)} au ${fmtDay(to)}` : `Depuis le début, au ${fmtDay(to)}`;
     const ptTitle = p => esc(p.title || TYPES[p.type].label);
 
@@ -4245,13 +4762,13 @@
       }
     }
 
-    const projects = trail ? [] : [...state.projects.values()].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+    const projects = trail ? [] : [...state.projects.values()].filter(pr => !region || projectTasks(pr.id).some(inReg)).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
     const byTrail = new Map();
     times.forEach(e => { const k = trailName(e.trailId) || 'Sans sentier'; byTrail.set(k, (byTrail.get(k) || 0) + e.total); });
 
     const html = `<header><img src="icons/logo.png" alt=""><div><h1>${esc(title)}</h1><p>${org ? `<b>${esc(org)}</b> · ` : ''}${period}</p></div></header>
       <div class="kpis">${kpi('Signalés', created)}${kpi('Terminés', done.length)}${kpi('À faire', open.length)}${kpi('Heures', fmtHours(hours))}${kpi('Inspections', insp.length)}${kpi(trail ? 'Longueur' : 'Réseau', shortKm(trails.reduce((s, t) => s + trailLen(t), 0)))}</div>
-      ${trail ? `<p>${[...(isLiaison(trail) ? ['Type : <b>Liaison</b>'] : []), `État : <b>${TRAIL_STATUSES[trail.status]?.label || '—'}</b>`, `Difficulté : ${DIFFICULTIES[trail.difficulty]?.label || '—'}`, `Sens : ${(TRAIL_WAYS[trail.direction] || TRAIL_WAYS.double).label.toLowerCase()}`, `Activité : ${ACTIVITIES[trail.activity] || '—'}`].join(' · ')}</p>${trail.notes ? `<p class="pre">${esc(trail.notes)}</p>` : ''}` : ''}
+      ${trail ? `<p>${[...(isLiaison(trail) ? ['Type : <b>Liaison</b>'] : []), `État : <b>${TRAIL_STATUSES[trail.status]?.label || '—'}</b>`, `Difficulté : ${DIFFICULTIES[trail.difficulty]?.label || '—'}`, `Sens : ${(TRAIL_WAYS[trail.direction] || TRAIL_WAYS.double).label.toLowerCase()}`, ...(levelText(trail) ? [levelText(trail)] : []), `Pratiques : ${practicesOf(trail).map(k => PRACTICES[k]).join(', ') || '—'}`, ...(regionLabel(trail.regionId) ? [`Région : ${esc(regionLabel(trail.regionId))}`] : [])].join(' · ')}</p>${trail.notes ? `<p class="pre">${esc(trail.notes)}</p>` : ''}` : ''}
       ${mapImg ? `<figure class="r-map"><img src="${mapImg.src}" alt="Carte"><figcaption>${open.length ? 'Les numéros renvoient au tableau « Travaux à faire ». ' : ''}${structures.length ? 'Carrés : ouvrages. ' : ''}${mapImg.credit}</figcaption></figure>` : ''}
       ${trail && Relief.fresh(trail) ? section('Profil', `<div class="r-profile">${profileSVG(trail.profile, trailLen(trail), 760, 170)}</div>${profileSums(trail.profile)}`) : ''}
       ${section('Travaux à faire', open.length ? table(['N°', 'Travaux', 'Priorité', 'Statut', 'Prévu le', ...tcol], open.map((p, i) => [
@@ -4268,6 +4785,9 @@
         return [`<b>${esc(structTitle(s))}</b>`, STRUCT_TYPES[s.kind]?.label || '—', CONDITIONS[s.condition]?.label || '—', d.last ? fmtDay(d.last) : 'Jamais',
           d.next ? fmtDay(d.next) + (d.state === 'retard' ? ' <b>(en retard)</b>' : '') : '—', ...tval(s)];
       }))) : ''}
+      ${closures.length ? section('Fermetures', table(['Période', 'Motif', 'Lieux', 'Contact ou source'], closures.map(c => [
+        esc(periodText(c)) + ({ active: ' <b>(en cours)</b>', future: ' (à venir)' }[closureState(c)] || ''), `<b>${esc(closureTitle(c))}</b>${c.notes ? `<br><small>${esc(c.notes)}</small>` : ''}`,
+        esc([...closureTrails(c).filter(seen).map(t => t.name || 'Sentier sans nom'), ...(closureZone(c) && seen(closureZone(c)) ? [`Zone : ${shapeTitle(closureZone(c))}`] : [])].join(', ')) || '—', esc(c.contact) || '—']))) : ''}
       ${rounds.length ? section('Checklists réalisées', table(['Date', 'Checklist', 'Résultat', 'Observations', ...tcol], rounds.map(r => {
         const p = roundProgress(r);
         const miss = r.items.filter(i => !i.ok).map(i => esc(i.text)).join(', ');
@@ -4284,7 +4804,7 @@
     report.urls = urls;
     report.title = document.title;
     // Le titre de la page sert de nom au fichier PDF.
-    document.title = `Rapport ${trail ? trail.name || 'sentier' : 'sentiers'} ${today()}`;
+    document.title = `Rapport ${trail ? trail.name || 'sentier' : region ? regionLabel(region).replace(' › ', ' ') : 'sentiers'} ${today()}`;
     el.hidden = false;
     el.scrollTop = 0;
     document.body.classList.add('reporting');
@@ -4350,7 +4870,7 @@
   async function wipeAll() {
     const pending = state.linked ? (await DB.getAll('outbox')).length : 0;
     const ok = await confirmBox('Tout effacer ?',
-      `${plural(state.trails.size, 'sentier')}, ${plural(state.points.size, 'point')} (avec leurs photos et notes vocales), ${plural(state.structures.size, 'ouvrage')}, ${plural(state.shapes.size, 'dessin')}, ${plural(state.projects.size, 'projet')} et ${plural(state.checklists.size, 'checklist')} seront supprimés définitivement de ce navigateur. ` +
+      `${plural(state.trails.size, 'sentier')}, ${plural(state.points.size, 'point')} (avec leurs photos et notes vocales), ${plural(state.structures.size, 'ouvrage')}, ${plural(state.shapes.size, 'dessin')}, ${plural(state.projects.size, 'projet')}, ${plural(state.checklists.size, 'checklist')}, les régions et les fermetures seront supprimés définitivement de ce navigateur. ` +
       (state.linked ? `Le réseau partagé n'est pas touché, et vous serez déconnecté.${pending ? ` <b>${plural(pending, 'changement')} pas encore envoyé${pending > 1 ? 's' : ''} ${pending > 1 ? 'seront perdus' : 'sera perdu'}.</b>` : ''}` : 'Exportez une sauvegarde avant si besoin.'),
       'Tout effacer', true);
     if (!ok) return;
@@ -4361,6 +4881,7 @@
     await DB.clearAll();
     state.linked = false;
     await loadData();
+    renderRegionPick();
     renderAll();
     toast('Toutes les données ont été effacées');
   }
@@ -4466,7 +4987,7 @@
     }
     let empty = false;
     if (!(await Sync.linked())) {
-      const n = ['trails', 'points', 'shapes', 'structures', 'projects', 'checklists', 'rounds'].reduce((t, k) => t + state[k].size, 0);
+      const n = ['trails', 'points', 'shapes', 'structures', 'projects', 'checklists', 'rounds', 'regions', 'closures'].reduce((t, k) => t + state[k].size, 0);
       empty = !n;
       if (n) {
         const nPhotos = (await DB.getAll('photos')).length;
@@ -4650,8 +5171,10 @@
 
   /* ================= Démarrage ================= */
   async function loadData() {
-    const [trails, points, shapes, structures, projects, checklists, rounds] = await Promise.all(
-      ['trails', 'points', 'shapes', 'structures', 'projects', 'checklists', 'rounds'].map(n => DB.getAll(n)));
+    const [trails, points, shapes, structures, projects, checklists, rounds, regions, closures] = await Promise.all(
+      ['trails', 'points', 'shapes', 'structures', 'projects', 'checklists', 'rounds', 'regions', 'closures'].map(n => DB.getAll(n)));
+    state.regions = new Map(regions.map(r => [r.id, r]));
+    state.closures = new Map(closures.map(c => [c.id, c]));
     state.trails = new Map(trails.map(t => [t.id, t]));
     state.points = new Map(points.map(p => [p.id, p]));
     state.shapes = new Map(shapes.map(s => [s.id, s]));
@@ -4665,7 +5188,7 @@
   async function init() {
     // Sur un réseau lent, l'ancienne page peut être servie avec le nouveau script : on recharge une seule fois.
     // À chaque version, tester ici l'élément le plus récent d'index.html.
-    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || typeof Annot === 'undefined' || !DB.patch || typeof Track === 'undefined' || !$('#btn-record') || typeof About === 'undefined' || !$('#btn-about') || typeof Near === 'undefined' || !$('#nearbar') || !$('#donebar')) {
+    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || typeof Annot === 'undefined' || !DB.patch || typeof Track === 'undefined' || !$('#btn-record') || typeof About === 'undefined' || !$('#btn-about') || typeof Near === 'undefined' || !$('#nearbar') || !$('#donebar') || !$('#btn-region') || !Geo.inPolygon) {
       if (!sessionStorage.getItem('jalon.reload')) { sessionStorage.setItem('jalon.reload', '1'); location.reload(); return; }
       toast('Mise à jour incomplète : rechargez la page avec un meilleur réseau.', 'error');
       return;
@@ -4690,6 +5213,12 @@
     if (view && Number.isFinite(view.lat)) map.setView([view.lat, view.lng], view.z);
     else fitAll();
     renderAll();
+    // Une fermeture commence ou se termine : carte et listes suivent, sans attendre une autre action.
+    let activeKey = activeClosures().map(c => c.id).join();
+    setInterval(() => {
+      const k = activeClosures().map(c => c.id).join();
+      if (k !== activeKey && !state.mode) { activeKey = k; renderAll(); }
+    }, 60000);
     applyTheme(localStorage.getItem('jalon.theme'));
     await offerTrack(true).catch(err => console.error(err));
     await startSync().catch(err => console.error(err));

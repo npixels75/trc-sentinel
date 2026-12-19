@@ -148,19 +148,19 @@ body.map-soft .leaflet-tile-pane { filter: saturate(.8) sepia(.06) hue-rotate(20
 .filters .row { display: flex; gap: 8px; }
 .filters .row > * { flex: 1; min-width: 0; }
 
-input[type=search], input[type=text], input[type=date], input[type=number], input[type=email], input[type=password], select, textarea {
+input[type=search], input[type=text], input[type=date], input[type=time], input[type=number], input[type=email], input[type=password], select, textarea {
   width: 100%; border: 1px solid #d5ded3; border-radius: 14px; padding: 11px 14px;
   background: var(--field); outline: none; font-size: 16px; /* pas de zoom auto sur iOS */
 }
 select { padding-right: 8px; }
-input[type=date] { -webkit-appearance: none; appearance: none; min-height: 46px; text-align: left; display: block; }
-input[type=date]::-webkit-date-and-time-value { text-align: left; margin: 0; }
+input[type=date], input[type=time] { -webkit-appearance: none; appearance: none; min-height: 46px; text-align: left; display: block; }
+input[type=date]::-webkit-date-and-time-value, input[type=time]::-webkit-date-and-time-value { text-align: left; margin: 0; }
 textarea { resize: vertical; min-height: 90px; }
 input:focus, select:focus, textarea:focus { border-color: var(--brand-2); background: var(--card); box-shadow: 0 0 0 3px var(--soft); }
 @media (min-width: 801px) {
   /* Panneau de droite : la flèche pointe vers le bord où il se referme. */
   .panel-head [data-act="close"] .i { transform: rotate(180deg); }
-  input[type=search], input[type=text], input[type=date], input[type=number], input[type=email], input[type=password], select, textarea { font-size: 14.5px; }
+  input[type=search], input[type=text], input[type=date], input[type=time], input[type=number], input[type=email], input[type=password], select, textarea { font-size: 14.5px; }
 }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -873,3 +873,57 @@ body.has-mode .nearbar { display: none; }
 @media (max-width: 800px) {
   .nearbar { left: var(--gap); right: var(--gap); width: auto; transform: none; top: calc(var(--gap) + 66px + var(--safe-t)); }
 }
+
+/* Fermetures : zones hachurées, étiquette, calendrier */
+svg.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.leaflet-pane path.closure-zone { fill: url(#vt-hatch); }
+#map .leaflet-overlay-pane path.closure-zone[stroke="#dc2626"] { fill: url(#vt-hatch-red); }
+.closure-label { background: #fff !important; border: 1.5px solid #6b7280 !important; color: #374151 !important; text-align: center; line-height: 1.3; }
+.closure-label b { color: #b91c1c; }
+.cal-cell.closed { background-image: repeating-linear-gradient(135deg, rgba(107, 114, 128, .22) 0 3px, transparent 3px 7px); }
+.cal-cell.sel.closed { background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, .25) 0 3px, transparent 3px 7px); }
+.cal-legend i.bar { width: 14px; height: 9px; border-radius: 2px; background: repeating-linear-gradient(135deg, #6b7280 0 2px, transparent 2px 4px); }
+.cal-dot.bar { border-radius: 4px; background: repeating-linear-gradient(135deg, var(--c) 0 3px, transparent 3px 6px); border: 1.5px solid var(--c); }
+.check-list.scroll { max-height: 260px; overflow-y: auto; padding-right: 2px; }
+.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.check-grid .check { min-height: 40px; padding: 6px 10px; gap: 8px; font-size: 14px; }
+.check-grid .check input { width: 20px; height: 20px; }
+.two-cols + .two-cols { margin-top: 8px; }
+
+/* Régions */
+.region-pick {
+  display: flex; align-items: center; gap: 8px; width: 100%; margin: 0 0 14px; padding: 10px 12px; min-height: 44px;
+  background: var(--soft); border: 1px solid var(--line); border-radius: var(--r-lg); color: var(--ink); text-align: left; font: inherit;
+}
+.region-pick span { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.region-pick b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.region-pick .i { width: 18px; height: 18px; flex: none; }
+.region-pick.on { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 10%, var(--card)); }
+.region-pick.on b { color: var(--brand); }
+.brandbar.region-on .brand-txt small { color: var(--brand); font-weight: 700; }
+.region-list button.sub { padding-left: 30px; }
+.region-list button.on { box-shadow: inset 0 0 0 2px var(--brand); }
+.region-list button.on b::after { content: ' ✓'; color: var(--brand); }
+.region-admin { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.region-admin li { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 12px; background: var(--soft); border-radius: 14px; flex-wrap: wrap; }
+.region-admin li.sub { margin-left: 22px; }
+.region-admin .ra-name { flex: 1; min-width: 120px; line-height: 1.25; }
+.region-admin .ra-name b { display: block; }
+.region-admin .ra-name small { color: var(--muted); font-size: 12px; }
+.btn.small { min-height: 36px; padding: 6px 10px; font-size: 13px; }
+.text-btn { border: 0; background: none; padding: 0; color: var(--brand); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.rs-list { display: flex; flex-direction: column; gap: 6px; }
+.rs-row { display: block; width: 100%; text-align: left; font: inherit; color: var(--ink); background: var(--soft); border: 0; border-radius: 12px; padding: 9px 12px; }
+button.rs-row { cursor: pointer; }
+button.rs-row.on { box-shadow: inset 0 0 0 2px var(--brand); }
+.rs-row.sub { margin-left: 18px; width: calc(100% - 18px); }
+.rs-row.none { background: none; border: 1px dashed var(--line); }
+.rs-row.none b { font-weight: 500; font-style: italic; color: var(--muted); }
+.rs-head { display: flex; align-items: baseline; gap: 8px; }
+.rs-head b { flex: 1; min-width: 0; font-size: 14px; }
+.rs-row.sub .rs-head b { font-weight: 600; }
+.rs-head em { font-style: normal; font-weight: 700; font-size: 13px; }
+.rs-figs { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 3px; font-size: 12.5px; color: var(--ink); }
+.rs-figs .zero { color: var(--muted); }
+.rs-figs .alert { color: var(--danger); font-weight: 700; }
+.nearbar b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }

@@ -158,13 +158,15 @@ await ev(async (d) => {
   await DB.bulkPut('projects', d.projects);
   await DB.bulkPut('checklists', d.checklists);
   await DB.bulkPut('rounds', d.rounds);
+  await DB.bulkPut('regions', d.regions);
+  await DB.bulkPut('closures', d.closures);
   await DB.setMeta('members', { list: { 'u-marc': 'Marc Lambert' } }); // compte fictif pour les avis
   await DB.bulkPut('photos', [
     { id: 'ph-arbre', pointId: 'p-arbre', blob: arbre, created: now, updated: now,
       marks: { w: 1200, h: 900, items: [{ t: 'arrow', c: '#ffd60a', p: [250, 330, 470, 610] }, { t: 'circle', c: '#e11d2e', p: [760, 560, 1160, 820] }, { t: 'text', c: '#ffffff', p: [220, 270], s: 'Hêtre à tronçonner' }] } },
     { id: 'ph-gue', pointId: 'p-photo', blob: gue, created: now, updated: now },
   ]);
-}, { trails: demo.trails, points: demo.points, structures: demo.structures, shapes: demo.shapes, projects: demo.projects, checklists: demo.checklists, rounds: demo.rounds });
+}, { trails: demo.trails, points: demo.points, structures: demo.structures, shapes: demo.shapes, projects: demo.projects, checklists: demo.checklists, rounds: demo.rounds, regions: demo.regions, closures: demo.closures });
 
 /* =================== Ordinateur =================== */
 if (want('pc-accueil', 'pc-calendrier', 'pc-rapport')) {
@@ -296,6 +298,53 @@ if (want('tel-dessin-outils', 'tel-dessin')) {
   await openItem('shapes', 'sh-coupe');
   await snap('snap-full').catch(() => {});
   await shot('tel-dessin', []);
+}
+
+/* ---------- Régions ---------- */
+if (want('tel-region', 'tel-regions-gerer', 'tel-sentier-pratiques')) {
+  await open(PHONE);
+  await click('#btn-list');
+  await click('#btn-region');
+  await shot('tel-region', ['#modal .region-list [data-region=""]', '#modal .region-list [data-region="rg-ourthe"]', '#modal .region-list [data-region="sc-nord"]', ['#modal .modal-actions button', 'Gérer']]);
+  await clickText('#modal .modal-actions button', 'Gérer');
+  await w(400);
+  await shot('tel-regions-gerer', ['#modal .region-admin [data-ract="sector"]', '#modal .region-admin [data-ract="rename"]', '#modal .region-admin [data-ract="delete"]', ['#modal .modal-actions button', 'Région']]);
+  await click('#modal .modal-actions .primary');
+  await openItem('trails', 't-cretes');
+  await snap('snap-full');
+  await ev(() => [...document.querySelectorAll('#panel .field')].find((f) => f.textContent.includes('Pratiques'))?.scrollIntoView({ block: 'start' }));
+  await w(400);
+  await shot('tel-sentier-pratiques', [['#panel .field', 'Pratiques'], ['#panel .field', 'Niveau technique'], ['#panel .field', 'Niveau physique'], ['#panel .field', 'Région ou secteur']]);
+}
+if (want('pc-par-region')) {
+  await open(DESK);
+  await ev(() => { document.querySelector('#more-stats').open = true; document.querySelector('#region-stats').scrollIntoView({ block: 'center' }); });
+  await w(500);
+  await shot('pc-par-region', ['#region-stats .rs-row[data-region="rg-ourthe"]', '#region-stats .rs-row[data-region="sc-nord"]', '#region-stats .rs-figs .alert'], { x: 0, y: 0, width: 420, height: 900 });
+}
+
+/* ---------- Fermetures ---------- */
+if (want('tel-fermeture-carte', 'tel-fermetures-liste', 'tel-fermeture')) {
+  await open(PHONE, { view: { lat: 50.1893, lng: 5.5718, z: 15 } });
+  await shot('tel-fermeture-carte', ['path[stroke-dasharray="3 9"]', '.closure-label']);
+  await click('#btn-list');
+  await click('.tab[data-tab="closures"]');
+  await ev(() => document.querySelector('.tabs').scrollIntoView({ block: 'start' }));
+  await w(400);
+  await shot('tel-fermetures-liste', ['#btn-add-closure', '#f-closure-state', '#list .item[data-id="f-battue"] .badge', '#list .item[data-id="f-trail"] .badge']);
+  await click('#list .item[data-id="f-battue"]');
+  await page.waitForFunction(() => !document.querySelector('#panel').hidden);
+  await w(700);
+  await shot('tel-fermeture', [['#panel .field', 'Motif'], ['#panel .field', 'Période'], ['#panel .field', 'Sentiers fermés'], ['#panel .field', 'Zone fermée']]);
+}
+if (want('tel-fermeture-alerte')) {
+  const c = demo.trails.find((x) => x.id === 't-fagnes').coords, m = c[Math.round(c.length * 0.45)];
+  await open(PHONE, { view: { lat: m[0] - 0.0006, lng: m[1], z: 16 } });
+  await ev(() => localStorage.removeItem('jalon.near'));
+  await ev(([la, ln]) => __geo.go(la - 0.0007, ln, 6, 0, 1.2), m);
+  await click('#btn-locate');
+  await w(1200); await idle();
+  await shot('tel-fermeture-alerte', ['#nearbar .nb-txt', '#nearbar [data-near="open"]', 'path[stroke-dasharray="3 9"]'], { x: 0, y: 0, width: 390, height: 520 });
 }
 
 /* ---------- Alertes de proximité ---------- */

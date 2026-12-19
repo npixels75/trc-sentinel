@@ -3,7 +3,7 @@
 const Near = (() => {
   'use strict';
   const KEY = 'jalon.near';
-  const DEFAULTS = { on: true, radius: 20, work: true, onlyHigh: false, structs: true, sound: false };
+  const DEFAULTS = { on: true, radius: 20, work: true, onlyHigh: false, structs: true, closures: true, sound: false };
   const RADII = [20, 50, 100];
   const MAX_ACC = 40; // au-delà, la position est trop imprécise pour alerter
 
@@ -23,16 +23,16 @@ const Near = (() => {
     return Math.abs(d) <= 45 ? 'devant vous' : Math.abs(d) >= 135 ? 'derrière vous' : d > 0 ? 'à votre droite' : 'à votre gauche';
   }
 
-  // Éléments à moins de `radius` mètres, du plus proche au plus lointain.
+  // Éléments à moins de `radius` mètres (ou de leur propre it.radius), du plus proche au plus lointain.
   // fresh : au moins un n'a pas encore donné d'alerte. Renvoie null si la position est trop imprécise.
   function scan(alerted, here, acc, items, radius) {
     if (!(acc <= MAX_ACC)) return null;
     const reset = Math.max(50, radius + 30);
     const hits = [];
     for (const it of items) {
-      const d = Geo.dist(here, [it.lat, it.lng]);
-      if (d <= radius) hits.push({ item: it, d });
-      else if (d > reset) alerted.delete(it.id);
+      const d = Geo.dist(here, [it.lat, it.lng]), r = it.radius || radius;
+      if (d <= r) hits.push({ item: it, d });
+      else if (d > (it.radius ? Math.max(50, r + 30) : reset)) alerted.delete(it.id);
     }
     hits.sort((a, b) => a.d - b.d);
     const fresh = hits.some(h => !alerted.has(h.item.id));

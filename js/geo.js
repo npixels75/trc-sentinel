@@ -72,6 +72,32 @@ const Geo = (() => {
     return min;
   }
 
+  // Point de la ligne le plus proche de pt : { d (mètres), at ([lat, lng]) }.
+  function nearestOnLine(pt, coords) {
+    if (!coords || !coords.length) return { d: Infinity, at: null };
+    if (coords.length === 1) return { d: dist(pt, coords[0]), at: coords[0] };
+    const P = projector(pt[0]), p = P(pt), kx = Math.cos(rad(pt[0])) * 111320, ky = 110574;
+    let best = { d: Infinity, at: null };
+    for (let i = 1; i < coords.length; i++) {
+      const a = P(coords[i - 1]), b = P(coords[i]);
+      const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+      const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+      const x = a[0] + t * dx, y = a[1] + t * dy, d = Math.hypot(x - p[0], y - p[1]);
+      if (d < best.d) best = { d, at: [y / ky, x / kx] };
+    }
+    return best;
+  }
+  // Le point est-il dans le polygone (liste de [lat, lng]) ?
+  function inPolygon(pt, coords) {
+    let inside = false;
+    for (let i = 0, j = coords.length - 1; i < coords.length; j = i++) {
+      const [yi, xi] = coords[i], [yj, xj] = coords[j];
+      if ((yi > pt[0]) !== (yj > pt[0]) && pt[1] < (xj - xi) * (pt[0] - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+  const centroid = coords => coords.reduce((s, c) => [s[0] + c[0] / coords.length, s[1] + c[1] / coords.length], [0, 0]);
+
   // Douglas-Peucker, tolérance en mètres.
   function simplify(coords, tol) {
     if (coords.length < 3) return coords.map(c => [...c]);
@@ -177,5 +203,5 @@ const Geo = (() => {
     return out.join('\n');
   }
 
-  return { dist, length, area, fmtArea, fmtLen, distToLine, simplify, parseGPX, parseKML, buildGPX, round6 };
+  return { dist, length, area, fmtArea, fmtLen, distToLine, nearestOnLine, inPolygon, centroid, simplify, parseGPX, parseKML, buildGPX, round6 };
 })();

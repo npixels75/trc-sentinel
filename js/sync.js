@@ -137,9 +137,11 @@ const Sync = (() => {
   /* ---------- Réception ---------- */
   async function pull(quiet) {
     let { rev = 0, v } = await DB.meta('sync');
-    if (v !== 2) { // ancienne version : tout relire une fois, pour connaître le propriétaire de chaque fiche
+    // Ancienne version : tout relire une fois (propriétaire de chaque fiche, puis régions et fermetures,
+    // que les versions précédentes ignoraient).
+    if (v !== 3) {
       rev = 0;
-      await DB.setMeta('sync', { v: 2, rev });
+      await DB.setMeta('sync', { v: 3, rev });
     }
     for (;;) {
       const rows = await api('/rest/v1/rpc/pull_records', asJSON({ after: rev, max: PAGE }));
@@ -341,7 +343,7 @@ const Sync = (() => {
     // Rattache l'appareil au réseau partagé : toutes ses fiches seront envoyées.
     async link() {
       await DB.enqueueAll();
-      await DB.setMeta('sync', { linked: true, quiet: true, rev: 0, v: 2, uid: session().uid });
+      await DB.setMeta('sync', { linked: true, quiet: true, rev: 0, v: 3, uid: session().uid });
     },
     async start(handlers) {
       onChange = handlers.onChange;
