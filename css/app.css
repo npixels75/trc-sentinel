@@ -72,7 +72,7 @@ body.map-soft .leaflet-tile-pane { filter: saturate(.8) sepia(.06) hue-rotate(20
 /* ---------- En-tête flottant ---------- */
 .brandbar {
   position: fixed; top: calc(var(--gap) + var(--safe-t)); left: var(--gap); z-index: 900;
-  width: var(--side-w); display: flex; align-items: center; gap: 12px;
+  width: calc(var(--side-w) + 60px); display: flex; align-items: center; gap: 12px;
   background: var(--panel-bg); border: var(--panel-border);
   border-radius: 999px; padding: 6px 18px 6px 6px; box-shadow: var(--shadow-sm);
 }
@@ -323,7 +323,8 @@ body.panel-open .dock { left: calc((var(--side-w) + 2 * var(--gap) + 100vw - 410
 @media (max-width: 800px) {
   :root { --gap: 12px; }
   .only-mobile { display: flex !important; }
-  .brandbar { width: auto; right: calc(var(--gap) + 58px); padding-right: 14px; }
+  .brandbar { width: auto; right: calc(var(--gap) + 58px); padding-right: 8px; gap: 8px; }
+  .sync-btn, .sync-now { width: 36px; height: 36px; }
   .brand-txt b { font-size: 15px; }
   .leaflet-top.leaflet-right { top: calc(var(--gap) + 62px + var(--safe-t)); }
   .sidebar {
@@ -901,16 +902,18 @@ svg.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 .region-pick .i { width: 18px; height: 18px; flex: none; }
 .region-pick.on { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 10%, var(--card)); }
 .region-pick.on b { color: var(--brand); }
-.brandbar.region-on .brand-txt small { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--ink); font-weight: 700; }
-.brand-txt .rg-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
-/* Nom de secteur long : le bouton du titre prend la place libre sans passer sous les boutons de synchro ;
-   le nom se coupe avec « … » et la pastille reste entière. */
+.brandbar.region-on .brand-txt small { display: flex; align-items: center; min-width: 0; font-size: 13px; font-weight: 700; }
+/* Nom du secteur : vert s'il est ouvert, rouge s'il est fermé ; coupé avec « … » s'il est long,
+   sans jamais passer sous les boutons de synchro. */
+.region-admin .ra-closed { color: #c81e1e; font-weight: 700; }
+.region-admin .ra-note { font-size: 12.5px; color: var(--muted); font-style: italic; }
+.region-admin .btn.reopen { background: #dcfce7; border-color: #86efac; color: #15803d; }
+.brand-txt .rg-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.brand-txt .rg-name.open { color: #15803d; }
+.brand-txt .rg-name.closed { color: #c81e1e; }
 .brandbar.region-on .brand-btn { flex: 1 1 auto; overflow: hidden; }
 .brandbar.region-on .brand-txt { flex: 1 1 auto; min-width: 0; }
-.brand-txt .rg-state { flex: none; font-style: normal; font-family: system-ui, -apple-system, sans-serif; letter-spacing: 0; line-height: 1.4; font-size: 10.5px; font-weight: 700; padding: 1px 7px 1px 6px; border-radius: 999px; display: inline-flex; align-items: center; gap: 4px; }
-.brand-txt .rg-state::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.brand-txt .rg-state.open { background: #dcfce7; color: #15803d; }
-.brand-txt .rg-state.closed { background: #fde4e1; color: #b91c1c; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .region-list button.sub { padding-left: 30px; }
 .region-list button.on { box-shadow: inset 0 0 0 2px var(--brand); }
 .region-list button.on b::after { content: ' ✓'; color: var(--brand); }

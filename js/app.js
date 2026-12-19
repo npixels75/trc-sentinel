@@ -4118,13 +4118,14 @@
     const label = state.region ? regionLabel(state.region) : 'Tout le réseau';
     $('#btn-region b').textContent = label;
     $('#btn-region').classList.toggle('on', !!state.region);
-    // Sous « VigiTrail » : la pastille Ouvert / Fermé en premier (toujours visible, quelle que soit la largeur),
-    // puis le nom seul du secteur choisi, coupé avec « … » s'il ne tient pas.
+    // Sous « VigiTrail » : le nom seul du secteur choisi, en vert s'il est ouvert, en rouge s'il est fermé
+    // (coupé avec « … » s'il ne tient pas ; le nom entier et l'état sont dans l'infobulle).
     const sub = $('.brand-txt small'), shut = state.region ? regionClosure(state.region) : null;
     if (!state.region) sub.textContent = 'Gestion des sentiers';
     else {
       const name = regionById(state.region).name;
-      sub.innerHTML = `<i class="rg-state ${shut ? 'closed' : 'open'}" title="${esc(shut ? `Fermé ${untilText(shut)} · ${closureTitle(shut).toLowerCase()}` : 'Ouvert')}">${shut ? 'Fermé' : 'Ouvert'}</i><span class="rg-name" title="${esc(name)}">${esc(name)}</span>`;
+      const tip = shut ? `${name} : fermé ${untilText(shut)} · ${closureTitle(shut).toLowerCase()}` : `${name} : ouvert`;
+      sub.innerHTML = `<span class="rg-name ${shut ? 'closed' : 'open'}" title="${esc(tip)}">${esc(name)}<span class="sr-only"> (${shut ? 'fermé' : 'ouvert'})</span></span>`;
     }
     $('.brandbar').classList.toggle('region-on', !!state.region);
   }
@@ -4174,11 +4175,19 @@
     for (;;) {
       let act = null;
       const n = id => [...state.trails.values()].filter(t => regionHas(id, trailRegion(t))).length;
-      const line = (r, sub) => `<li class="${sub ? 'sub' : ''}"><span class="ra-name"><b>${esc(r.name)}</b><small>${plural(n(r.id), 'sentier')}</small></span>
+      const line = (r, sub) => {
+        // Fermé en ce moment : par sa propre fermeture (on peut le rouvrir ici) ou avec sa région.
+        const shut = regionClosure(r.id), own = ownRegionClosures(r.id);
+        const state_ = shut ? ` · <span class="ra-closed">fermé ${esc(untilText(shut))}</span>` : '';
+        const toggle = own.length ? `<button type="button" class="btn small reopen" data-ract="reopen" data-id="${r.id}">Rouvrir</button>`
+          : shut ? '<span class="ra-note">Fermé avec la région</span>'
+          : `<button type="button" class="btn small ghost" data-ract="close" data-id="${r.id}">Fermer…</button>`;
+        return `<li class="${sub ? 'sub' : ''}"><span class="ra-name"><b>${esc(r.name)}</b><small>${plural(n(r.id), 'sentier')}${state_}</small></span>
         ${sub ? '' : `<button type="button" class="btn small" data-ract="sector" data-id="${r.id}">＋ Secteur</button>`}
-        <button type="button" class="btn small ghost" data-ract="close" data-id="${r.id}">Fermer…</button>
+        ${toggle}
         <button type="button" class="btn small ghost" data-ract="rename" data-id="${r.id}">Renommer</button>
         <button type="button" class="btn small ghost danger-text" data-ract="delete" data-id="${r.id}" aria-label="Supprimer ${esc(r.name)}">✕</button></li>`;
+      };
       const tops = topRegions();
       const shown = modal({
         title: 'Régions et secteurs',
@@ -4206,8 +4215,37 @@
     renderAll();
     if (state.form) renderForm();
   }
+  // Fermetures en cours qui visent ce secteur (ou cette région) lui-même.
+  const ownRegionClosures = id => activeClosures().filter(c => (c.regionIds || []).includes(id));
+  // Rouvrir maintenant : la fermeture se termine à la minute écoulée (elle reste dans l'historique).
+  // Si elle vise aussi d'autres lieux, on retire seulement ce secteur et elle continue pour les autres.
+  async function reopenRegion(r) {
+    const list = ownRegionClosures(r.id);
+    if (!list.length) return;
+    const ok = await confirmBox(`Rouvrir « ${esc(r.name)} » maintenant ?`,
+      list.map(c => `<b>${esc(closureTitle(c))}</b> (${esc(periodText(c).toLowerCase())})`).join('<br>') +
+      `<br>${list.length > 1 ? 'Ces fermetures se terminent' : 'Cette fermeture se termine'} maintenant pour ce lieu. Ses sentiers redeviennent ouverts, sauf s'ils sont fermés autrement.`, 'Rouvrir');
+    if (!ok) return;
+    const end = new Date(Date.now() - 60000), pad = x => String(x).padStart(2, '0');
+    const endDay = `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}`, endTime = `${pad(end.getHours())}:${pad(end.getMinutes())}`;
+    for (const c of list) {
+      const rest = c.regionIds.filter(x => x !== r.id);
+      if (rest.length || (c.trailIds || []).length || closureZone(c)) {
+        c.regionIds = rest;
+        if (!rest.length) delete c.regionIds;
+      } else {
+        c.to = endDay < c.from ? c.from : endDay;
+        c.toTime = endTime;
+      }
+      c.updated = Date.now();
+      await DB.put('closures', c);
+      state.closures.set(c.id, c);
+    }
+    toast(`« ${r.name} » est rouvert.`);
+  }
   async function regionAction({ kind, id }) {
     const r = regionById(id);
+    if (kind === 'reopen' && r) return reopenRegion(r);
     if (kind === 'add' || kind === 'sector') {
       const name = await askRegionName(kind === 'add' ? 'Nouvelle région' : `Nouveau secteur de ${r.name}`);
       if (name) await saveRegionRec({ id: uid(), name, parentId: kind === 'sector' ? r.id : null });
