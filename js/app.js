@@ -452,6 +452,28 @@
     return true;
   }
 
+  // Toucher un sentier : le trait ne fait que 4 px, trop fin pour un doigt. Une bande invisible plus large
+  // reçoit le toucher, puis on prend le sentier le plus proche du point touché (sentiers voisins).
+  const HIT_W = () => (matchMedia('(pointer: coarse)').matches ? 30 : 14);
+  function trailHit(t, tip) {
+    const hit = L.polyline(t.coords, { color: '#000', opacity: 0, weight: HIT_W(), lineCap: 'round', lineJoin: 'round', className: 'trail-hit' });
+    hit.bindTooltip(tip, { sticky: true });
+    hit.on('click', e => { L.DomEvent.stopPropagation(e); onTrailClick(nearestTrailAt(e.containerPoint, t.id), e.latlng); });
+    return hit;
+  }
+  function nearestTrailAt(cp, fallback) {
+    const hidden = state.draw?.trailId || state.edit?.trailId, max = HIT_W() / 2 + 2;
+    let best = fallback, bestD = Infinity;
+    state.trails.forEach(t => {
+      if (t.id === hidden || !trailMatches(t) || !t.coords?.length) return;
+      const pts = t.coords.map(c => map.latLngToContainerPoint(c));
+      let d = pts.length === 1 ? cp.distanceTo(pts[0]) : Infinity;
+      for (let i = 1; i < pts.length && d > 0; i++) d = Math.min(d, L.LineUtil.pointToSegmentDistance(cp, pts[i - 1], pts[i]));
+      if (d <= max && d < bestD) { bestD = d; best = t.id; }
+    });
+    return best;
+  }
+
   function renderTrails() {
     trailGroup.clearLayers();
     const hidden = state.draw?.trailId || state.edit?.trailId;
@@ -461,10 +483,9 @@
       const sel = t.id === selected;
       const closed = trailClosure(t);
       if (closed) { // fermeture en cours : pointillés gris
-        const line = L.polyline(t.coords, { color: CLOSED_COLOR, weight: sel ? 6 : 4, opacity: 1, dashArray: '3 9', lineCap: 'round' });
-        line.bindTooltip(`${lock(t)}${esc(t.name || 'Sentier sans nom')} : fermé ${esc(untilText(closed))} · ${esc(closureTitle(closed))}`, { sticky: true });
-        line.on('click', e => { L.DomEvent.stopPropagation(e); onTrailClick(t.id, e.latlng); });
-        L.layerGroup([L.polyline(t.coords, { color: '#fff', weight: sel ? 12 : 8, opacity: .95, interactive: false }), line]).addTo(trailGroup);
+        const line = L.polyline(t.coords, { color: CLOSED_COLOR, weight: sel ? 6 : 4, opacity: 1, dashArray: '3 9', lineCap: 'round', interactive: false });
+        const hit = trailHit(t, `${lock(t)}${esc(t.name || 'Sentier sans nom')} : fermé ${esc(untilText(closed))} · ${esc(closureTitle(closed))}`);
+        L.layerGroup([L.polyline(t.coords, { color: '#fff', weight: sel ? 12 : 8, opacity: .95, interactive: false }), line, hit]).addTo(trailGroup);
         return;
       }
       const casingColor = t.status === 'travaux' ? '#c2410c' : t.status === 'ferme' ? '#ef4444' : '#ffffff';
@@ -472,11 +493,9 @@
       const inner = isLiaison(t) && t.status !== 'ouvert' ? [L.polyline(t.coords, { color: '#fff', weight: sel ? 9 : 7, interactive: false })] : [];
       const casing = L.polyline(t.coords, { color: casingColor, weight: (sel ? 12 : 8) + (inner.length ? 4 : 0), opacity: .95, interactive: false });
       const line = L.polyline(t.coords, {
-        ...trailLook(t), weight: sel ? 6 : 4, opacity: 1,
+        ...trailLook(t), weight: sel ? 6 : 4, opacity: 1, interactive: false,
       });
-      line.bindTooltip(lock(t) + esc(t.name || 'Sentier sans nom'), { sticky: true });
-      line.on('click', e => { L.DomEvent.stopPropagation(e); onTrailClick(t.id, e.latlng); });
-      L.layerGroup([casing, ...inner, line]).addTo(trailGroup);
+      L.layerGroup([casing, ...inner, line, trailHit(t, lock(t) + esc(t.name || 'Sentier sans nom'))]).addTo(trailGroup);
     });
     arrowGroup.addTo(trailGroup);
     renderArrows();
