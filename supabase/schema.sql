@@ -223,6 +223,112 @@ create policy vigitrail_photos on storage.objects for all to authenticated
   using (bucket_id = 'photos' and (select private.is_member()) and not private.photo_hidden(name))
   with check (bucket_id = 'photos' and (select private.is_member()) and not private.photo_hidden(name));
 
+-- ---------- Notifications push ----------
+-- Chaque appareil qui active les notifications s'inscrit ici (adresse d'envoi fournie par le navigateur).
+-- Quand une fiche importante change, un événement est mis en file et la fonction « notify » est réveillée :
+-- elle envoie les notifications aux autres comptes, même écran verrouillé. Voir supabase/PUSH.md.
+create extension if not exists pg_net with schema extensions;
+
+create table if not exists public.push_subs (
+  endpoint text primary key check (endpoint like 'https://%' and length(endpoint) < 1000),
+  user_id  uuid not null references auth.users (id) on delete cascade,
+  p256dh   text not null check (length(p256dh) < 200),
+  auth     text not null check (length(auth) < 100),
+  prefs    jsonb not null default '{}'::jsonb check (jsonb_typeof(prefs) = 'object' and length(prefs::text) < 1000),
+  created  timestamptz not null default now(),
+  updated  timestamptz not null default now()
+);
+alter table public.push_subs enable row level security; -- aucune règle : on passe par les fonctions ci-dessous
+revoke all on public.push_subs from anon, authenticated;
+
+create or replace function public.push_subscribe(sub jsonb, prefs jsonb) returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+begin
+  if not private.is_member() then
+    raise exception 'Accès réservé aux membres' using errcode = '42501';
+  end if;
+  insert into public.push_subs (endpoint, user_id, p256dh, auth, prefs)
+  values (sub ->> 'endpoint', auth.uid(), sub -> 'keys' ->> 'p256dh', sub -> 'keys' ->> 'auth', coalesce(prefs, '{}'::jsonb))
+  on conflict (endpoint) do update
+    set user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, prefs = excluded.prefs, updated = now();
+end $$;
+
+create or replace function public.push_unsubscribe(endpoint_ text) returns void
+language sql volatile security definer set search_path = ''
+as $$ delete from public.push_subs where endpoint = endpoint_ and user_id = auth.uid() $$;
+
+create table if not exists private.push_events (
+  id      bigint generated always as identity primary key,
+  kind    text not null,  -- new (problème ou tâche signalé, ou passé en critique), done (terminé), closure (fermeture)
+  store   text not null,
+  rec_id  text not null,
+  actor   uuid,
+  data    jsonb,
+  created timestamptz not null default now(),
+  claimed timestamptz
+);
+
+-- Repère les changements qui méritent une notification. Les fiches privées n'en donnent jamais.
+create or replace function private.queue_push() returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  ev text;
+  was_open boolean := tg_op = 'UPDATE' and not old.deleted and not old.private;
+begin
+  if new.deleted or new.private or new.data is null then return null; end if;
+  if new.store = 'points' and new.data ->> 'type' in ('probleme', 'tache') then
+    if new.data ->> 'status' = 'termine' then
+      if was_open and coalesce(old.data ->> 'status', '') <> 'termine' then ev := 'done'; end if;
+    elsif not was_open or (new.data ->> 'priority' = 'critique' and coalesce(old.data ->> 'priority', '') <> 'critique') then
+      ev := 'new';
+    end if;
+  elsif new.store = 'closures' and not was_open then
+    ev := 'closure';
+  end if;
+  if ev is null then return null; end if;
+  -- Même fiche, même événement il y a peu (allers-retours) : une seule notification.
+  -- Un passage en critique compte comme un nouvel événement.
+  if exists (select 1 from private.push_events e where e.rec_id = new.id and e.store = new.store and e.kind = ev
+             and e.created > now() - interval '10 minutes'
+             and coalesce(e.data ->> 'priority', '') = coalesce(new.data ->> 'priority', '')) then
+    return null;
+  end if;
+  insert into private.push_events (kind, store, rec_id, actor, data) values (ev, new.store, new.id, new.updated_by, new.data);
+  -- Réveille la fonction d'envoi (après la fin de l'écriture). Ce n'est qu'un signal : elle lit la file elle-même.
+  perform net.http_post(url := 'https://iubswyobqmoacmessbzd.supabase.co/functions/v1/notify',
+    body := '{}'::jsonb, headers := '{"Content-Type": "application/json"}'::jsonb);
+  return null;
+end $$;
+
+drop trigger if exists queue_push on public.records;
+create trigger queue_push after insert or update on public.records
+for each row when (new.store in ('points', 'closures')) execute function private.queue_push();
+
+-- Lue par la fonction « notify » seulement (clé secrète) : prend les événements en attente, une seule fois chacun.
+create or replace function public.push_claim(max integer default 50)
+returns table (id bigint, kind text, store text, rec_id text, actor uuid, data jsonb)
+language plpgsql volatile security definer set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  delete from private.push_events e where e.claimed < now() - interval '30 days';
+  -- Trop ancien pour valoir une notification (fonction pas encore en service, panne) : on l'écarte.
+  update private.push_events e set claimed = now() where e.claimed is null and e.created < now() - interval '6 hours';
+  return query
+  update private.push_events e set claimed = now()
+  where e.id in (select x.id from private.push_events x where x.claimed is null
+                 order by x.id limit least(greatest(max, 1), 200) for update skip locked)
+  returning e.id, e.kind, e.store, e.rec_id, e.actor, e.data;
+end $$;
+
+revoke all on function public.push_subscribe(jsonb, jsonb), public.push_unsubscribe(text), public.push_claim(integer) from public, anon;
+grant execute on function public.push_subscribe(jsonb, jsonb), public.push_unsubscribe(text) to authenticated;
+revoke all on function public.push_claim(integer) from authenticated;
+grant execute on function public.push_claim(integer) to service_role;
+grant select, delete on public.push_subs to service_role;
+
 -- ---------- Réveil ----------
 -- Appelée chaque jour par GitHub (.github/workflows/reveil-base.yml) pour éviter la mise en pause.
 -- Seule fonction ouverte sans compte : elle répond « true » et ne touche à aucune donnée.

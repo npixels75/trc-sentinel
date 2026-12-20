@@ -65,7 +65,8 @@ L'app est hébergée par GitHub Pages en https. C'est nécessaire pour que le GP
 - **Ensuite** : les changements partent dès qu'il y a du réseau, app ouverte. Le nuage en haut montre l'état et le nombre de changements en attente.
 - **Synchroniser maintenant** : bouton aux flèches tournantes, à gauche du nuage. Sinon, l'échange se fait seul, environ une fois par minute quand l'app est ouverte.
 - **Conflit** : la version la plus récente d'une fiche est gardée.
-- **Travaux terminés** : quand un autre compte passe un problème ou une tâche à « Terminé », un bandeau vert l'annonce à la synchronisation suivante (dans l'app ouverte, pas de notification sur l'écran verrouillé).
+- **Travaux terminés** : quand un autre compte passe un problème ou une tâche à « Terminé », un bandeau vert l'annonce à la synchronisation suivante, dans l'app ouverte.
+- **Notifications push** (menu ⋯ → Notifications, réglage propre à chaque appareil) : reçues même app fermée et écran verrouillé quand un autre compte signale un problème ou une tâche (critiques seulement, ou tous), en termine un, ou crée une fermeture. Toucher la notification ouvre la fiche. Sur iPhone et iPad, l'app doit être installée sur l'écran d'accueil (iOS 16.4 ou plus récent). Mise en service côté Supabase : voir `supabase/PUSH.md`.
 - **Partagé ou privé** : un point, un sentier, un dessin ou un ouvrage peut être rendu privé par son créateur. Il reste synchronisé sur ses appareils, mais les autres membres ne le reçoivent pas. Les photos suivent leur fiche, les tournées suivent leur sentier. Projets, checklists, régions et fermetures sont toujours partagés. Un cadenas signale les fiches privées, et le rapport les laisse de côté sauf demande contraire.
 - **« Tout effacer »** vide seulement cet appareil et déconnecte. Le réseau partagé n'est pas touché.
 
@@ -76,10 +77,11 @@ Réveil de la base : l'offre gratuite de Supabase met en pause une base peu util
 ## Limites de cette version
 
 - Sans compte, les données sont liées à **un navigateur, sur un appareil** : il faut passer par l'export et l'import d'une sauvegarde.
-- La synchronisation demande que l'app soit ouverte. Si deux personnes modifient la même fiche hors ligne, une seule version est gardée.
+- La synchronisation demande que l'app soit ouverte (les notifications push, elles, arrivent app fermée). Si deux personnes modifient la même fiche hors ligne, une seule version est gardée.
 - Vider les données du navigateur efface ce qui n'a pas été synchronisé. **Exportez une sauvegarde régulièrement** (menu ⋯).
 - Le fond de carte demande une connexion Internet. Les données saisies restent disponibles sans réseau.
 - **GPS sur téléphone** : le navigateur n'autorise la position que sur `localhost` ou en `https`. Depuis un téléphone qui ouvre `http://IP-du-Mac:8000`, l'app fonctionne mais sans GPS. Pour avoir le GPS, il faut héberger les fichiers en https (GitHub Pages, Netlify…). Les données restent locales au téléphone.
+- Les alertes de proximité demandent l'app ouverte et l'écran allumé. Seule une app native (App Store, Play Store) pourrait les donner écran verrouillé.
 - L'enregistrement d'un parcours ne fonctionne que si l'écran reste allumé et l'app ouverte. L'app demande au téléphone de garder l'écran allumé, ce que l'économie d'énergie peut refuser.
 
 ## Fichiers
@@ -95,9 +97,10 @@ js/track.js     parcours enregistré au GPS : tri des positions, coupures, netto
 js/relief.js    profil d'altitude d'un tracé
 js/annot.js     photo en plein écran et annotations
 js/near.js      alertes de proximité (problèmes et ouvrages à moins de 20 m)
+js/push.js      inscription aux notifications push
 js/about.js     version affichée dans « À propos » et logo NPIXELS animé
 js/app.js       carte, points, sentiers, formulaires, import / export
-supabase/       script de la base partagée
+supabase/       script de la base partagée, fonction « notify » (notifications push) et PUSH.md
 manuel/         guide de l'utilisateur (page web et PDF), généré
 manual/         sources du guide : texte, styles, captures automatiques
 lancer.command  lanceur pour macOS

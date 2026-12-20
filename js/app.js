@@ -4064,6 +4064,75 @@
     toast(out.on ? `Alertes de proximité activées (${out.radius} m).` : 'Alertes de proximité désactivées.');
   }
 
+  /* ---------- Notifications push ---------- */
+  // Déconnexion : l'appareil cesse d'abord de recevoir les notifications du compte.
+  async function signOut() {
+    await Push.disable().catch(() => {});
+    await Sync.logout();
+  }
+  async function showPushSettings() {
+    const why = Push.blocker();
+    const info = (title, text) => modal({ title, html: `<p>${text}</p>`, buttons: [{ label: 'Fermer', cls: 'primary', value: null }] });
+    if (why === 'install') return info('Notifications', 'Sur iPhone et iPad, les notifications ne marchent qu\'avec l\'app installée : dans Safari, touchez <b>Partager</b> › <b>Sur l\'écran d\'accueil</b>, puis ouvrez VigiTrail depuis son icône et revenez ici. (iOS 16.4 ou plus récent.)');
+    if (why === 'unsupported') return info('Notifications', 'Ce navigateur ne reçoit pas les notifications push.');
+    if (!Sync.session()) {
+      if (await confirmBox('Notifications', 'Les notifications viennent du réseau partagé : connectez-vous d\'abord.', 'Se connecter')) showLogin();
+      return;
+    }
+    const o = Push.settings();
+    const box = (id, on, label) => `<label class="check"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span>${label}</span></label>`;
+    const out = await formModal({
+      title: 'Notifications',
+      html: `<div class="modal-body">
+        <p class="hint">Reçues même app fermée et écran verrouillé, quand <b>quelqu'un d'autre</b> fait le changement. Toucher la notification ouvre la fiche.</p>
+        ${why === 'denied' ? `<p class="hint" style="color:var(--danger)">Les notifications sont refusées pour VigiTrail. Autorisez-les dans les réglages ${Push.isIOS() ? 'de l\'iPhone (Réglages › Notifications › VigiTrail)' : 'du navigateur'}, puis revenez ici.</p>` : ''}
+        ${box('p-on', o.on, '<b>Recevoir les notifications sur cet appareil</b>')}
+        <div class="field" style="margin-top:12px"><span class="label">Me prévenir pour</span><div class="check-list">
+          ${box('p-critical', o.critical, 'Les nouveaux problèmes et tâches <b>critiques</b>')}
+          ${box('p-all', o.allNew, 'Tous les nouveaux problèmes et tâches')}
+          ${box('p-done', o.done, 'Les problèmes et tâches terminés')}
+          ${box('p-closure', o.closure, 'Les nouvelles fermetures (sentiers, zones, secteurs)')}</div></div>
+        <p class="hint">Réglage propre à cet appareil. Sur iPhone, l'app doit rester installée sur l'écran d'accueil.</p>
+      </div>`,
+      okLabel: 'Enregistrer',
+      read: m => ({
+        on: m.querySelector('#p-on').checked, critical: m.querySelector('#p-critical').checked, allNew: m.querySelector('#p-all').checked,
+        done: m.querySelector('#p-done').checked, closure: m.querySelector('#p-closure').checked,
+      }),
+    });
+    if (!out) return;
+    if (!out.on) {
+      await Push.disable();
+      toast('Notifications désactivées sur cet appareil.');
+      return;
+    }
+    try {
+      await Push.enable(out);
+      toast('Notifications activées sur cet appareil.');
+    } catch (err) {
+      const msg = err.code === 'denied' ? `Notifications refusées. Autorisez-les dans ${Push.isIOS() ? 'Réglages › Notifications › VigiTrail' : 'les réglages du navigateur'}.`
+        : /push_subscribe|PGRST202|404/.test(err.message) ? 'Le serveur n\'est pas encore prêt pour les notifications (voir supabase/PUSH.md).'
+        : 'Activation impossible : ' + err.message;
+      toast(msg, 'error');
+    }
+  }
+  // Ouvre la fiche citée par une notification (« points:id », « closures:id »), au besoin après une synchro.
+  async function openRef(ref) {
+    const [store, id] = String(ref || '').split(':');
+    const go = () => {
+      if (store === 'points' && state.points.has(id)) { openPoint(id); return true; }
+      if (store === 'closures' && state.closures.has(id)) { openClosure(id); return true; }
+      return false;
+    };
+    if (!id || go()) return;
+    if (Sync.session()) {
+      await Sync.now().catch(() => {});
+      for (let i = 0; i < 10 && !go(); i++) await new Promise(r => setTimeout(r, 300));
+      if (state.points.has(id) || state.closures.has(id)) return;
+    }
+    toast('Cette fiche n\'est plus disponible.', 'error');
+  }
+
   // Suivi : la carte avance avec la position, jusqu'à ce qu'on la déplace soi-même.
   function renderFollow() {
     const on = state.gps.follow && (state.gps.watchId != null || state.track?.watchId != null);
@@ -4403,6 +4472,7 @@
         'report': () => askReport(state.form?.kind === 'trail' ? state.form.id || '' : ''),
         'storage': showStorage,
         'near': showNearSettings,
+        'push': showPushSettings,
         'regions': manageRegions,
         'manual': () => {}, // lien ordinaire : le guide s'ouvre dans un nouvel onglet
         'about': showAbout,
@@ -4990,7 +5060,7 @@
     if (!ok) return;
     if (state.mode) exitMode();
     if (state.form) { state.form.dirty = false; closePanel(); }
-    await Sync.logout();
+    await signOut();
     await Sync.idle(); // un échange en cours pourrait réécrire des fiches
     await DB.clearAll();
     state.linked = false;
@@ -5056,7 +5126,7 @@
     });
     if (choice === 'run') syncNow();
     if (choice === 'out' && await confirmBox('Se déconnecter ?', `Les données restent sur cet appareil${st.pending ? `, avec ${plural(st.pending, 'changement')} pas encore envoyé${st.pending > 1 ? 's' : ''}` : ''}. Elles ne seront plus synchronisées.`, 'Se déconnecter')) {
-      await Sync.logout();
+      await signOut();
       toast('Déconnecté');
     }
   }
@@ -5091,7 +5161,7 @@
       const n = (await DB.getAll('outbox')).length;
       const ok = await confirmBox('Changer de compte ?',
         `Cet appareil contient les données d'un autre compte. Elles seront retirées d'ici, puis remplacées par celles de votre compte.${n ? ` <b>${plural(n, 'changement')} pas encore envoyé${n > 1 ? 's' : ''} ${n > 1 ? 'seront perdus' : 'sera perdu'}.</b>` : ''}`, 'Changer de compte', !!n);
-      if (!ok) { await Sync.logout(); toast('Connexion annulée'); return; }
+      if (!ok) { await signOut(); toast('Connexion annulée'); return; }
       if (state.mode) exitMode();
       if (state.form) { state.form.dirty = false; closePanel(); }
       await Sync.idle();
@@ -5107,7 +5177,7 @@
         const nPhotos = (await DB.getAll('photos')).length;
         const ok = await confirmBox('Partager les données de cet appareil ?',
           `Cet appareil contient ${plural(n, 'fiche')} et ${plural(nPhotos, 'fichier')} (photos et notes vocales). Elles seront ajoutées au réseau partagé, visibles et modifiables par tous ses membres. Si une fiche existe déjà, la version la plus récente est gardée.`, 'Partager');
-        if (!ok) { await Sync.logout(); toast('Connexion annulée : rien n\'a été envoyé.'); return; }
+        if (!ok) { await signOut(); toast('Connexion annulée : rien n\'a été envoyé.'); return; }
       }
       await Sync.link();
     }
@@ -5302,7 +5372,7 @@
   async function init() {
     // Sur un réseau lent, l'ancienne page peut être servie avec le nouveau script : on recharge une seule fois.
     // À chaque version, tester ici l'élément le plus récent d'index.html.
-    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || typeof Annot === 'undefined' || !DB.patch || typeof Track === 'undefined' || !$('#btn-record') || typeof About === 'undefined' || !$('#btn-about') || typeof Near === 'undefined' || !$('#nearbar') || !$('#donebar') || !$('#btn-region') || !Geo.inPolygon) {
+    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || typeof Annot === 'undefined' || !DB.patch || typeof Track === 'undefined' || !$('#btn-record') || typeof About === 'undefined' || !$('#btn-about') || typeof Near === 'undefined' || !$('#nearbar') || !$('#donebar') || !$('#btn-region') || !Geo.inPolygon || typeof Push === 'undefined' || !Sync.rpc) {
       if (!sessionStorage.getItem('jalon.reload')) { sessionStorage.setItem('jalon.reload', '1'); location.reload(); return; }
       toast('Mise à jour incomplète : rechargez la page avec un meilleur réseau.', 'error');
       return;
@@ -5336,6 +5406,11 @@
     applyTheme(localStorage.getItem('jalon.theme'));
     await offerTrack(true).catch(err => console.error(err));
     await startSync().catch(err => console.error(err));
+    // Notification touchée : l'app s'ouvre sur sa fiche (lien « ?open= », ou message du service worker).
+    navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.type === 'open') openRef(e.data.open); });
+    const ref = new URLSearchParams(location.search).get('open');
+    if (ref) { history.replaceState(null, '', location.pathname); openRef(ref); }
+    Push.refresh().catch(err => console.warn('Notifications : inscription non renouvelée', err));
   }
 
   init();

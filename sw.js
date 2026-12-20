@@ -1,10 +1,10 @@
 /* Service worker de VigiTrail : l'app s'ouvre sans réseau, et les tuiles de carte déjà vues restent en cache. */
-const VERSION = 'jalon-v46'; // identifiant interne conservé ; changer aussi VERSION dans js/about.js
+const VERSION = 'jalon-v47'; // identifiant interne conservé ; changer aussi VERSION dans js/about.js
 const TILE_CACHE = 'jalon-tiles';
 const MAX_TILES = 3000;
 const LEAFLET = 'https://unpkg.com/leaflet@1.9.4/dist/';
 const SHELL = [
-  './', './index.html', './css/app.css', './js/app.js', './js/db.js', './js/sync.js', './js/geo.js', './js/voice.js', './js/relief.js', './js/annot.js', './js/track.js', './js/near.js', './js/about.js',
+  './', './index.html', './css/app.css', './js/app.js', './js/db.js', './js/sync.js', './js/geo.js', './js/voice.js', './js/relief.js', './js/annot.js', './js/track.js', './js/near.js', './js/push.js', './js/about.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
   './icons/apple-touch-icon.png', './icons/logo.png', './icons/favicon-64.png',
   LEAFLET + 'leaflet.css', LEAFLET + 'leaflet.js', LEAFLET + 'images/layers.png', LEAFLET + 'images/layers-2x.png',
@@ -80,4 +80,33 @@ self.addEventListener('fetch', event => {
   if (TILE_HOSTS.some(h => url.hostname.endsWith(h))) event.respondWith(tileFirst(request));
   else if (url.origin === self.location.origin) event.respondWith(networkFirst(request));
   else if (url.href.startsWith(LEAFLET)) event.respondWith(cacheFirst(request));
+});
+
+/* ---------- Notifications push (voir js/push.js et supabase/functions/notify) ---------- */
+self.addEventListener('push', event => {
+  let msg = {};
+  try { msg = event.data ? event.data.json() : {}; } catch (_) { msg = { body: event.data && event.data.text() }; }
+  event.waitUntil(self.registration.showNotification(msg.title || 'VigiTrail', {
+    body: msg.body || '',
+    tag: msg.tag, // une nouvelle notification sur la même fiche remplace l'ancienne
+    icon: './icons/icon-192.png',
+    badge: './icons/favicon-64.png',
+    data: { open: msg.open || '' },
+  }));
+});
+
+// Toucher la notification : ouvre l'app (ou la ramène au premier plan) sur la fiche concernée.
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const open = (event.notification.data && event.notification.data.open) || '';
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const win = wins.find(w => new URL(w.url).origin === self.location.origin);
+    if (win) {
+      await win.focus().catch(() => {});
+      win.postMessage({ type: 'open', open });
+      return;
+    }
+    await self.clients.openWindow(open ? `./?open=${encodeURIComponent(open)}` : './');
+  })());
 });

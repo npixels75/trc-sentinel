@@ -330,6 +330,8 @@ const Sync = (() => {
 
   return {
     login, logout, run, session,
+    // Appel d'une fonction de la base avec la session (inscription aux notifications push, par exemple).
+    rpc: (name, args) => api(`/rest/v1/rpc/${name}`, asJSON(args)),
     // Échange demandé à la main : retente aussi les photos et notes vocales qui manquent.
     now: () => { photosToCheck = true; return run(); },
     idle: () => Promise.resolve(running),
