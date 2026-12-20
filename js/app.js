@@ -378,6 +378,10 @@
     if (!at || !Number.isFinite(at[0]) || !Number.isFinite(at[1])) return null;
     const key = `${at[0].toFixed(5)},${at[1].toFixed(5)}`;
     if (placeCache.has(key)) return placeCache.get(key);
+    // Dans le contour d'un secteur (ou à défaut d'une région) : il est rangé là.
+    const inside = [...state.regions.values()].filter(r => hasOutline(r) && Geo.inPolygon(at, r.outline))
+      .sort((a, b) => (a.parentId ? 0 : 1) - (b.parentId ? 0 : 1))[0];
+    if (inside) { placeCache.set(key, inside.id); return inside.id; }
     let best = null, min = 3000;
     state.trails.forEach(t => {
       const d = Geo.distToLine(at, t.coords);
@@ -406,6 +410,14 @@
   const closureHasTrail = (c, t) => (c.trailIds || []).includes(t.id) || closureRegions(c).some(rid => regionHas(rid, trailRegion(t)));
   const closureTrails = c => [...state.trails.values()].filter(t => closureHasTrail(c, t));
   const ownTrails = c => (c.trailIds || []).map(id => state.trails.get(id)).filter(Boolean); // cochés un par un
+  // Contour permanent d'une région ou d'un secteur (dessiné dans ⋯ › Régions et secteurs).
+  const hasOutline = r => Array.isArray(r?.outline) && r.outline.length >= 3;
+  // Contours couverts par une fermeture : ceux des régions et secteurs fermés, et des secteurs d'une région fermée.
+  const closureOutlines = c => {
+    const out = new Map();
+    closureRegions(c).forEach(rid => [regionById(rid), ...sectorsOf(rid)].forEach(r => { if (hasOutline(r)) out.set(r.id, r); }));
+    return [...out.values()];
+  };
   const closureZone = c => { const s = c.zoneId && state.shapes.get(c.zoneId); return s && s.kind === 'zone' && s.coords?.length >= 3 ? s : null; };
   const activeClosures = () => [...state.closures.values()].filter(c => closureState(c) === 'active');
   // Fermeture en cours sur ce sentier (celle qui dure le plus longtemps s'il y en a plusieurs).
@@ -415,6 +427,11 @@
     return best;
   }
   const closureTitle = c => CLOSURE_REASONS[c.reason] || 'Fermeture';
+  // Distance d'alerte à l'approche, propre à chaque fermeture. Par défaut plus large pour une battue.
+  const CLOSURE_ALERTS = [100, 300, 500, 1000];
+  const closureAlertDefault = c => (c.reason === 'chasse' ? 500 : 100);
+  const closureAlert = c => Number(c.alertRadius) || closureAlertDefault(c);
+  const fmtDist = m => (m >= 1000 ? `${m / 1000} km` : `${m} m`);
   const dayShort = iso => new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
   const hhmm = t => t ? t.replace(':', ' h ').replace(' h 00', ' h') : '';
   function untilText(c) {
@@ -608,6 +625,22 @@
   let closedZones = new Map();
   function renderClosures() {
     closureGroup.clearLayers();
+    // Contour du secteur choisi : un simple trait, pour voir ses limites.
+    if (state.region && !state.mode) {
+      [regionById(state.region), ...sectorsOf(state.region)].filter(hasOutline).forEach(r => {
+        L.polygon(r.outline, { pane: 'shapes', color: '#1f4d36', weight: 2, dashArray: '2 6', fill: false, interactive: false }).addTo(closureGroup);
+      });
+    }
+    // Secteurs fermés qui ont un contour : hachurés comme une zone fermée.
+    const shownOutlines = new Set();
+    activeClosures().forEach(c => closureOutlines(c).forEach(r => {
+      if (shownOutlines.has(r.id)) return;
+      shownOutlines.add(r.id);
+      const poly = L.polygon(r.outline, { pane: 'shapes', className: 'closure-zone', color: CLOSED_COLOR, weight: 2.5, dashArray: '6 6', fillColor: CLOSED_COLOR, fillOpacity: 1 });
+      poly.bindTooltip(`<b>Fermé ${esc(untilText(c))}</b><br>${esc(closureTitle(c))} · ${esc(r.name)}`, { permanent: true, direction: 'center', className: 'shape-label closure-label' });
+      poly.on('click', e => { L.DomEvent.stopPropagation(e); if (modeClick(e.latlng) || state.mode) return; openClosure(c.id); });
+      poly.addTo(closureGroup);
+    }));
     closedZones = new Map();
     activeClosures().forEach(c => { const z = closureZone(c); if (z && !closedZones.has(z.id)) closedZones.set(z.id, c); });
     closedZones.forEach((c, zid) => {
@@ -1748,8 +1781,9 @@
       });
     }
     const k = SHAPE_KINDS[d.kind];
-    if (d.forClosure) {
-      showModebar(`<b>Zone fermée</b> — touchez la carte pour poser les coins de la zone.<br><small>${plural(n, 'point')}${n >= 3 ? ' · ' + Geo.fmtArea(Geo.area(d.coords)) : ''}</small>`, [
+    if (d.forClosure || d.forRegion) {
+      const what = d.forRegion ? `Contour de « ${esc(regionById(d.forRegion)?.name || '')} »` : 'Zone fermée';
+      showModebar(`<b>${what}</b> — touchez la carte pour poser les coins${d.forRegion ? ', en suivant ses limites' : ' de la zone'}.<br><small>${plural(n, 'point')}${n >= 3 ? ' · ' + Geo.fmtArea(Geo.area(d.coords)) : ''}</small>`, [
         { label: '↶ Retirer', fn: undoShapeVertex, disabled: !n },
         { label: '✓ Terminer', cls: 'primary', fn: finishShape, disabled: n < k.min },
         { label: 'Annuler', cls: 'ghost', fn: cancelShape },
@@ -1802,6 +1836,7 @@
     const { kind, color, coords } = d;
     exitMode();
     if (d.forClosure) return closureZoneDrawn(d);
+    if (d.forRegion) return regionOutlineDrawn(d);
     openShapeForm(null, { kind, color, coords });
   }
 
@@ -1811,6 +1846,7 @@
       !(await confirmBox('Abandonner le dessin ?', 'Les points posés seront perdus.', 'Abandonner', true))) return;
     exitMode();
     if (d?.forClosure) showClosureForm(d.forClosure.id, d.forClosure.data, true);
+    if (d?.forRegion) manageRegions();
   }
 
   // --- Modification du tracé ---
@@ -2896,7 +2932,7 @@
       const n = plural([...state.trails.values()].filter(t => regionHas(r.id, trailRegion(t))).length, 'sentier');
       if (sub && regs.includes(r.parentId)) return `<label class="check sub" aria-disabled="true"><input type="checkbox" checked disabled><span>${esc(r.name)}<small>Fermé avec la région · ${n}</small></span></label>`;
       return `<label class="check${sub ? ' sub' : ''}"><input type="checkbox" data-closure-region="${r.id}" ${regs.includes(r.id) ? 'checked' : ''}>
-        <span>${esc(r.name)}<small>${sub ? 'Secteur' : 'Toute la région'} · ${n}</small></span></label>`;
+        <span>${esc(r.name)}<small>${sub ? 'Secteur' : 'Toute la région'} · ${n}${hasOutline(r) ? ' · contour' : ''}</small></span></label>`;
     };
     const regList = topRegions().flatMap(r => [regBox(r, false), ...sectorsOf(r.id).map(s => regBox(s, true))]);
     const zones = [...state.shapes.values()].filter(s => s.kind === 'zone' && s.coords?.length >= 3).sort((a, b) => shapeTitle(a).localeCompare(shapeTitle(b), 'fr'));
@@ -2905,6 +2941,8 @@
         ${formTitle(f.id ? `${esc(closureTitle(c))}${st ? ` <span class="badge ${{ active: 'late', future: 'soon', past: 'termine' }[st]}">${{ active: 'En cours', future: 'À venir', past: 'Passée' }[st]}</span>` : ''}` : 'Nouvelle fermeture', c)}</div>
       <div class="panel-body">
         <div class="field"><span class="label">Motif</span>${seg('reason', Object.fromEntries(Object.entries(CLOSURE_REASONS).map(([k, v]) => [k, { label: v }])), c.reason)}</div>
+        <div class="field"><span class="label">Alerte à l'approche</span>${seg('alertRadius', CLOSURE_ALERTS.map(m => [String(m), { label: fmtDist(m) }]), String(closureAlert(c)))}
+          <span class="hint">Distance à laquelle l'alerte de proximité prévient, depuis n'importe quel sentier fermé${closureZone(c) ? ', le bord de la zone' : ''}${closureOutlines(c).length ? ' ou le contour du secteur' : ''}. Par défaut : 500 m pour une battue, 100 m sinon.</span></div>
         <div class="field"><span class="label">Période</span>
           <div class="two-cols"><div><label for="f-cfrom">Du</label><input type="date" id="f-cfrom" data-field="from" value="${esc(c.from || '')}"></div>
             <div><label for="f-cfromt">à partir de</label><input type="time" id="f-cfromt" data-field="fromTime" value="${esc(c.fromTime || '')}"></div></div>
@@ -2913,7 +2951,7 @@
           <span class="hint">Sans heure : du début du premier jour à la fin du dernier.</span></div>
         ${regList.length ? `<div class="field"><span class="label">Secteurs ou régions fermés${regs.length ? ` (${regs.length})` : ''}</span>
           <div class="check-list scroll">${regList.join('')}</div>
-          <span class="hint">Tous les sentiers rangés dedans sont fermés, y compris ceux ajoutés plus tard.</span></div>` : ''}
+          <span class="hint">Tous les sentiers rangés dedans sont fermés, y compris ceux ajoutés plus tard.${regs.length && !closureOutlines(c).length ? ' Sans contour dessiné, l\'alerte ne prévient qu\'à l\'approche des sentiers : dessinez-le dans ⋯ › Régions et secteurs › Contour….' : ''}</span></div>` : ''}
         <div class="field"><span class="label">Sentiers fermés${nShut ? ` (${nShut})` : ''}</span>
           ${trails.length ? `<div class="check-list scroll">${trails.map(t => byReg(t)
             ? `<label class="check" aria-disabled="true"><input type="checkbox" checked disabled><span>${lock(t)}${esc(t.name || 'Sentier sans nom')}<small>Fermé avec ${esc(regionLabel(regs.find(rid => regionHas(rid, trailRegion(t)))))}</small></span></label>`
@@ -2939,6 +2977,8 @@
     c.trailIds = (c.trailIds || []).filter(id => state.trails.has(id));
     c.regionIds = closureRegions(c);
     if (!c.regionIds.length) delete c.regionIds;
+    if (!Number(c.alertRadius) || Number(c.alertRadius) === closureAlertDefault(c)) delete c.alertRadius; // suit le motif
+    else c.alertRadius = Number(c.alertRadius);
     if (!c.trailIds.length && !c.regionIds && !closureZone(c)) { toast('Choisissez au moins un secteur, un sentier ou une zone.', 'error'); return null; }
     ['fromTime', 'toTime', 'zoneId', 'contact', 'notes'].forEach(k => { if (typeof c[k] === 'string') c[k] = c[k].trim(); if (!c[k]) delete c[k]; });
     return saveRecord('closures', f, c);
@@ -3956,11 +3996,12 @@
       let best = { d: Infinity, at: null }, inside = false;
       closureTrails(c).forEach(t => { const r = Geo.nearestOnLine(here, t.coords); if (r.d < best.d) best = r; });
       const z = closureZone(c);
-      if (z) {
-        if (Geo.inPolygon(here, z.coords)) { best = { d: 0, at: here }; inside = true; }
-        else { const r = Geo.nearestOnLine(here, [...z.coords, z.coords[0]]); if (r.d < best.d) best = r; }
-      }
-      if (best.at) items.push({ id: 'closure:' + c.id, cid: c.id, lat: best.at[0], lng: best.at[1], kind: 'closure', inside, radius: Math.max(100, o.radius) });
+      [...(z ? [z.coords] : []), ...closureOutlines(c).map(r => r.outline)].forEach(poly => {
+        if (inside) return;
+        if (Geo.inPolygon(here, poly)) { best = { d: 0, at: here }; inside = true; }
+        else { const r = Geo.nearestOnLine(here, [...poly, poly[0]]); if (r.d < best.d) best = r; }
+      });
+      if (best.at) items.push({ id: 'closure:' + c.id, cid: c.id, lat: best.at[0], lng: best.at[1], kind: 'closure', inside, radius: Math.max(closureAlert(c), o.radius) });
     });
     return items.filter(it => it.id !== state.form?.id && Number.isFinite(it.lat) && Number.isFinite(it.lng));
   }
@@ -4251,9 +4292,10 @@
         const toggle = own.length ? `<button type="button" class="btn small reopen" data-ract="reopen" data-id="${r.id}">Rouvrir</button>`
           : shut ? '<span class="ra-note">Fermé avec la région</span>'
           : `<button type="button" class="btn small ghost" data-ract="close" data-id="${r.id}">Fermer…</button>`;
-        return `<li class="${sub ? 'sub' : ''}"><span class="ra-name"><b>${esc(r.name)}</b><small>${plural(n(r.id), 'sentier')}${state_}</small></span>
+        return `<li class="${sub ? 'sub' : ''}"><span class="ra-name"><b>${esc(r.name)}</b><small>${plural(n(r.id), 'sentier')}${hasOutline(r) ? ' · contour dessiné' : ''}${state_}</small></span>
         ${sub ? '' : `<button type="button" class="btn small" data-ract="sector" data-id="${r.id}">＋ Secteur</button>`}
         ${toggle}
+        <button type="button" class="btn small ghost" data-ract="outline" data-id="${r.id}">Contour…</button>
         <button type="button" class="btn small ghost" data-ract="rename" data-id="${r.id}">Renommer</button>
         <button type="button" class="btn small ghost danger-text" data-ract="delete" data-id="${r.id}" aria-label="Supprimer ${esc(r.name)}">✕</button></li>`;
       };
@@ -4273,6 +4315,20 @@
       const v = await shown;
       if (v === 'add') act = { kind: 'add' };
       if (!act) break;
+      if (act.kind === 'outline') { // dessiner (ou redessiner, ou retirer) le contour
+        const r = regionById(act.id);
+        if (state.form) { toast('Fermez d\'abord la fiche ouverte, puis revenez dessiner le contour.', 'error'); continue; }
+        if (hasOutline(r)) {
+          const v = await modal({
+            title: `Contour de « ${esc(r.name)} »`,
+            html: '<p>Le contour sert aux fermetures (zone hachurée, alerte même hors des sentiers) et range dans ce secteur les points posés à l\'intérieur.</p>',
+            buttons: [{ label: 'Retirer', cls: 'ghost danger-text', value: 'del' }, { label: 'Annuler', cls: 'ghost', value: null }, { label: 'Redessiner', cls: 'primary', value: 'draw' }],
+          });
+          if (v === 'del') { const x = { ...r }; delete x.outline; await saveRegionRec(x); toast('Contour retiré.'); continue; }
+          if (v !== 'draw') continue;
+        }
+        return drawRegionOutline(r);
+      }
       if (act.kind === 'close') { // fermeture datée de toute la région ou du secteur
         renderRegionPick();
         renderAll();
@@ -4283,6 +4339,30 @@
     renderRegionPick();
     renderAll();
     if (state.form) renderForm();
+  }
+  // Contour d'une région ou d'un secteur : on le dessine comme une zone, sur la carte entière.
+  function drawRegionOutline(r) {
+    closePanel();
+    closeSidebar();
+    renderRegionPick();
+    renderAll();
+    const show = [r, ...sectorsOf(r.id)].flatMap(x => (hasOutline(x) ? x.outline : []))
+      .concat([...state.trails.values()].filter(t => regionHas(r.id, trailRegion(t))).flatMap(t => t.coords));
+    if (show.length) map.fitBounds(L.latLngBounds(show), { padding: [40, 40], maxZoom: 15 });
+    state.shape = { kind: 'zone', color: '#1f4d36', coords: [], forRegion: r.id };
+    setMode('shape');
+    renderShapeDraw();
+    toast('Ses sentiers sont à l\'écran : posez les coins du contour autour d\'eux.');
+  }
+  async function regionOutlineDrawn(d) {
+    const r = regionById(d.forRegion);
+    if (r) {
+      await saveRegionRec({ ...r, outline: d.coords.map(c => [Geo.round6(c[0]), Geo.round6(c[1])]) });
+      requestPersist();
+      toast(`Contour de « ${r.name} » enregistré.`);
+    }
+    renderAll();
+    manageRegions();
   }
   // Fermetures en cours qui visent ce secteur (ou cette région) lui-même.
   const ownRegionClosures = id => activeClosures().filter(c => (c.regionIds || []).includes(id));
