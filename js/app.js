@@ -4293,11 +4293,11 @@
           : shut ? '<span class="ra-note">Fermé avec la région</span>'
           : `<button type="button" class="btn small ghost" data-ract="close" data-id="${r.id}">Fermer…</button>`;
         return `<li class="${sub ? 'sub' : ''}"><span class="ra-name"><b>${esc(r.name)}</b><small>${plural(n(r.id), 'sentier')}${hasOutline(r) ? ' · contour dessiné' : ''}${state_}</small></span>
-        ${sub ? '' : `<button type="button" class="btn small" data-ract="sector" data-id="${r.id}">＋ Secteur</button>`}
-        ${toggle}
+        ${sub ? '' : `<button type="button" class="btn small ra-sector" data-ract="sector" data-id="${r.id}">＋ Secteur</button>`}
+        <span class="ra-acts">${toggle}
         <button type="button" class="btn small ghost" data-ract="outline" data-id="${r.id}">Contour…</button>
-        <button type="button" class="btn small ghost" data-ract="rename" data-id="${r.id}">Renommer</button>
-        <button type="button" class="btn small ghost danger-text" data-ract="delete" data-id="${r.id}" aria-label="Supprimer ${esc(r.name)}">✕</button></li>`;
+        <button type="button" class="btn small ghost ra-icon" data-ract="rename" data-id="${r.id}" aria-label="Renommer ${esc(r.name)}" data-tip="Renommer">${ICON.pencil}</button>
+        <button type="button" class="btn small ghost danger-text ra-icon ra-del" data-ract="delete" data-id="${r.id}" aria-label="Supprimer ${esc(r.name)}">✕</button></span></li>`;
       };
       const tops = topRegions();
       const shown = modal({

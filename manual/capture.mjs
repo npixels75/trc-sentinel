@@ -66,7 +66,16 @@ await page.evaluateOnNewDocument((view) => {
 const PHONE = { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 const DESK = { width: 1440, height: 900, deviceScaleFactor: 1.5 };
 const idle = () => page.waitForNetworkIdle({ idleTime: 700, timeout: 25000 }).catch(() => {});
-const ev = (fn, ...a) => page.evaluate(fn, ...a);
+// Un rechargement de la page (mise à jour du service worker) peut couper un appel : on réessaie.
+const ev = async (fn, ...a) => {
+  for (let i = 0; ; i++) {
+    try { return await page.evaluate(fn, ...a); } catch (e) {
+      if (i >= 3 || !/detached Frame|context was destroyed|Cannot find context/.test(e.message)) throw e;
+      await w(1200);
+      await page.waitForFunction(() => typeof DB !== 'undefined', { timeout: 30000 }).catch(() => {});
+    }
+  }
+};
 // Un changement de format (téléphone / ordinateur) recharge la page : on réessaie la navigation.
 const go = async () => {
   for (let i = 0; i < 3; i++) {
@@ -308,13 +317,22 @@ if (want('tel-region', 'tel-regions-gerer', 'tel-sentier-pratiques')) {
   await shot('tel-region', ['#modal .region-list [data-region=""]', '#modal .region-list [data-region="rg-ourthe"]', '#modal .region-list [data-region="sc-nord"]', ['#modal .modal-actions button', 'Gérer']]);
   await clickText('#modal .modal-actions button', 'Gérer');
   await w(400);
-  await shot('tel-regions-gerer', ['#modal .region-admin [data-ract="sector"]', '#modal .region-admin [data-ract="rename"]', '#modal .region-admin [data-ract="delete"]', ['#modal .modal-actions button', 'Région']]);
+  await shot('tel-regions-gerer', ['#modal .region-admin [data-ract="sector"]', '#modal .region-admin [data-ract="reopen"]', '#modal .region-admin [data-ract="outline"]', '#modal .region-admin [data-ract="delete"]', ['#modal .modal-actions button', 'Région']]);
   await click('#modal .modal-actions .primary');
   await openItem('trails', 't-cretes');
   await snap('snap-full');
   await ev(() => [...document.querySelectorAll('#panel .field')].find((f) => f.textContent.includes('Pratiques'))?.scrollIntoView({ block: 'start' }));
   await w(400);
   await shot('tel-sentier-pratiques', [['#panel .field', 'Pratiques'], ['#panel .field', 'Niveau technique'], ['#panel .field', 'Niveau physique'], ['#panel .field', 'Région ou secteur']]);
+}
+if (want('tel-contour')) {
+  await open(PHONE);
+  await click('#btn-menu');
+  await click('#menu [data-act="regions"]');
+  await click('#modal .region-admin [data-ract="outline"][data-id="sc-nord"]');
+  await w(900); await idle();
+  for (const [x, y] of [[95, 250], [300, 225], [330, 470], [120, 520]]) { await page.mouse.click(x, y); await w(250); }
+  await shot('tel-contour', ['#modebar b', ['#modebar button', 'Retirer'], ['#modebar button', 'Terminer']]);
 }
 if (want('pc-par-region')) {
   await open(DESK);
@@ -335,7 +353,16 @@ if (want('tel-fermeture-carte', 'tel-fermetures-liste', 'tel-fermeture')) {
   await click('#list .item[data-id="f-battue"]');
   await page.waitForFunction(() => !document.querySelector('#panel').hidden);
   await w(700);
-  await shot('tel-fermeture', [['#panel .field', 'Motif'], ['#panel .field', 'Période'], ['#panel .field', 'Secteurs ou régions'], ['#panel .field', 'Sentiers fermés']]);
+  await shot('tel-fermeture', [['#panel .field', 'Motif'], ['#panel .field', 'Alerte à l'], ['#panel .field', 'Période'], ['#panel .field', 'Secteurs ou régions'], ['#panel .field', 'Sentiers fermés']]);
+}
+if (want('tel-secteur-ferme')) {
+  await open(PHONE, { view: { lat: 50.1905, lng: 5.5730, z: 15 } });
+  await ev(() => localStorage.setItem('jalon.region', 'rg-plateau'));
+  await go();
+  await page.waitForFunction(() => document.querySelector('.leaflet-tile-loaded') && document.querySelector('.rg-name'), { timeout: 30000 });
+  await idle(); await w(600);
+  await shot('tel-secteur-ferme', ['.rg-name', ['.closure-label', 'Hauts plateaux'], 'path[stroke-dasharray="3 9"]'], { x: 0, y: 0, width: 390, height: 560 });
+  await ev(() => localStorage.removeItem('jalon.region'));
 }
 if (want('tel-fermeture-alerte')) {
   const c = demo.trails.find((x) => x.id === 't-fagnes').coords, m = c[Math.round(c.length * 0.45)];
@@ -361,6 +388,16 @@ if (want('tel-alerte', 'tel-alertes-reglages')) {
   await click('#btn-menu');
   await click('#menu [data-act="near"]');
   await shot('tel-alertes-reglages', ['#modal #n-on', '#modal #n-radius', ['#modal .field', 'Prévenir pour'], '#modal #n-sound']);
+}
+
+/* ---------- Notifications push (session simulée) ---------- */
+if (want('tel-notifications')) {
+  await open(PHONE);
+  await ev(() => { Sync.session = () => ({ user: { email: 'demo@exemple.be' } }); Push.blocker = () => ''; });
+  await click('#btn-menu');
+  await click('#menu [data-act="push"]');
+  await w(300);
+  await shot('tel-notifications', ['#modal label.check:has(#p-on)', ['#modal .field', 'Me prévenir'], ['#modal .modal-actions button', 'Enregistrer']]);
 }
 
 /* ---------- Avis : problème résolu sur un autre compte ---------- */

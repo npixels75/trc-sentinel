@@ -824,6 +824,8 @@ body.tracking #btn-record { display: none !important; }
 
 /* ---------- À propos ---------- */
 .brand-btn { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 0; border: 0; border-radius: 999px; background: none; text-align: left; }
+/* Un sentier ou une zone touché ne s'entoure pas d'un cadre de focus. */
+.leaflet-container path.leaflet-interactive:focus { outline: none; }
 .brand-btn:focus-visible { outline: 3px solid var(--mint-2); outline-offset: 2px; }
 .about { display: flex; flex-direction: column; align-items: center; text-align: center; }
 .about img { border-radius: 50%; }
@@ -920,7 +922,13 @@ svg.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 .region-admin { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .region-admin li { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 12px; background: var(--soft); border-radius: 14px; flex-wrap: wrap; }
 .region-admin li.sub { margin-left: 22px; }
-.region-admin .ra-name { flex: 1; min-width: 120px; line-height: 1.25; }
+.region-admin .ra-name { flex: 1 1 0; min-width: 50%; line-height: 1.25; }
+.region-admin .ra-sector { align-self: flex-start; }
+.region-admin .ra-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; flex: 1 1 100%; margin-left: -6px; }
+.region-admin .ra-acts .btn.small { padding: 6px 8px; }
+.region-admin .ra-acts .btn.ra-icon { min-width: 34px; padding: 6px; justify-content: center; }
+.region-admin .ra-acts .btn.ra-icon svg { width: 16px; height: 16px; }
+.region-admin .ra-acts .ra-del { margin-left: auto; }
 .region-admin .ra-name b { display: block; }
 .region-admin .ra-name small { color: var(--muted); font-size: 12px; }
 .btn.small { min-height: 36px; padding: 6px 10px; font-size: 13px; }

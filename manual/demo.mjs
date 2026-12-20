@@ -102,7 +102,8 @@ export const regions = [
   { id: 'rg-ourthe', name: 'Vallée de l\'Ourthe', parentId: null },
   { id: 'sc-nord', name: 'Rive nord', parentId: 'rg-ourthe' },
   { id: 'sc-sud', name: 'Rive sud', parentId: 'rg-ourthe' },
-  { id: 'rg-plateau', name: 'Hauts plateaux', parentId: null },
+  { id: 'rg-plateau', name: 'Hauts plateaux', parentId: null,
+    outline: [[50.1868, 5.5812], [50.1902, 5.5822], [50.1948, 5.5752], [50.1951, 5.5655], [50.1918, 5.5638], [50.1905, 5.5718]] },
 ].map((r) => ({ ...r, ...base }));
 
 // Fermetures : une battue aujourd'hui et demain, une coupe de bois en cours sur une zone, un événement à venir.

@@ -25,7 +25,7 @@
     <div class="kicker">Guide de l'utilisateur</div>
     <h1>Vos sentiers, <em>du terrain au bureau</em>.</h1>
     <p class="intro">Cartographier les sentiers, signaler ce qui ne va pas, suivre les travaux et les inspections, seul ou en équipe, même sans réseau.</p>
-    <ul class="facts"><li><b>19</b>chapitres</li><li><b>43</b>captures annotées</li><li><b>2</b>formats : téléphone et ordinateur</li><li><b>0</b>installation</li></ul>
+    <ul class="facts"><li><b>19</b>chapitres</li><li><b>46</b>captures annotées</li><li><b>2</b>formats : téléphone et ordinateur</li><li><b>0</b>installation</li></ul>
     <div class="meta">Édition du <!--DATE--> · version <!--VERSION--> de l'app<span class="noprint"> · <a href="manuel-vigitrail.pdf" download>Version PDF</a> · <a href="../">Ouvrir VigiTrail</a></span></div>
   </div>
   <div class="hero"><img src="img/pc-accueil.jpg" alt="VigiTrail sur ordinateur : la carte des sentiers et le tableau de bord" /></div>
@@ -79,7 +79,7 @@
   <figure class="shot phone" data-shot="tel-accueil"><figcaption>L'écran d'accueil sur téléphone.</figcaption></figure>
   <ol class="legend one">
     <li><b class="n">1</b><span><b>Logo VigiTrail</b> : ouvre la fenêtre <b>À propos</b> (version, crédits, contact).</span></li>
-    <li><b class="n">2</b><span><b>Menu ⋯</b> : compte, import, export, rapport, thème, alertes, sauvegarde, ce guide.</span></li>
+    <li><b class="n">2</b><span><b>Menu ⋯</b> : compte, import, export, rapport, thème, alertes, notifications, sauvegarde, ce guide.</span></li>
     <li><b class="n">3</b><span><b>Calques</b> : fond de carte (topographique ou OpenStreetMap) et éléments affichés.</span></li>
     <li><b class="n">4</b><span><b>＋ et −</b> : zoomer. Deux doigts fonctionnent aussi.</span></li>
     <li><b class="n">5</b><span><b>Liste</b> : tableau de bord, calendrier et listes de tous les éléments.</span></li>
@@ -248,6 +248,7 @@
 </ol>
 
 <h3>La fiche d'un sentier</h3>
+<p>Touchez un sentier pour ouvrir sa fiche. Inutile de viser le trait : sur téléphone, un appui juste à côté suffit, et quand deux sentiers se touchent, l'app ouvre le plus proche du doigt. Un sentier fermé se touche aussi facilement qu'un autre.</p>
 <div class="shot-row phone-row">
   <figure class="shot phone" data-shot="tel-sentier-reduit"><figcaption>Un sentier ouvert : fiche réduite.</figcaption></figure>
   <div>
@@ -514,8 +515,9 @@
 <ul>
   <li>les <b>problèmes et tâches non terminés</b>, ou seulement ceux de priorité haute et critique ;</li>
   <li>les <b>ouvrages à inspecter</b> : en retard ou jamais inspectés ;</li>
-  <li>les <b>sentiers et zones fermés</b> en ce moment : l'alerte vient dès 100 m, quelle que soit la distance choisie, et dit jusqu'à quand (chapitre 18).</li>
+  <li>les <b>sentiers, zones et secteurs fermés</b> en ce moment : l'alerte vient à la distance propre à chaque fermeture (500 m par défaut pour une battue, 100 m sinon), quelle que soit la distance choisie ici, et dit jusqu'à quand (chapitre 18).</li>
 </ul>
+<p>Pour être prévenu même app fermée et écran verrouillé d'un nouveau problème, d'un problème résolu ou d'une nouvelle fermeture, activez les <b>notifications</b> (chapitre 13). Elles ne dépendent pas de votre position.</p>
 <div class="call info"><b>Pas d'alertes inutiles</b>Une même alerte ne revient qu'après vous être éloigné d'au moins 50 m. Un point créé il y a moins de 15 minutes, la fiche déjà ouverte et une position trop imprécise (plus de 40 m) ne déclenchent rien. Plusieurs problèmes proches donnent un seul bandeau.</div>
 <p>Le téléphone vibre aussi sur Android. Sur iPhone, l'alerte est visuelle, et sonore si vous avez activé le son.</p>
 </section>
@@ -560,9 +562,29 @@
       <li><b class="n">2</b><span><b>Voir</b> ouvre la fiche, ou la liste quand il y en a plusieurs.</span></li>
       <li><b class="n">3</b><span><b>✕</b> ferme l'avis.</span></li>
     </ol>
-    <p>Vos propres changements ne vous sont pas signalés, même faits sur un autre appareil. Un problème rouvert entre-temps disparaît de l'avis. Les avis apparaissent dans l'app ouverte, pas sur l'écran verrouillé du téléphone.</p>
+    <p>Vos propres changements ne vous sont pas signalés, même faits sur un autre appareil. Un problème rouvert entre-temps disparaît de l'avis. Ce bandeau apparaît dans l'app ouverte ; pour être prévenu app fermée, activez les notifications (ci-dessous).</p>
   </div>
 </div>
+
+<h3>Notifications sur le téléphone</h3>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-notifications"><figcaption>⋯ › Notifications.</figcaption></figure>
+  <div>
+    <p>Une fois connecté, l'app peut vous prévenir par une <b>notification</b>, même fermée et l'écran verrouillé, quand <b>quelqu'un d'autre</b> ajoute ou termine quelque chose.</p>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Recevoir les notifications sur cet appareil</b> : à cocher sur chaque téléphone ou ordinateur qui doit les recevoir.</span></li>
+      <li><b class="n">2</b><span><b>Me prévenir pour</b> : les nouveaux problèmes et tâches critiques, ou tous ; ceux qui sont terminés ; les nouvelles fermetures de sentiers, de zones et de secteurs.</span></li>
+      <li><b class="n">3</b><span><b>Enregistrer</b> : le téléphone demande alors l'autorisation ; répondez <b>Autoriser</b>.</span></li>
+    </ol>
+  </div>
+</div>
+<ol class="steps">
+  <li><b>Sur iPhone et iPad</b>, installez d'abord l'app sur l'écran d'accueil (chapitre 01) et ouvrez-la depuis son icône : dans Safari, les notifications ne sont pas proposées. Il faut iOS 16.4 ou plus récent.</li>
+  <li>Touchez <span class="ui">⋯</span>, puis <span class="ui">Notifications</span>, cochez ce qui vous intéresse et touchez <span class="ui">Enregistrer</span>.</li>
+  <li>Touchez une notification : l'app s'ouvre sur la fiche du problème, de la tâche ou de la fermeture.</li>
+</ol>
+<p>Vos propres changements ne vous sont pas notifiés. Un même point ne sonne pas deux fois en 10 minutes, sauf s'il devient critique. Les fiches <b>privées</b> ne déclenchent rien. Le réglage est propre à chaque appareil ; <span class="ui">Se déconnecter</span> coupe les notifications de cet appareil.</p>
+<div class="call info"><b>Notifications ou alertes de proximité ?</b>Les <b>notifications</b> signalent ce que l'équipe change, où que vous soyez. Les <b>alertes de proximité</b> (chapitre 12) signalent ce qui est près de vous, sur le terrain, avec l'app ouverte.</div>
 
 <h3>Partagé ou privé</h3>
 <p>Un point, un sentier, un ouvrage ou un dessin est <b>Partagé</b> par défaut. La personne qui l'a créé peut le rendre <b>Privé</b> dans la fiche, sous « Visibilité » : elle seule le voit alors, sur tous ses appareils. Un cadenas le signale. Les projets, les checklists, les régions et les fermetures sont toujours partagés.</p>
@@ -645,7 +667,7 @@
 <h2><span class="n">17</span> Régions et secteurs</h2>
 <p class="lead">Ranger un grand réseau, et n'afficher que la partie qui vous concerne.</p>
 
-<p>Le réseau se range sur <b>deux niveaux</b> : la <b>région</b> (par exemple « Vallée de l'Ourthe »), puis ses <b>secteurs</b> (« Rive nord », « Rive sud »). Chaque sentier se range dans une région ou dans un secteur. Les points, ouvrages et dessins suivent leur sentier, ou à défaut le sentier le plus proche (3 km au plus).</p>
+<p>Le réseau se range sur <b>deux niveaux</b> : la <b>région</b> (par exemple « Vallée de l'Ourthe »), puis ses <b>secteurs</b> (« Rive nord », « Rive sud »). Chaque sentier se range dans une région ou dans un secteur. Les points, ouvrages et dessins suivent leur sentier, ou le contour dans lequel ils sont posés, ou à défaut le sentier le plus proche (3 km au plus).</p>
 
 <div class="grid two">
   <div>
@@ -661,9 +683,10 @@
     <figure class="shot phone" data-shot="tel-regions-gerer"><figcaption>⋯ › Régions et secteurs.</figcaption></figure>
     <ol class="legend one">
       <li><b class="n">1</b><span><b>＋ Secteur</b> ajoute un secteur à la région.</span></li>
-      <li><b class="n">2</b><span><b>Renommer</b>. <b>Fermer…</b> crée une fermeture datée de toute la région ou du secteur (chapitre 18).</span></li>
-      <li><b class="n">3</b><span><b>✕</b> supprime. Les sentiers rangés dedans restent, sans région.</span></li>
-      <li><b class="n">4</b><span><b>＋ Région</b> en crée une nouvelle.</span></li>
+      <li><b class="n">2</b><span><b>Fermer…</b> crée une fermeture datée (chapitre 18). Pendant une fermeture, la ligne dit « fermé jusqu'au … » et le bouton devient <b>Rouvrir</b>.</span></li>
+      <li><b class="n">3</b><span><b>Contour…</b> dessine les limites de la région ou du secteur (voir plus bas).</span></li>
+      <li><b class="n">4</b><span><b>✎</b> renomme. <b>✕</b> supprime : les sentiers rangés dedans restent, sans région.</span></li>
+      <li><b class="n">5</b><span><b>＋ Région</b> en crée une nouvelle.</span></li>
     </ol>
   </div>
 </div>
@@ -677,7 +700,32 @@
 <p>Un nouveau sentier, dessiné, enregistré en marchant ou importé, est rangé d'office dans la région affichée. Vous pouvez le changer ensuite dans sa fiche.</p>
 
 <h3>N'afficher qu'une région</h3>
-<p>En haut du tableau de bord, touchez <span class="ui">Région</span>. Choisissez une région ou un secteur : la <b>carte</b>, les <b>chiffres</b>, le <b>calendrier</b>, les <b>listes</b> et le <b>rapport</b> ne montrent plus que cette partie du réseau, et la carte s'y centre. Son nom s'affiche sous « VigiTrail », en haut à gauche, pour rappeler le filtre. Le choix est gardé sur l'appareil ; <span class="ui">Tout le réseau</span> retire le filtre.</p>
+<p>En haut du tableau de bord, touchez <span class="ui">Région</span>. Choisissez une région ou un secteur : la <b>carte</b>, les <b>chiffres</b>, le <b>calendrier</b>, les <b>listes</b> et le <b>rapport</b> ne montrent plus que cette partie du réseau, et la carte s'y centre. Son nom s'affiche sous « VigiTrail », en haut à gauche, pour rappeler le filtre : <b style="color:#15803d">en vert</b> s'il est ouvert, <b style="color:#c81e1e">en rouge</b> s'il est fermé en ce moment (chapitre 18). Sur ordinateur, survolez le nom pour lire jusqu'à quand et pourquoi. Si la région a un contour, il s'affiche en fins pointillés verts. Le choix est gardé sur chaque appareil ; <span class="ui">Tout le réseau</span> retire le filtre.</p>
+
+<h3>Dessiner le contour d'un secteur</h3>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-contour"><figcaption>Le contour en cours de dessin.</figcaption></figure>
+  <div>
+    <p>Le <b>contour</b> trace une fois pour toutes les limites d'une région ou d'un secteur, par exemple le territoire d'une société de chasse. Il sert ensuite à chaque fermeture.</p>
+    <ol class="steps">
+      <li>Touchez <span class="ui">⋯</span>, <span class="ui">Régions et secteurs</span>, puis <span class="ui">Contour…</span> sur la bonne ligne. La carte montre ses sentiers.</li>
+      <li>Touchez la carte pour poser les coins, en suivant les limites. <span class="ui">↶ Retirer</span> enlève le dernier coin.</li>
+      <li>Touchez <span class="ui">✓ Terminer</span>. La ligne indique « contour dessiné ».</li>
+    </ol>
+    <ol class="legend one">
+      <li><b class="n">1</b><span>Le nom du secteur et la <b>surface</b> du contour.</span></li>
+      <li><b class="n">2</b><span><b>↶ Retirer</b> le dernier coin.</span></li>
+      <li><b class="n">3</b><span><b>✓ Terminer</b> enregistre le contour.</span></li>
+    </ol>
+    <p>Pour le changer, touchez de nouveau <span class="ui">Contour…</span> : <b>Redessiner</b> ou <b>Retirer</b>.</p>
+  </div>
+</div>
+<p>Avec un contour :</p>
+<ul>
+  <li>quand le secteur est <b>fermé</b>, le contour est hachuré sur la carte et l'alerte de proximité prévient <b>aussi hors des sentiers</b>, à l'approche du bord et à l'intérieur (chapitre 18) ;</li>
+  <li>un point, un ouvrage ou un dessin posé <b>à l'intérieur</b> est rangé dans ce secteur, même loin de ses sentiers ;</li>
+  <li>une fermeture de toute une région utilise aussi les contours de ses secteurs.</li>
+</ul>
 
 <h3>Les chiffres par région</h3>
 <div class="shot-row">
@@ -711,9 +759,10 @@
     <figure class="shot phone" data-shot="tel-fermeture"><figcaption>La fiche d'une fermeture.</figcaption></figure>
     <ol class="legend one">
       <li><b class="n">1</b><span><b>Motif</b> : battue de chasse, travaux, coupe de bois, événement, danger ou autre.</span></li>
-      <li><b class="n">2</b><span><b>Période</b> : premier et dernier jour, et si besoin les heures.</span></li>
-      <li><b class="n">3</b><span><b>Secteurs ou régions fermés</b> : tous leurs sentiers sont fermés, même ceux ajoutés plus tard.</span></li>
-      <li><b class="n">4</b><span><b>Sentiers fermés</b> : cochez-en d'autres, un par un. Plus bas, la <b>zone fermée</b>.</span></li>
+      <li><b class="n">2</b><span><b>Alerte à l'approche</b> : 100 m, 300 m, 500 m ou 1 km.</span></li>
+      <li><b class="n">3</b><span><b>Période</b> : premier et dernier jour, et si besoin les heures.</span></li>
+      <li><b class="n">4</b><span><b>Secteurs ou régions fermés</b> : tous leurs sentiers sont fermés, même ceux ajoutés plus tard.</span></li>
+      <li><b class="n">5</b><span><b>Sentiers fermés</b> : cochez-en d'autres, un par un. Plus bas, la <b>zone fermée</b>.</span></li>
     </ol>
   </div>
 </div>
@@ -722,23 +771,39 @@
 <ol class="steps">
   <li>Dans l'onglet <b>Fermetures</b>, touchez <span class="ui">＋ Fermeture</span>. Depuis la fiche d'un sentier, <span class="ui">Fermer ce sentier…</span> ouvre une fermeture où ce sentier est déjà coché ; depuis <span class="ui">⋯</span> › <span class="ui">Régions et secteurs</span>, <span class="ui">Fermer…</span> fait de même pour toute une région ou un secteur.</li>
   <li>Choisissez le motif et la période. Sans heure, la fermeture va du début du premier jour à la fin du dernier.</li>
+  <li>Vérifiez la distance d'<b>Alerte à l'approche</b> : 500 m pour une battue, 100 m pour les autres motifs. Pour un grand territoire de chasse avec plusieurs accès, montez à 1 km.</li>
   <li>Cochez un <b>secteur</b> (ou une région entière) pour fermer tous ses sentiers d'un coup : ils se cochent d'eux-mêmes, avec la mention « Fermé avec … ». Cochez d'autres sentiers si besoin et, s'il le faut, choisissez ou dessinez une zone : touchez la carte pour poser les coins, puis <span class="ui">✓ Terminer</span>. La fiche revient avec la zone choisie.</li>
   <li>Indiquez un <b>contact ou une source</b> (société de chasse, arrêté communal…) et des notes, par exemple une déviation, puis enregistrez.</li>
 </ol>
 
+<h3>Fermer tout un secteur</h3>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-secteur-ferme"><figcaption>Un secteur fermé pour une battue, avec son contour.</figcaption></figure>
+  <div>
+    <p>Pour une battue, fermez plutôt le <b>secteur</b> que ses sentiers un par un : cochez-le dans la fiche, ou touchez <span class="ui">Fermer…</span> dans <span class="ui">⋯</span> › <span class="ui">Régions et secteurs</span>.</p>
+    <ol class="legend one">
+      <li><b class="n">1</b><span>Le <b>nom du secteur</b> passe en rouge en haut de l'écran.</span></li>
+      <li><b class="n">2</b><span>Son <b>contour</b>, s'il est dessiné (chapitre 17), est hachuré, avec la fin et le motif.</span></li>
+      <li><b class="n">3</b><span>Tous ses <b>sentiers</b> passent en pointillés gris.</span></li>
+    </ol>
+    <p>Sans contour, l'alerte ne prévient qu'à l'approche des sentiers : la fiche de fermeture le rappelle.</p>
+  </div>
+</div>
+
 <h3>Pendant la fermeture</h3>
 <div class="shot-row phone-row">
-  <figure class="shot phone" data-shot="tel-fermeture-alerte"><figcaption>À l'approche d'un sentier fermé.</figcaption></figure>
+  <figure class="shot phone" data-shot="tel-fermeture-alerte"><figcaption>Dans un secteur fermé pour une battue.</figcaption></figure>
   <div>
     <ol class="legend one">
-      <li><b class="n">1</b><span><b>L'alerte</b> dit jusqu'à quand, pourquoi, à quelle distance et quel sentier. Dans une zone fermée : « Vous êtes dans la zone fermée ».</span></li>
+      <li><b class="n">1</b><span><b>L'alerte</b> dit jusqu'à quand, pourquoi, à quelle distance et quel sentier. Dans une zone fermée ou dans le contour d'un secteur fermé : « Vous êtes dans la zone fermée ».</span></li>
       <li><b class="n">2</b><span><b>Voir</b> ouvre la fermeture.</span></li>
       <li><b class="n">3</b><span>Le sentier fermé, en pointillés gris.</span></li>
     </ol>
     <ul>
       <li>La <b>carte</b> change d'elle-même au début et à la fin de la période.</li>
       <li>Le <b>calendrier</b> hachure les jours de fermeture (chapitre 09).</li>
-      <li>L'<b>alerte de proximité</b> prévient dès 100 m (chapitre 12).</li>
+      <li>L'<b>alerte de proximité</b> prévient à la distance choisie dans la fiche, mesurée depuis le point le plus proche de n'importe quel sentier fermé, du bord de la zone ou du contour du secteur, quel que soit l'accès que vous prenez (chapitre 12).</li>
+      <li>Les membres qui ont activé les <b>notifications</b> sont prévenus de la nouvelle fermeture (chapitre 13).</li>
       <li>Le <b>rapport</b> liste les fermetures (chapitre 15).</li>
       <li>La fiche du sentier montre ses fermetures en cours et à venir.</li>
     </ul>
@@ -755,7 +820,7 @@
       <li><b class="n">3</b><span><b>En cours</b>, en rouge.</span></li>
       <li><b class="n">4</b><span><b>À venir</b>, en orange.</span></li>
     </ol>
-    <p>Une fermeture passée reste dans l'historique ; supprimez-la depuis sa fiche si elle n'a plus d'utilité.</p>
+    <p>Une fermeture passée reste dans l'historique ; supprimez-la depuis sa fiche si elle n'a plus d'utilité. Pour rouvrir plus tôt un secteur, touchez <span class="ui">Rouvrir</span> dans <span class="ui">⋯</span> › <span class="ui">Régions et secteurs</span> : la fermeture se termine tout de suite, et les autres secteurs qu'elle visait restent fermés.</p>
   </div>
 </div>
 <div class="call info"><b>Fermeture datée ou état « Fermé »</b>L'état <b>Fermé</b> de la fiche d'un sentier sert à une fermeture sans date de fin, par exemple après une tempête. Pour une période connue, préférez une fermeture datée : elle s'arrête d'elle-même.</div>
@@ -779,6 +844,8 @@
   <div><h4>« VigiTrail est ouvert ailleurs »</h4><p>Fermez les autres fenêtres ou onglets de VigiTrail, puis rouvrez l'app.</p></div>
   <div><h4>Des sentiers ou des points ont disparu</h4><p>Une région est peut-être choisie : son nom s'affiche sous « VigiTrail ». Touchez <span class="ui">Région</span> en haut du tableau de bord, puis <span class="ui">Tout le réseau</span>.</p></div>
   <div><h4>Aucune alerte de proximité</h4><p>Vérifiez qu'elles sont activées, que ◎ est allumé et que l'écran reste allumé. Un GPS de plus de 40 m de précision ne déclenche rien.</p></div>
+  <div><h4>Aucune notification</h4><p>Vérifiez dans <span class="ui">⋯</span> › <span class="ui">Notifications</span> que cet appareil les reçoit, et que VigiTrail est autorisé dans les réglages du téléphone. Sur iPhone, ouvrez l'app depuis son icône sur l'écran d'accueil. Vos propres changements ne sont pas notifiés.</p></div>
+  <div><h4>Le nom du secteur est en rouge</h4><p>Le secteur est fermé en ce moment : l'onglet <b>Fermetures</b> dit jusqu'à quand et pourquoi.</p></div>
   <div><h4>Le parcours s'est arrêté en route</h4><p>L'écran s'est sans doute éteint. Rouvrez l'app : elle propose de reprendre.</p></div>
 </div>
 </section>
