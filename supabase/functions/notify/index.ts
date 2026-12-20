@@ -39,6 +39,7 @@ async function api(path: string, init: RequestInit = {}) {
 const list = (ids: string[]) => `(${ids.map(id => `"${String(id).replace(/["\\]/g, '')}"`).join(',')})`;
 
 // Noms des sentiers, régions et zones cités par les événements, et noms des membres.
+// Un nom introuvable ne bloque pas l'envoi : le message reste utile sans lui.
 async function lookups(events: Event[]) {
   const want: Record<string, Set<string>> = { trails: new Set(), regions: new Set(), shapes: new Set() };
   for (const e of events) {
@@ -50,10 +51,15 @@ async function lookups(events: Event[]) {
   const names: Record<string, Record<string, any>> = { trails: {}, regions: {}, shapes: {} };
   for (const [store, ids] of Object.entries(want)) {
     if (!ids.size) continue;
-    const rows = await api(`records?select=id,data&store=eq.${store}&deleted=eq.false&id=in.${list([...ids])}`);
-    rows.forEach((r: { id: string; data: Record<string, any> }) => { names[store][r.id] = r.data; });
+    try {
+      const rows = await api(`records?select=id,data&store=eq.${store}&deleted=eq.false&id=in.${list([...ids])}`);
+      rows.forEach((r: { id: string; data: Record<string, any> }) => { names[store][r.id] = r.data; });
+    } catch (err) { console.error('Noms non lus', store, (err as Error).message); }
   }
-  const members = Object.fromEntries((await api('members?select=user_id,name')).map((m: { user_id: string; name: string }) => [m.user_id, m.name]));
+  let members: Record<string, string> = {};
+  try {
+    members = Object.fromEntries((await api('members?select=user_id,name')).map((m: { user_id: string; name: string }) => [m.user_id, m.name]));
+  } catch (err) { console.error('Membres non lus', (err as Error).message); }
   return { ...names, members };
 }
 

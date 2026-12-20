@@ -328,6 +328,9 @@ grant execute on function public.push_subscribe(jsonb, jsonb), public.push_unsub
 revoke all on function public.push_claim(integer) from authenticated;
 grant execute on function public.push_claim(integer) to service_role;
 grant select, delete on public.push_subs to service_role;
+-- La fonction lit aussi les noms des membres, sentiers et régions (le rôle de la clé secrète n'a pas ce droit d'office).
+grant usage on schema public to service_role;
+grant select on public.members, public.records to service_role;
 
 -- ---------- Réveil ----------
 -- Appelée chaque jour par GitHub (.github/workflows/reveil-base.yml) pour éviter la mise en pause.
