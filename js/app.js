@@ -21,6 +21,7 @@
     arrow: svg('<path d="M5 19 19 5M10 5h9v9"/>'),
     text: svg('<path d="M5 7V4.5h14V7M12 4.5V20M9 20h6"/>'),
     bridge: svg('<path d="M2.5 15.5h19M5 15.5v-2.5a7 7 0 0 1 14 0v2.5M9 15.5V11M15 15.5V11M12 15.5v-5"/><path d="M4 19h16"/>'),
+    parking: svg('<path d="M8.5 19.5V4.5h5.2a4.3 4.3 0 0 1 0 8.6H8.5" style="stroke-width:2.8"/>'),
     clock: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>'),
     hours: svg('<path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/>'),
     check: svg('<path d="M4 7l1.5 1.5L8 6M4 16l1.5 1.5L8 15M11 7.5h9M11 16.5h9"/>'),
@@ -117,7 +118,14 @@
     passerelle: { label: 'Passerelle / pont' }, panneau: { label: 'Panneau / balisage' },
     escalier: { label: 'Escalier / marches' }, barriere: { label: 'Barrière / garde-corps' },
     caillebotis: { label: 'Caillebotis / platelage' }, drainage: { label: 'Buse / drainage' },
-    mobilier: { label: 'Banc / table' }, abri: { label: 'Abri / refuge' }, autre: { label: 'Autre ouvrage' },
+    mobilier: { label: 'Banc / table' }, abri: { label: 'Abri / refuge' },
+    // Parking : pastille bleue et « P » blanc, comme le panneau routier, quel que soit son état.
+    parking: { label: 'Parking', color: '#1d5fbf', icon: 'parking' }, autre: { label: 'Autre ouvrage' },
+  };
+  // Couleur et pictogramme d'un ouvrage : ceux de son type s'il en a, sinon la couleur de son état.
+  const structLook = s => {
+    const t = STRUCT_TYPES[s.kind];
+    return { color: t?.color || (CONDITIONS[s.condition] || CONDITIONS.bon).color, icon: ICON[t?.icon] || ICON.bridge };
   };
   const CONDITIONS = {
     bon: { label: 'Bon', color: '#16a34a' },
@@ -718,14 +726,14 @@
   })[due.state];
 
   function structIcon(s, sel) {
-    const c = (CONDITIONS[s.condition] || CONDITIONS.bon).color;
+    const { color: c, icon } = structLook(s);
     const cls = ['pin', 'square'];
     if (needsInspection(s)) cls.push('late');
     if (s.condition === 'dangereux') cls.push('crit');
     if (sel) cls.push('sel');
     return L.divIcon({
       className: 'pin-wrap',
-      html: `<div class="${cls.join(' ')}" style="--c:${c}"><span>${ICON.bridge}</span>${lock(s)}</div>`,
+      html: `<div class="${cls.join(' ')}" style="--c:${c}"><span>${icon}</span>${lock(s)}</div>`,
       iconSize: [36, 36], iconAnchor: [18, 18], tooltipAnchor: [0, -20],
     });
   }
@@ -933,7 +941,7 @@
         const flag = { retard: '<span class="badge late">En retard</span>', jamais: '<span class="badge late">À inspecter</span>',
           bientot: '<span class="badge soon">Bientôt</span>' }[due.state] || '';
         return `<button class="item${s.id === selId ? ' sel' : ''}" data-kind="structure" data-id="${s.id}">
-          <span class="ico sq" style="--c:${c.color}">${ICON.bridge}</span>
+          <span class="ico sq" style="--c:${structLook(s).color}">${structLook(s).icon}</span>
           <span class="txt"><b>${lock(s)}${esc(structTitle(s))}</b><small><span class="dot" style="--c:${c.color}"></span>${c.label} · ${meta.join(' · ')}</small></span>
           ${flag}
         </button>`;
@@ -1223,7 +1231,7 @@
       const due = inspectionDue(s);
       if (!due.next) return;
       add(due.next, {
-        kind: 'structure', id: s.id, title: 'Inspection : ' + structTitle(s), color: (CONDITIONS[s.condition] || CONDITIONS.bon).color,
+        kind: 'structure', id: s.id, title: 'Inspection : ' + structTitle(s), color: structLook(s).color,
         done: false, late: due.state === 'retard', insp: true,
         sub: [STRUCT_TYPES[s.kind]?.label, CONDITIONS[s.condition]?.label].filter(Boolean).join(' · '), rank: 5,
       });
@@ -5097,7 +5105,7 @@
       title: 'À propos',
       html: `<div class="about">
         <img src="icons/logo.png" alt="" width="84" height="84">
-        <b class="about-name">VigiTrail</b>
+        <b class="about-name"><img class="wordmark" src="icons/wordmark.png" alt="VigiTrail" width="607" height="72"></b>
         <p>Cartographier des sentiers et suivre leur entretien.<br><small>Version ${About.VERSION}</small></p>
         <button type="button" class="about-npx" aria-label="NPIXELS : rejouer l'animation">${About.logo}</button>
         <p>© 2026 Benoit Jacoby · NPIXELS<br>Tous droits réservés.</p>
@@ -5447,12 +5455,27 @@
     state.checklists = new Map(checklists.map(c => [c.id, c]));
     state.rounds = new Map(rounds.map(r => [r.id, r]));
     planProfiles();
+    cleanStyleNotes().catch(err => console.warn('Notes non nettoyées', err));
+  }
+
+  // Anciens imports GPX/KML : une note faite seulement d'attributs d'affichage (« stroke=#249CF2 »…) est vidée.
+  // Une note avec un vrai texte n'est pas touchée. Le changement se synchronise comme une modification.
+  async function cleanStyleNotes() {
+    const now = Date.now();
+    for (const [store, map, field] of [['trails', state.trails, 'notes'], ['points', state.points, 'description']]) {
+      for (const r of [...map.values()]) {
+        if (!Geo.styleOnly(r[field])) continue;
+        const clean = { ...r, [field]: '', updated: now };
+        await DB.put(store, clean);
+        map.set(clean.id, clean);
+      }
+    }
   }
 
   async function init() {
     // Sur un réseau lent, l'ancienne page peut être servie avec le nouveau script : on recharge une seule fois.
     // À chaque version, tester ici l'élément le plus récent d'index.html.
-    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || typeof Annot === 'undefined' || !DB.patch || typeof Track === 'undefined' || !$('#btn-record') || typeof About === 'undefined' || !$('#btn-about') || typeof Near === 'undefined' || !$('#nearbar') || !$('#donebar') || !$('#btn-region') || !Geo.inPolygon || typeof Push === 'undefined' || !Sync.rpc) {
+    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || typeof Annot === 'undefined' || !DB.patch || typeof Track === 'undefined' || !$('#btn-record') || typeof About === 'undefined' || !$('#btn-about') || typeof Near === 'undefined' || !$('#nearbar') || !$('#donebar') || !$('#btn-region') || !Geo.inPolygon || !Geo.styleOnly || typeof Push === 'undefined' || !Sync.rpc) {
       if (!sessionStorage.getItem('jalon.reload')) { sessionStorage.setItem('jalon.reload', '1'); location.reload(); return; }
       toast('Mise à jour incomplète : rechargez la page avec un meilleur réseau.', 'error');
       return;

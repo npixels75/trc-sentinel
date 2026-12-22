@@ -1,12 +1,12 @@
 /* Service worker de VigiTrail : l'app s'ouvre sans réseau, et les tuiles de carte déjà vues restent en cache. */
-const VERSION = 'jalon-v49'; // identifiant interne conservé ; changer aussi VERSION dans js/about.js
+const VERSION = 'jalon-v50'; // identifiant interne conservé ; changer aussi VERSION dans js/about.js
 const TILE_CACHE = 'jalon-tiles';
 const MAX_TILES = 3000;
 const LEAFLET = 'https://unpkg.com/leaflet@1.9.4/dist/';
 const SHELL = [
   './', './index.html', './css/app.css', './js/app.js', './js/db.js', './js/sync.js', './js/geo.js', './js/voice.js', './js/relief.js', './js/annot.js', './js/track.js', './js/near.js', './js/push.js', './js/about.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
-  './icons/apple-touch-icon.png', './icons/logo.png', './icons/favicon-64.png',
+  './icons/apple-touch-icon.png', './icons/logo.png', './icons/favicon-64.png', './icons/wordmark.png',
   LEAFLET + 'leaflet.css', LEAFLET + 'leaflet.js', LEAFLET + 'images/layers.png', LEAFLET + 'images/layers-2x.png',
 ];
 const TILE_HOSTS = ['tile.opentopomap.org', 'tile.openstreetmap.org'];

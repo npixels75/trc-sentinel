@@ -76,9 +76,11 @@ body.map-soft .leaflet-tile-pane { filter: saturate(.8) sepia(.06) hue-rotate(20
   background: var(--panel-bg); border: var(--panel-border);
   border-radius: 999px; padding: 6px 18px 6px 6px; box-shadow: var(--shadow-sm);
 }
-.logo { width: 44px; height: 44px; border-radius: 50%; background: #163a22; display: block; object-fit: cover; flex: none; }
+.logo { width: 44px; height: 44px; display: block; object-fit: contain; flex: none; }
 .brand-txt { display: flex; flex-direction: column; line-height: 1.15; }
-.brand-txt b { font-size: 16px; font-weight: 800; letter-spacing: .03em; }
+/* Nom de l'app : image tirée du logo (police Conthrax, sous licence : jamais livrée comme police). */
+.brand-txt b { display: block; line-height: 0; padding: 2px 0 4px; }
+.wordmark { display: block; height: 13px; width: auto; }
 .brand-txt small { font-size: 12px; color: var(--muted); }
 
 .round-btn {
@@ -325,7 +327,7 @@ body.panel-open .dock { left: calc((var(--side-w) + 2 * var(--gap) + 100vw - 410
   .only-mobile { display: flex !important; }
   .brandbar { width: auto; right: calc(var(--gap) + 58px); padding-right: 8px; gap: 8px; }
   .sync-btn, .sync-now { width: 36px; height: 36px; }
-  .brand-txt b { font-size: 15px; }
+  .wordmark { height: 12px; }
   .leaflet-top.leaflet-right { top: calc(var(--gap) + 62px + var(--safe-t)); }
   .sidebar {
     top: auto; left: 0; right: 0; bottom: 0; width: auto; height: min(80%, 680px);
@@ -373,7 +375,6 @@ body.theme-sauge {
   --shadow-sm: 0 4px 14px rgba(45, 38, 20, .28);
 }
 body.theme-sauge.map-soft .leaflet-tile-pane { filter: saturate(.6) sepia(.25) contrast(.97); }
-body.theme-sauge .brand-txt b { font-family: ui-serif, "New York", Georgia, serif; font-weight: 600; letter-spacing: .06em; }
 body.theme-sauge .panel-head h2, body.theme-sauge .modal-card h3, body.theme-sauge .chart-head h3 { font-family: ui-serif, "New York", Georgia, serif; font-weight: 600; letter-spacing: .03em; }
 body.theme-sauge .section-title { letter-spacing: .14em; }
 body.theme-sauge input:focus, body.theme-sauge select:focus, body.theme-sauge textarea:focus { box-shadow: 0 0 0 3px var(--mint); }
@@ -398,7 +399,6 @@ body.theme-blason .item.sel { background: #fdf5e3; border-color: #f2a71b; }
 body.theme-blason .chip.on { background: #fdf5e3; border-color: #f2c66b; }
 body.theme-blason .stat .ic { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px #f2a71b; }
 body.theme-blason .stat.alert .ic { box-shadow: none; }
-body.theme-blason .brand-txt b { color: #163a22; }
 body.theme-blason .dock #btn-locate.on { color: #f2a71b; }
 body.theme-blason .leaflet-control-zoom a, body.theme-blason .leaflet-control-layers-toggle { border-color: #f2a71b !important; }
 body.theme-blason .round-btn { border-color: #f2a71b; }
@@ -595,7 +595,7 @@ body.theme-blason .dock { border-color: #f2a71b; }
 .report-bar { position: sticky; top: 0; z-index: 1; display: flex; gap: 8px; padding: calc(10px + var(--safe-t)) 14px 10px; background: var(--panel-bg); border-bottom: 1px solid var(--line); }
 .report-page { max-width: 860px; margin: 18px auto; padding: 34px 38px; background: #fff; color: #1a1a1a; box-shadow: var(--shadow); font-size: 13.5px; }
 .report-page header { display: flex; align-items: center; gap: 16px; border-bottom: 2px solid #1f4d36; padding-bottom: 14px; }
-.report-page header img { width: 60px; height: 60px; border-radius: 50%; }
+.report-page header img { width: 60px; height: 60px; object-fit: contain; }
 .report-page h1 { margin: 0; font-size: 23px; line-height: 1.2; }
 .report-page header p { margin: 4px 0 0; color: #555; }
 .report-page h2 { font-size: 16px; margin: 24px 0 8px; color: #1f4d36; break-after: avoid; }
@@ -828,8 +828,9 @@ body.tracking #btn-record { display: none !important; }
 .leaflet-container path.leaflet-interactive:focus { outline: none; }
 .brand-btn:focus-visible { outline: 3px solid var(--mint-2); outline-offset: 2px; }
 .about { display: flex; flex-direction: column; align-items: center; text-align: center; }
-.about img { border-radius: 50%; }
-.about-name { margin-top: 8px; font-size: 21px; font-weight: 800; letter-spacing: .03em; }
+.about img { width: 96px; height: 96px; object-fit: contain; }
+.about-name { margin-top: 12px; line-height: 0; }
+.about-name .wordmark { height: 24px; }
 .about small { color: var(--muted); font-size: 13px; }
 .about a { color: var(--brand); font-weight: 600; }
 /* Marges autour du logo : le carré arrive de l'extérieur et rebondit au-dessus des lettres. */

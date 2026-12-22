@@ -133,6 +133,21 @@ const Geo = (() => {
     return c ? c.textContent.trim() : '';
   };
   const stripHtml = s => s.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  // Description faite seulement d'attributs d'affichage (« stroke=#249CF2 », « timestamp=… »), ajoutés par
+  // certains outils de dessin à l'export : ce n'est pas une vraie note, on l'ignore.
+  const STYLE_KEYS = new Set(['name', 'title', 'desc', 'description', 'timestamp', 'time', 'id', 'stroke', 'stroke-opacity',
+    'stroke-width', 'fill', 'fill-opacity', 'marker-color', 'marker-size', 'marker-symbol', 'styleurl', 'color', 'opacity', 'width']);
+  const FREE_KEYS = new Set(['name', 'title', 'desc', 'description']);
+  function styleOnly(s) {
+    const t = String(s ?? '').trim();
+    if (!/^[a-z][\w-]*=/i.test(t)) return false;
+    const found = [...t.matchAll(/(?:^|\s)([a-z][\w-]*)=/gi)];
+    const parts = found.map((m, i) => ({ key: m[1].toLowerCase(), value: t.slice(m.index + m[0].length, found[i + 1]?.index ?? t.length).trim() }));
+    // Seuls les noms peuvent contenir des espaces : « stroke=#000 et la montée est raide » est une vraie note.
+    return parts.every(p => STYLE_KEYS.has(p.key) && (FREE_KEYS.has(p.key) || !/\s/.test(p.value)))
+      && parts.some(p => /^(stroke|fill|marker|timestamp)/.test(p.key));
+  }
+  const cleanDesc = s => (styleOnly(s) ? '' : s);
   const xmlEsc = s => String(s ?? '').replace(/[<>&'"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));
 
   function readPt(el) {
@@ -146,15 +161,15 @@ const Geo = (() => {
     const trails = [], points = [];
     byTag(doc, 'trk').forEach(trk => {
       const coords = byTag(trk, 'trkpt').map(readPt).filter(Boolean);
-      if (coords.length > 1) trails.push({ name: childText(trk, 'name'), notes: childText(trk, 'desc'), coords });
+      if (coords.length > 1) trails.push({ name: childText(trk, 'name'), notes: cleanDesc(childText(trk, 'desc')), coords });
     });
     byTag(doc, 'rte').forEach(rte => {
       const coords = byTag(rte, 'rtept').map(readPt).filter(Boolean);
-      if (coords.length > 1) trails.push({ name: childText(rte, 'name'), notes: childText(rte, 'desc'), coords });
+      if (coords.length > 1) trails.push({ name: childText(rte, 'name'), notes: cleanDesc(childText(rte, 'desc')), coords });
     });
     byTag(doc, 'wpt').forEach(w => {
       const c = readPt(w);
-      if (c) points.push({ lat: c[0], lng: c[1], name: childText(w, 'name'), desc: childText(w, 'desc') || childText(w, 'cmt'), type: childText(w, 'type') });
+      if (c) points.push({ lat: c[0], lng: c[1], name: childText(w, 'name'), desc: cleanDesc(childText(w, 'desc') || childText(w, 'cmt')), type: childText(w, 'type') });
     });
     return { trails, points };
   }
@@ -171,7 +186,7 @@ const Geo = (() => {
     const trails = [], points = [];
     byTag(doc, 'Placemark').forEach(pm => {
       const name = childText(pm, 'name');
-      const desc = stripHtml(childText(pm, 'description'));
+      const desc = cleanDesc(stripHtml(childText(pm, 'description')));
       byTag(pm, 'LineString').forEach(ls => {
         const coords = parseKMLCoords(byTag(ls, 'coordinates')[0]?.textContent);
         if (coords.length > 1) trails.push({ name, notes: desc, coords });
@@ -203,5 +218,5 @@ const Geo = (() => {
     return out.join('\n');
   }
 
-  return { dist, length, area, fmtArea, fmtLen, distToLine, nearestOnLine, inPolygon, centroid, simplify, parseGPX, parseKML, buildGPX, round6 };
+  return { dist, length, area, fmtArea, fmtLen, distToLine, nearestOnLine, inPolygon, centroid, simplify, parseGPX, parseKML, buildGPX, round6, styleOnly };
 })();

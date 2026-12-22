@@ -2,3 +2,6 @@
 .DS_Store
 manual/node_modules/
 manual/.tmp/
+
+# Sources de travail (police sous licence, fichier Illustrator) : jamais dans le dépôt public.
+assets/
