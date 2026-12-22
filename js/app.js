@@ -5106,7 +5106,7 @@
       html: `<div class="about">
         <img src="icons/logo.png" alt="" width="84" height="84">
         <b class="about-name"><img class="wordmark" src="icons/wordmark.png" alt="VigiTrail" width="607" height="72"></b>
-        <p>Cartographier des sentiers et suivre leur entretien.<br><small>Version ${About.VERSION}</small></p>
+        <p lang="en">Trail management &amp; alerts<br><small lang="fr">Version ${About.VERSION}</small></p>
         <button type="button" class="about-npx" aria-label="NPIXELS : rejouer l'animation">${About.logo}</button>
         <p>© 2026 Benoit Jacoby · NPIXELS<br>Tous droits réservés.</p>
         <p>${ext('https://www.npixels.be', 'www.npixels.be')}<br><a href="${mail}">npixels@protonmail.com</a></p>
