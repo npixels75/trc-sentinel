@@ -6,7 +6,7 @@ Les notifications arrivent même app fermée et écran verrouillé. Elles parten
 - termine un problème ou une tâche ;
 - crée une fermeture (sentiers, zone, secteur ou région).
 
-Chaque appareil choisit ce qu'il reçoit dans ⋯ › **Notifications**. Les fiches privées ne donnent jamais de notification.
+Chaque appareil choisit ce qu'il reçoit dans ⋯ › **Réglages › Notifications**. Les fiches privées ne donnent jamais de notification.
 
 ## Comment ça marche
 
@@ -51,8 +51,8 @@ La clé secrète du projet est fournie automatiquement à la fonction : il n'y a
 - **iPhone ou iPad** (iOS 16.4 ou plus récent) : l'app doit être installée.
   1. Dans Safari, touchez **Partager** › **Sur l'écran d'accueil**.
   2. Ouvrez VigiTrail depuis son icône.
-  3. Allez dans ⋯ › **Notifications**, activez, puis touchez **Autoriser**.
-- **Android ou ordinateur** : ⋯ › **Notifications**, activez, puis autorisez.
+  3. Allez dans ⋯ › **Réglages › Notifications**, activez, puis touchez **Autoriser**.
+- **Android ou ordinateur** : ⋯ › **Réglages › Notifications**, activez, puis autorisez.
 
 ## Vérifier
 

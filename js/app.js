@@ -1021,7 +1021,7 @@
       if (!arr.length) {
         list.innerHTML = state.trails.size
           ? '<div class="empty"><b>Aucun sentier ne correspond aux filtres.</b></div>'
-          : '<div class="empty"><b>Aucun sentier pour l\'instant.</b>Touchez « Sentier » (sous ＋ sur smartphone) pour tracer, ou importez un fichier GPX / KML depuis le menu ⋯.</div>';
+          : '<div class="empty"><b>Aucun sentier pour l\'instant.</b>Touchez « Sentier » (sous ＋ sur smartphone) pour tracer, ou importez un fichier GPX / KML (⋯ › Importer / exporter).</div>';
         return;
       }
       list.innerHTML = arr.map(t => {
@@ -4569,25 +4569,16 @@
     $('#btn-menu').addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; });
     document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target)) menu.hidden = true; });
     menu.addEventListener('click', e => {
-      const th = e.target.closest('[data-theme]');
-      if (th) { applyTheme(th.dataset.theme); return; }
       const b = e.target.closest('[data-act]');
       if (!b) return;
       menu.hidden = true;
       ({
-        'import': () => $('#file-import').click(),
-        'export-json': exportJSON,
-        'export-gpx': exportGPX,
-        'export-ics': exportICS,
-        'report': () => askReport(state.form?.kind === 'trail' ? state.form.id || '' : ''),
-        'storage': showStorage,
-        'near': showNearSettings,
-        'push': showPushSettings,
-        'regions': manageRegions,
-        'manual': () => {}, // lien ordinaire : le guide s'ouvre dans un nouvel onglet
-        'about': showAbout,
         'account': showAccount,
-        'wipe': wipeAll,
+        'report': () => askReport(state.form?.kind === 'trail' ? state.form.id || '' : ''),
+        'regions': manageRegions,
+        'files': showFiles,
+        'settings': showSettings,
+        'manual': () => {}, // lien ordinaire : le guide s'ouvre dans un nouvel onglet
       })[b.dataset.act]?.();
     });
     $('#file-import').addEventListener('change', async e => {
@@ -4617,18 +4608,80 @@
     });
   }
 
+  /* ================= Réglages, import et export ================= */
+  // Fenêtre faite de lignes à toucher. L'action part dans le geste même : le choix d'un fichier et le partage l'exigent.
+  const goRow = (go, title, sub = '', cls = '') => `<button type="button" class="go-row ${cls}" data-go="${go}"><span><b>${title}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><i aria-hidden="true">›</i></button>`;
+  const goGroup = (label, rows) => `<h4 class="go-label">${label}</h4><div class="go-group">${rows}</div>`;
+  function goModal(title, html, acts) {
+    modal({ title, html, buttons: [{ label: 'Fermer', cls: 'primary', value: null }] });
+    const m = $('#modal');
+    m.querySelector('.modal-card').scrollTop = 0; // le bouton « Fermer », en bas, vient de prendre le focus
+    m.querySelector('.modal-body').addEventListener('click', e => {
+      const go = e.target.closest('[data-go]')?.dataset.go;
+      if (!go) return;
+      m.querySelector('.modal-actions .primary').click();
+      acts[go]();
+    });
+  }
+
+  function showFiles() {
+    const last = Number(localStorage.getItem('jalon.lastBackup'));
+    goModal('Importer / exporter',
+      goGroup('Importer', goRow('import', 'Ouvrir un fichier', 'GPX, KML ou sauvegarde VigiTrail (.json)')) +
+      goGroup('Exporter',
+        goRow('json', 'Sauvegarde complète (.json)', `Toutes les fiches et les photos. Dernière : ${last ? fmtDate(last) : 'jamais'}`) +
+        goRow('gpx', 'Sentiers et points (.gpx)', 'Pour un GPS ou une autre app de carte') +
+        goRow('ics', 'Calendrier des travaux (.ics)', 'Pour l\'agenda du téléphone')),
+      { import: () => $('#file-import').click(), json: exportJSON, gpx: exportGPX, ics: exportICS });
+  }
+
+  // État de chaque réglage, montré sous son nom.
+  function pushState() {
+    const why = Push.blocker();
+    if (why === 'install') return 'App à installer sur l\'écran d\'accueil';
+    if (why === 'unsupported') return 'Non disponibles dans ce navigateur';
+    if (!Sync.session()) return 'Connexion nécessaire';
+    if (why === 'denied') return 'Refusées dans les réglages de l\'appareil';
+    return Push.settings().on ? 'Activées sur cet appareil' : 'Désactivées';
+  }
+  const accountRow = st => st.state === 'off'
+    ? goRow('account', 'Se connecter', 'Sans compte, les données restent sur cet appareil')
+    : goRow('account', 'Compte et synchronisation', syncText(st));
+  function showSettings() {
+    const near = Near.settings(), last = Number(localStorage.getItem('jalon.lastBackup'));
+    const cur = Object.keys(THEMES).find(k => document.body.classList.contains('theme-' + k)) || 'foret';
+    // Une fois le réglage refermé, retour ici, sauf si une autre fenêtre a pris le relais (connexion).
+    const back = fn => async () => { await fn(); if ($('#modal').hidden) showSettings(); };
+    goModal('Réglages',
+      goGroup('Compte', accountRow(Sync.status())) +
+      `<h4 class="go-label">Thème</h4><div class="theme-row" id="theme-row">${Object.entries(THEMES).map(([k, t]) =>
+        `<button type="button" data-theme="${k}" class="${k === cur ? 'on' : ''}" aria-pressed="${k === cur}"><span class="sw"><i style="background:${t.color}"></i><i style="background:${t.color2}"></i></span>${t.label}</button>`).join('')}</div>` +
+      goGroup('Alertes',
+        goRow('near', 'Alertes de proximité', near.on ? `Activées, à ${near.radius} m` : 'Désactivées') +
+        goRow('push', 'Notifications', pushState())) +
+      goGroup('Données et app',
+        goRow('storage', 'Stockage et sauvegarde', `Dernière sauvegarde : ${last ? fmtDate(last) : 'jamais'}`) +
+        goRow('about', 'À propos', `Version ${About.VERSION}`)) +
+      `<div class="go-group go-danger">${goRow('wipe', 'Tout effacer…', '', 'danger')}</div>`,
+      { account: showAccount, near: back(showNearSettings), push: back(showPushSettings), storage: back(showStorage), about: back(showAbout), wipe: wipeAll });
+    $('#theme-row').addEventListener('click', e => {
+      const th = e.target.closest('[data-theme]');
+      if (th) applyTheme(th.dataset.theme);
+    });
+  }
+
   /* ================= Thème ================= */
   const THEMES = {
-    foret: { label: 'Forêt', color: '#1f4d36' },
-    citron: { label: 'Citron', color: '#03160a' },
-    blason: { label: 'Blason', color: '#163a22' },
+    foret: { label: 'Forêt', color: '#1f4d36', color2: '#d6eed2' },
+    citron: { label: 'Citron', color: '#03160a', color2: '#b9cc2f' },
+    blason: { label: 'Blason', color: '#163a22', color2: '#f2a71b' },
   };
   function applyTheme(name) {
     if (name === 'sauge') name = 'citron'; // Citron remplace Sauge depuis la 0.53
     const t = THEMES[name] ? name : 'foret';
     Object.keys(THEMES).forEach(k => document.body.classList.toggle('theme-' + k, k === t && k !== 'foret'));
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEMES[t].color);
-    document.querySelectorAll('#theme-row [data-theme]').forEach(b => b.classList.toggle('on', b.dataset.theme === t));
+    document.querySelectorAll('#theme-row [data-theme]').forEach(b => { b.classList.toggle('on', b.dataset.theme === t); b.setAttribute('aria-pressed', b.dataset.theme === t); });
     localStorage.setItem('jalon.theme', t);
     renderChart();
   }
@@ -5124,7 +5177,7 @@
   function showAbout() {
     const mail = `mailto:npixels@protonmail.com?subject=${encodeURIComponent(`VigiTrail, version ${About.VERSION}`)}`;
     const ext = (href, text) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
-    modal({
+    const closed = modal({
       title: 'À propos',
       html: `<div class="about">
         <img src="icons/logo.png" alt="" width="84" height="84">
@@ -5141,6 +5194,7 @@
     const b = $('#modal .about-npx');
     b.addEventListener('click', () => About.play(b.firstChild));
     About.play(b.firstChild);
+    return closed;
   }
 
   async function showStorage() {
@@ -5203,7 +5257,9 @@
     b.setAttribute('aria-label', 'Synchronisation : ' + syncText(st));
     n.hidden = !st.pending || st.state === 'busy';
     n.textContent = st.pending > 99 ? '99+' : st.pending;
-    $('#menu-account').textContent = st.state === 'off' ? 'Se connecter' : 'Compte et synchronisation';
+    $('#menu-account').hidden = st.state !== 'off'; // connecté : le compte se trouve dans Réglages
+    const row = $('#modal [data-go="account"]');
+    if (row) row.outerHTML = accountRow(st);
   }
 
   async function syncNow() {
