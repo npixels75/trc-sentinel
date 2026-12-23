@@ -1177,7 +1177,8 @@
       const t = i / (n - 1);
       const cls = document.body.classList;
       if (cls.contains('theme-blason') && i === n - 1) return '#f2a71b'; // période en cours en orange balise
-      const [a, z] = cls.contains('theme-sauge') ? [[216, 202, 178], [69, 67, 47]]
+      if (cls.contains('theme-citron') && i === n - 1) return '#b9cc2f';
+      const [a, z] = cls.contains('theme-citron') ? [[211, 229, 216], [20, 71, 42]]
         : cls.contains('theme-blason') ? [[196, 216, 196], [22, 58, 34]]
         : [[176, 224, 166], [31, 77, 54]];
       return `rgb(${a.map((v, k) => Math.round(v + (z[k] - v) * t)).join(',')})`;
@@ -4619,10 +4620,11 @@
   /* ================= Thème ================= */
   const THEMES = {
     foret: { label: 'Forêt', color: '#1f4d36' },
-    sauge: { label: 'Sauge', color: '#45432f' },
+    citron: { label: 'Citron', color: '#03160a' },
     blason: { label: 'Blason', color: '#163a22' },
   };
   function applyTheme(name) {
+    if (name === 'sauge') name = 'citron'; // Citron remplace Sauge depuis la 0.53
     const t = THEMES[name] ? name : 'foret';
     Object.keys(THEMES).forEach(k => document.body.classList.toggle('theme-' + k, k === t && k !== 'foret'));
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEMES[t].color);

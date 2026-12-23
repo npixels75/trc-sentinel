@@ -356,29 +356,60 @@ body.panel-open .dock { left: calc((var(--side-w) + 2 * var(--gap) + 100vw - 410
   .dock button { width: 50px; padding: 0; }
 }
 
-/* ---------- Thème « Sauge » : lin, sable et olive ---------- */
-body.theme-sauge {
-  --ink: #3a3527;
-  --muted: #847a66;
-  --line: #ddd1bf;
-  --bg: #ece3d4;
-  --field: #fbf7f0;
-  --card: #fbf7f0;
-  --brand: #45432f;
-  --brand-2: #5f5d42;
-  --mint: #d8cab2;
-  --mint-2: #c6b598;
-  --soft: #f2eadd;
-  --panel-bg: #ece3d4;
-  --panel-border: 1.5px solid rgba(69, 67, 47, .5);
-  --shadow: 0 14px 40px rgba(45, 38, 20, .30), 0 2px 6px rgba(45, 38, 20, .12);
-  --shadow-sm: 0 4px 14px rgba(45, 38, 20, .28);
+/* ---------- Thème « Citron » : crème, menthe, noir-vert et vert citron ---------- */
+body.theme-citron {
+  --ink: #0b1a12;
+  --muted: #5a6353;
+  --line: #dfe0cd;
+  --bg: #f1f2e3;
+  --card: #ffffff;
+  --brand: #03160a;
+  --brand-2: #1d3a28;
+  --mint: #d3e5d8;
+  --mint-2: #b9cc2f;
+  --soft: #e9e9d6;
+  --lime: #b9cc2f;
+  --panel-bg: #f1f2e3;
+  --panel-border: 1.5px solid #fdfdf4;
+  --primary-bg: var(--lime);
+  --primary-fg: #03160a;
+  --period-on: #03160a;
+  --shadow: 0 14px 40px rgba(3, 22, 10, .30), 0 2px 6px rgba(3, 22, 10, .14);
+  --shadow-sm: 0 4px 14px rgba(3, 22, 10, .26);
 }
-body.theme-sauge.map-soft .leaflet-tile-pane { filter: saturate(.6) sepia(.25) contrast(.97); }
-body.theme-sauge .panel-head h2, body.theme-sauge .modal-card h3, body.theme-sauge .chart-head h3 { font-family: ui-serif, "New York", Georgia, serif; font-weight: 600; letter-spacing: .03em; }
-body.theme-sauge .section-title { letter-spacing: .14em; }
-body.theme-sauge input:focus, body.theme-sauge select:focus, body.theme-sauge textarea:focus { box-shadow: 0 0 0 3px var(--mint); }
-body.theme-sauge { --period-on: #45432f; }
+body.theme-citron.map-soft .leaflet-tile-pane { filter: saturate(.62) sepia(.1) contrast(.98); }
+/* Citron : toujours avec un texte foncé (le blanc y serait illisible). */
+body.theme-citron .btn.primary { background: var(--lime); border-color: var(--lime); color: var(--brand); }
+body.theme-citron .btn.primary:hover { background: #c7da3f; }
+body.theme-citron .cal-cell.sel { background: var(--brand); }
+body.theme-citron .cal-cell.today:not(.sel) { background-color: var(--lime); border-color: var(--lime); }
+body.theme-citron .progress i { background: var(--lime); }
+body.theme-citron .item.sel { background: #f7f9e0; border-color: var(--lime); }
+body.theme-citron .chip.on { background: var(--mint); border-color: #a9cbb3; }
+body.theme-citron .dock #btn-locate.on { color: var(--lime); }
+body.theme-citron .dock, body.theme-citron .dock-add { border-color: transparent; }
+body.theme-citron :is(input, select, textarea) { border-color: #d6d7c0; }
+body.theme-citron :is(input, select, textarea):focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--lime); }
+/* Chiffres clés : tuiles menthe, pictogramme foncé posé à même la tuile. */
+body.theme-citron .stat { background: var(--mint); border-color: transparent; }
+body.theme-citron .stat .ic { background: none; color: #14472a; }
+body.theme-citron .stat .ic .i { width: 22px; height: 22px; }
+body.theme-citron .stat small { color: #3f4c41; }
+body.theme-citron .stat.alert .ic { background: var(--danger); color: #fff; }
+body.theme-citron .stat.alert .ic .i { width: 17px; height: 17px; }
+body.theme-citron .brand-txt .rg-name.open { color: #126a32; } /* assez foncé sur le crème */
+body.theme-citron .chart-card { border-color: transparent; }
+body.theme-citron .period button { background: var(--soft); }
+body.theme-citron .period button.on { background: var(--period-on); }
+/* Dans les panneaux, boutons ronds blancs ; sur la carte, ronds sombres translucides. */
+body.theme-citron :is(.panel, .sidebar) .round-btn { background: #fff; color: var(--brand); }
+body.theme-citron :is(.menu-btn, .leaflet-control-zoom a, .leaflet-control-layers-toggle) {
+  background-color: rgba(3, 22, 10, .66) !important; border-color: rgba(255, 255, 255, .28) !important;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+@media (prefers-reduced-transparency: reduce) {
+  body.theme-citron :is(.menu-btn, .leaflet-control-zoom a, .leaflet-control-layers-toggle) { background-color: var(--brand) !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
 
 /* ---------- Thème « Blason » : couleurs du logo (vert sapin, orange balise, blanc) ---------- */
 body.theme-blason {
