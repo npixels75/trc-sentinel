@@ -28,7 +28,7 @@ L'app est hébergée par GitHub Pages en https. C'est nécessaire pour que le GP
   - sur Android, dans Chrome : menu ⋮, puis « Installer l'application ».
 - **Hors ligne** : une fois ouverte une première fois, l'app se lance sans réseau. Les zones de carte déjà affichées restent en cache, jusqu'à environ 3 000 tuiles.
 - **Données séparées** : celles de la version en ligne ne sont pas les mêmes que celles de `localhost`. Pour passer de l'une à l'autre, exportez la sauvegarde (.json) d'un côté et importez-la de l'autre.
-- **Mise à jour** : après un `git push`, rechargez l'app deux fois pour obtenir la nouvelle version.
+- **Mise à jour** : après un `git push` (avec un nouveau numéro de version dans `sw.js` et `js/about.js`), l'app installe la nouvelle version en entier à l'ouverture suivante, puis se recharge seule si rien n'est en cours. Si un fichier manque, l'ancienne version complète reste en service.
 
 ## Fonctions
 

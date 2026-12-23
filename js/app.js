@@ -5599,6 +5599,16 @@
 
   // Mode hors ligne / installation (uniquement en https ou sur localhost).
   if ('serviceWorker' in navigator && window.isSecureContext) {
+    // Une autre version vient de s'installer : recharger, si l'app vient de s'ouvrir et que rien n'est en cours.
+    // Sinon elle servira à la prochaine ouverture. Une seule fois par version.
+    navigator.serviceWorker.addEventListener('message', e => {
+      const v = e.data?.type === 'version' && e.data.version;
+      if (!v || v === 'jalon-v' + About.VERSION.split('.')[1] || sessionStorage.getItem('jalon.reloaded') === v) return;
+      const busy = state.form || state.mode || state.track || !$('#modal').hidden || !$('#report').hidden || Annot.isOpen();
+      if (busy || performance.now() > 20000) { toast('Nouvelle version prête : elle s\'ouvrira au prochain lancement.'); return; }
+      sessionStorage.setItem('jalon.reloaded', v);
+      location.reload();
+    });
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker non enregistré :', err));
     });
