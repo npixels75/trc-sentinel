@@ -487,6 +487,15 @@ body.theme-blason .dock { border-color: #f2a71b; }
 .insp-list p { margin: 4px 0 0; font-size: 13.5px; }
 .link-btn { margin-left: auto; border: 0; background: none; color: var(--muted); font-size: 14px; padding: 2px 6px; border-radius: 8px; }
 .link-btn:hover { background: var(--soft); color: var(--danger); }
+/* « Me guider » (parking) */
+.guide-box { border: 1.5px solid #b9cdec; background: #f3f7fd; border-radius: var(--r-lg); padding: 12px 14px; margin: 4px 0 16px; }
+.guide-box b { font-size: 15px; }
+.guide-links { display: flex; gap: 8px; margin: 10px 0 8px; }
+.guide-links .btn {
+  flex: 1 1 0; min-height: 44px; padding: 0 6px; display: flex; align-items: center; justify-content: center;
+  background: #1d5fbf; border-color: #1d5fbf; color: #fff; font-size: 13.5px; white-space: nowrap; text-decoration: none;
+}
+.guide-links .btn:hover { background: #174e9e; }
 .two-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .two-cols label { display: block; margin-bottom: 6px; }
 

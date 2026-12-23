@@ -3449,6 +3449,7 @@
       state.form.dirty = true;
       const el = $('#pos-text');
       if (el) el.textContent = fmtPos(s.lat, s.lng);
+      refreshGuide(s);
     });
     state.form.marker = marker;
     renderForm();
@@ -3457,6 +3458,22 @@
     renderList();
     if (!id) focusOn([s.lat, s.lng]);
   }
+
+  // « Me guider » : itinéraire en voiture vers un parking. La position n'est transmise qu'au moment de l'appui.
+  // Plans (Apple) n'a pas d'app sur Android : le bouton n'y est pas proposé.
+  const GUIDES = [
+    { label: 'Google Maps', url: ll => `https://www.google.com/maps/dir/?api=1&destination=${ll}&travelmode=driving` },
+    { label: 'Waze', url: ll => `https://waze.com/ul?ll=${ll}&navigate=yes` },
+    { label: 'Plans', url: ll => `https://maps.apple.com/?daddr=${ll}&dirflg=d`, skip: () => /Android/i.test(navigator.userAgent) },
+  ];
+  const guideLinks = s => GUIDES.filter(g => !g.skip?.()).map(g =>
+    `<a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(g.url(`${Number(s.lat).toFixed(6)},${Number(s.lng).toFixed(6)}`))}">${g.label}</a>`).join('');
+  const guideHTML = s => s.kind !== 'parking' ? '' : `
+        <div class="guide-box"><b>Me guider</b>
+          <div class="guide-links">${guideLinks(s)}</div>
+          <span class="hint">Itinéraire en voiture, avec du réseau.</span></div>`;
+  // Après un déplacement du marqueur, les liens suivent la nouvelle position.
+  const refreshGuide = s => { const el = $('#panel .guide-links'); if (el) el.innerHTML = guideLinks(s); };
 
   function structureFormHTML(f) {
     const s = f.data;
@@ -3472,7 +3489,7 @@
         <div class="field"><label for="f-skind">Type d'ouvrage</label>
           <select id="f-skind" data-field="kind">${Object.entries(STRUCT_TYPES).map(([k, v]) => `<option value="${k}" ${s.kind === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>
         <div class="field"><label for="f-sname">Nom ou repère</label>
-          <input type="text" id="f-sname" data-field="name" value="${esc(s.name)}" placeholder="Ex. : passerelle du moulin, panneau P12"></div>
+          <input type="text" id="f-sname" data-field="name" value="${esc(s.name)}" placeholder="Ex. : passerelle du moulin, panneau P12"></div>${guideHTML(s)}
         ${visibilityHTML(f)}
         <div class="field"><span class="label">État</span>${seg('condition', CONDITIONS, s.condition)}</div>
         <div class="field"><label for="f-strail">Sentier</label>
@@ -3706,6 +3723,7 @@
         f.marker.setLatLng(ll);
         f.dirty = true;
         $('#pos-text').textContent = fmtPos(f.data.lat, f.data.lng);
+        refreshGuide(f.data);
         focusOn(ll, Math.max(map.getZoom(), 16));
       });
     }
@@ -3826,7 +3844,10 @@
     if (f.kind === 'shape' && field === 'label') renderShapes();
   });
   panel.addEventListener('change', e => {
-    if (state.form?.kind === 'structure' && ['interval', 'everyN', 'everyUnit'].includes(e.target.dataset.field)) renderForm();
+    if (state.form?.kind === 'structure' && ['kind', 'interval', 'everyN', 'everyUnit'].includes(e.target.dataset.field)) {
+      if (e.target.dataset.field === 'kind') state.form.marker?.setIcon(structIcon(state.form.data, true));
+      renderForm();
+    }
     if (e.target.dataset.actFile === 'photos' && e.target.files?.length) {
       const form = state.form;
       const job = addPhotos([...e.target.files], e.target.dataset.stage);
