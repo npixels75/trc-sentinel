@@ -760,11 +760,54 @@
       m.on('click', e => {
         L.DomEvent.stopPropagation(e);
         if (modeClick(e.latlng)) return;
-        openStructure(s.id);
+        if (s.kind === 'parking') { openBubble(s.id); m.closeTooltip(); } else openStructure(s.id);
       });
+      // Le nom est déjà dans la bulle : pas d'étiquette en plus au survol.
+      m.on('tooltipopen', () => { if (bubble?.sid === s.id) m.closeTooltip(); });
       m.addTo(structGroup);
     });
+    refreshBubble();
   }
+
+  // Bulle d'un parking touché sur la carte : le guidage tout de suite, la fiche par « Détails ».
+  let bubble = null;
+  const bubbleHTML = s => `<b>${esc(structTitle(s))}</b>
+      <div class="guide-links">${guideLinks(s)}</div>
+      <button type="button" class="btn" data-act="bubble-details">Détails</button>`;
+  function openBubble(id) {
+    const s = state.structures.get(id), v = visibleBox();
+    if (!s) return;
+    const right = isMobile() ? 70 : 80; // boutons ronds de la carte
+    const dock = $('.dock').getBoundingClientRect();
+    if (dock.height) v.b = Math.min(v.b, dock.top);
+    const flat = window.innerHeight < 500, width = flat ? 290 : 200; // téléphone couché : boutons côte à côte
+    bubble = L.popup({
+      className: `park-bubble${flat ? ' flat' : ''}`, offset: [0, -12], minWidth: width, maxWidth: width,
+      autoPanPaddingTopLeft: [v.l + 12, v.t + 12],
+      autoPanPaddingBottomRight: [window.innerWidth - v.r + right, window.innerHeight - v.b + 12],
+    }).setLatLng([s.lat, s.lng]).setContent(bubbleHTML(s));
+    bubble.sid = id;
+    bubble.openOn(map);
+    bubble.options.autoPan = false; // la carte n'est décalée qu'à l'ouverture
+    bubble.getElement().querySelector('.leaflet-popup-close-button')?.setAttribute('aria-label', 'Fermer');
+    bubble.getElement().addEventListener('click', e => {
+      if (!e.target.closest('[data-act="bubble-details"]')) return;
+      map.closePopup();
+      openStructure(id);
+    });
+  }
+  // Après une synchronisation ou un filtre : la bulle suit son parking, ou se ferme avec lui.
+  function refreshBubble() {
+    if (!bubble) return;
+    const s = state.structures.get(bubble.sid);
+    if (!s || s.kind !== 'parking' || !structMatches(s)) { map.closePopup(); return; }
+    if (!bubble.getLatLng().equals([s.lat, s.lng])) bubble.setLatLng([s.lat, s.lng]);
+    const html = bubbleHTML(s);
+    if (bubble.getContent() !== html) bubble.setContent(html);
+  }
+  map.on('popupclose', () => { bubble = null; });
+  map.on('autopanstart', () => stopFollow()); // comme un déplacement à la main
+  structGroup.on('remove', () => map.closePopup());
 
   /* ================= Heures, projets, checklists : calculs ================= */
   const fmtDay = iso => iso ? fmtDate(Date.parse(iso + 'T12:00:00')) : '—';
@@ -1372,6 +1415,7 @@
   /* ================= Modes (placement / tracé / édition) ================= */
   function setMode(m) {
     state.mode = m;
+    if (m) map.closePopup();
     document.body.classList.toggle('has-mode', !!m);
     $('#map').classList.toggle('crosshair', m === 'place' || m === 'draw' || m === 'shape');
     if (m === 'draw' || m === 'shape') map.doubleClickZoom.disable(); else map.doubleClickZoom.enable();
@@ -2035,6 +2079,7 @@
 
   /* ================= Panneau ================= */
   function openPanel() {
+    map.closePopup();
     $('#panel').hidden = false;
     document.body.classList.add('panel-open');
     closeSidebar();

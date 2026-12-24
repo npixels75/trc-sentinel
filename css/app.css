@@ -536,6 +536,16 @@ body.theme-blason .dock { border-color: #f2a71b; }
   background: #1d5fbf; border-color: #1d5fbf; color: #fff; font-size: 13.5px; white-space: nowrap; text-decoration: none;
 }
 .guide-links .btn:hover { background: #174e9e; }
+/* Bulle d'un parking, sur la carte */
+.park-bubble .leaflet-popup-content-wrapper { background: var(--panel-bg); color: var(--ink); border: var(--panel-border); border-radius: var(--r-lg); padding: 0; box-shadow: var(--shadow); }
+.park-bubble .leaflet-popup-tip { background: var(--panel-bg); box-shadow: none; }
+.park-bubble .leaflet-popup-content { margin: 12px; font-size: 15px; line-height: 1.35; }
+.park-bubble b { display: block; padding-right: 30px; min-height: 24px; overflow-wrap: anywhere; }
+.park-bubble .guide-links .btn { color: #fff; }
+.park-bubble:not(.flat) .guide-links { flex-direction: column; }
+.park-bubble:not(.flat) .guide-links .btn { flex: none; font-size: 15px; }
+.park-bubble > * .btn[data-act] { width: 100%; min-height: 44px; }
+.park-bubble a.leaflet-popup-close-button { width: 44px; height: 44px; line-height: 42px; font-size: 22px; color: var(--muted); }
 .two-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .two-cols label { display: block; margin-bottom: 6px; }
 
