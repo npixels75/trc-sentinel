@@ -165,10 +165,10 @@
     setTimeout(() => el.remove(), kind === 'error' ? 5000 : 3000);
   }
 
-  function modal({ title, html, buttons }) {
+  function modal({ title, html, buttons, hideTitle }) { // hideTitle : titre lu par les lecteurs d'écran, pas affiché
     return new Promise(resolve => {
       const m = $('#modal');
-      m.innerHTML = `<div class="modal-card" role="dialog" aria-modal="true"><h3>${esc(title)}</h3>
+      m.innerHTML = `<div class="modal-card" role="dialog" aria-modal="true"><h3${hideTitle ? ' class="sr-only"' : ''}>${esc(title)}</h3>
         <div class="modal-body">${html || ''}</div><div class="modal-actions"></div></div>`;
       const act = m.querySelector('.modal-actions');
       const done = v => { m.hidden = true; m.innerHTML = ''; resolve(v); };
@@ -5220,17 +5220,17 @@
   }
 
   function showAbout() {
-    const mail = `mailto:npixels@protonmail.com?subject=${encodeURIComponent(`VigiTrail, version ${About.VERSION}`)}`;
+    const mail = `mailto:support@vigitrail.app?subject=${encodeURIComponent(`VigiTrail, version ${About.VERSION}`)}`;
     const ext = (href, text) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
     const closed = modal({
-      title: 'À propos',
+      title: 'À propos', hideTitle: true,
       html: `<div class="about">
         <img src="icons/logo.png" alt="" width="84" height="84">
         <b class="about-name"><img class="wordmark" src="icons/wordmark.png" alt="VigiTrail" width="607" height="72"></b>
         <p lang="en">Trail management &amp; alerts<br><small lang="fr">Version ${About.VERSION}</small></p>
         <button type="button" class="about-npx" aria-label="NPIXELS : rejouer l'animation">${About.logo}</button>
         <p>© 2026 Benoit Jacoby · NPIXELS<br>Tous droits réservés.</p>
-        <p>${ext('https://www.npixels.be', 'www.npixels.be')}<br><a href="${mail}">npixels@protonmail.com</a></p>
+        <p>${ext('https://www.npixels.be', 'www.npixels.be')}<br><a href="${mail}">support@vigitrail.app</a></p>
         <p class="about-credits">Cartes : © ${ext('https://www.openstreetmap.org/copyright', 'OpenStreetMap')}, SRTM, ${ext('https://opentopomap.org', 'OpenTopoMap')} (CC-BY-SA).
           Altitudes : ${ext('https://github.com/tilezen/joerd/blob/master/docs/attribution.md', 'Terrain Tiles')}. Affichage de la carte : ${ext('https://leafletjs.com', 'Leaflet')}.</p>
       </div>`,
