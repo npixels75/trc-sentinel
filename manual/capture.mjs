@@ -5,6 +5,7 @@ import puppeteer from 'puppeteer-core';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import http from 'node:http';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as demo from './demo.mjs';
 
@@ -13,6 +14,27 @@ const root = path.resolve(here, '..');
 const out = path.join(root, 'manuel/img');
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const ONLY = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',');
+const PART = process.argv.find((a) => a.startsWith('--part='))?.slice(7); // sortie partielle d'un groupe
+const shotsFile = path.join(here, 'shots.json');
+
+// Sans --only : tout le manuel, en quatre groupes lancés en même temps, puis réunis.
+const GROUPS = [
+  'pc-accueil,pc-calendrier,pc-rapport,tel-accueil,tel-ajouter,tel-menu,tel-liste,tel-reglages,tel-fichiers,tel-placer,tel-point-nouveau',
+  'tel-point-reduit,tel-point-fiche,tel-point-fiche-2,tel-point-fiche-3,tel-photo,tel-annoter,tel-sentier-reduit,tel-sentier-profil,tel-sentier-trace,pc-sentier,tel-ouvrage,tel-ouvrage-2,tel-parking',
+  'tel-projet,tel-checklist,tel-tournee,tel-dessin-outils,tel-dessin,tel-region,tel-regions-gerer,tel-sentier-pratiques,tel-contour,pc-par-region,tel-fermeture-carte,tel-fermetures-liste,tel-fermeture,tel-secteur-ferme',
+  'tel-fermeture-alerte,tel-alerte,tel-alertes-reglages,tel-notifications,tel-resolu,tel-connexion,tel-apropos,theme-foret,theme-citron,theme-blason,tel-parcours,tel-parcours-fin',
+];
+if (!ONLY) {
+  await fs.mkdir(path.join(here, '.tmp'), { recursive: true });
+  const parts = GROUPS.map((_, i) => path.join(here, '.tmp', `shots-${i}.json`));
+  const codes = await Promise.all(GROUPS.map((g, i) => new Promise((r) =>
+    spawn(process.execPath, [fileURLToPath(import.meta.url), `--only=${g}`, `--part=${parts[i]}`], { stdio: 'inherit' }).on('exit', r))));
+  if (codes.some(Boolean)) { console.error('Un groupe a échoué : relancer ses captures avec --only.'); process.exit(1); }
+  const all = {};
+  for (const p of parts) Object.assign(all, JSON.parse(await fs.readFile(p, 'utf8')));
+  await fs.writeFile(shotsFile, JSON.stringify(all, null, 1));
+  process.exit(0);
+}
 
 // Petit serveur local sur l'app. La synchronisation est coupée : aucune donnée ne part.
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
@@ -38,8 +60,7 @@ page.on('pageerror', (e) => console.warn('  [page]', e.message));
 if (process.env.DEBUG) page.on('console', (m) => console.log('  [console]', m.text()));
 const w = (ms) => new Promise((r) => setTimeout(r, ms));
 await fs.mkdir(out, { recursive: true });
-const shotsFile = path.join(here, 'shots.json');
-const shots = ONLY ? JSON.parse(await fs.readFile(shotsFile, 'utf8').catch(() => '{}')) : {};
+const shots = !PART ? JSON.parse(await fs.readFile(shotsFile, 'utf8').catch(() => '{}')) : {};
 
 // GPS simulé, réglages de départ (pas d'invitation à se connecter), vue de la carte.
 await page.evaluateOnNewDocument((view) => {
@@ -85,6 +106,13 @@ const go = async () => {
 };
 const click = async (sel) => { await ev((s) => { const e = document.querySelector(s); if (!e) throw new Error('absent : ' + s); e.click(); }, sel); await w(350); };
 const clickText = async (sel, text) => { await ev((s, t) => { const e = [...document.querySelectorAll(s)].find((x) => x.textContent.includes(t)); if (!e) throw new Error(`absent : ${s} « ${t} »`); e.click(); }, sel, text); await w(400); };
+
+// Réglages, puis l'une de ses lignes.
+const settings = async (row) => {
+  await click('#btn-menu');
+  await click('#menu [data-act="settings"]');
+  if (row) await click(`#modal [data-go="${row}"]`);
+};
 
 async function open(vp, { view = demo.CENTER, theme = 'foret' } = {}) {
   // Quitter d'abord la page en cours (une saisie ouverte demande confirmation).
@@ -195,11 +223,21 @@ if (want('tel-accueil', 'tel-ajouter', 'tel-menu', 'tel-liste')) {
   await shot('tel-ajouter', ['#btn-add-point', '#btn-draw', '#btn-record', '#btn-shape']);
   await click('#btn-add');
   await click('#btn-menu');
-  await shot('tel-menu', []);
+  await shot('tel-menu', ['#menu [data-act="account"]', '#menu [data-act="report"]', '#menu [data-act="regions"]', '#menu [data-act="files"]', '#menu [data-act="settings"]', '#menu [data-act="manual"]']);
   await page.keyboard.press('Escape'); await w(300);
   if (await ev(() => !document.querySelector('#menu').hidden)) await click('#btn-menu');
   await click('#btn-list');
   await shot('tel-liste', ['.stat', '#chart', '#calendar']);
+}
+
+if (want('tel-reglages', 'tel-fichiers')) {
+  await open(PHONE);
+  await settings();
+  await shot('tel-reglages', ['#modal [data-go="account"]', '#modal #theme-row', '#modal [data-go="near"]', '#modal [data-go="push"]', '#modal [data-go="storage"]', '#modal [data-go="about"]']);
+  await open(PHONE);
+  await click('#btn-menu');
+  await click('#menu [data-act="files"]');
+  await shot('tel-fichiers', ['#modal [data-go="import"]', '#modal [data-go="json"]', '#modal [data-go="gpx"]', '#modal [data-go="ics"]']);
 }
 
 /* ---------- Ouvrir un élément depuis la liste ---------- */
@@ -227,7 +265,7 @@ if (want('tel-placer', 'tel-point-nouveau')) {
     await shot('tel-point-nouveau', [['#panel .field', 'Type'], ['#panel .field', 'Titre']]);
   }
 }
-if (want('tel-point-reduit', 'tel-point-fiche', 'tel-point-fiche-2', 'tel-photo', 'tel-annoter')) {
+if (want('tel-point-reduit', 'tel-point-fiche', 'tel-point-fiche-2', 'tel-point-fiche-3', 'tel-photo', 'tel-annoter')) {
   await open(PHONE);
   await openItem('points', 'p-arbre');
   await shot('tel-point-reduit', ['#panel .panel-grab', '#panel .panel-head', '#panel .panel-peek', '[data-act="snap-full"]']);
@@ -278,6 +316,14 @@ if (want('tel-ouvrage', 'tel-ouvrage-2')) {
   await ev(() => document.querySelector('#panel .insp-box')?.scrollIntoView({ block: 'start' }));
   await w(400);
   await shot('tel-ouvrage-2', ['#panel .insp-head .due', '#panel #f-sint', '#panel [data-act="add-insp"]', '#panel [data-act="make-task"]', '#panel .insp-list']);
+}
+
+if (want('tel-parking')) {
+  await open(PHONE, { view: { lat: 50.1824, lng: 5.5648, z: 16 } });
+  const [x, y] = await ev(() => { const r = [...document.querySelectorAll('.pin.square')].find((e) => e.getAttribute('style').includes('#1d5fbf')).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+  await page.touchscreen.tap(x, y);
+  await w(900); await idle();
+  await shot('tel-parking', ['.park-bubble .guide-links', '.park-bubble [data-act="bubble-details"]', '.park-bubble .leaflet-popup-close-button']);
 }
 
 /* ---------- Projets et checklists ---------- */
@@ -384,9 +430,9 @@ if (want('tel-alerte', 'tel-alertes-reglages')) {
   await w(500);
   await ev(([la, ln]) => __geo.go(la - 0.00016, ln - 0.00002, 6, 10, 1.2), [p.lat, p.lng]);
   await w(800); await idle();
+  await page.waitForFunction(() => !document.querySelector('#toasts').textContent.trim(), { timeout: 8000 }).catch(() => {});
   await shot('tel-alerte', ['#nearbar .nb-txt', '#nearbar [data-near="open"]', '#nearbar [data-near="hide"]', '.near-pulse']);
-  await click('#btn-menu');
-  await click('#menu [data-act="near"]');
+  await settings('near');
   await shot('tel-alertes-reglages', ['#modal #n-on', '#modal #n-radius', ['#modal .field', 'Prévenir pour'], '#modal #n-sound']);
 }
 
@@ -394,8 +440,7 @@ if (want('tel-alerte', 'tel-alertes-reglages')) {
 if (want('tel-notifications')) {
   await open(PHONE);
   await ev(() => { Sync.session = () => ({ user: { email: 'demo@exemple.be' } }); Push.blocker = () => ''; });
-  await click('#btn-menu');
-  await click('#menu [data-act="push"]');
+  await settings('push');
   await w(300);
   await shot('tel-notifications', ['#modal label.check:has(#p-on)', ['#modal .field', 'Me prévenir'], ['#modal .modal-actions button', 'Enregistrer']]);
 }
@@ -425,7 +470,7 @@ if (want('tel-connexion', 'tel-apropos')) {
   await click('#btn-about');
   await shot('tel-apropos', []);
 }
-for (const theme of ['foret', 'sauge', 'blason']) {
+for (const theme of ['foret', 'citron', 'blason']) {
   if (!want(`theme-${theme}`)) continue;
   await open(PHONE, { theme });
   await openItem('points', 'p-erosion');
@@ -470,6 +515,6 @@ if (want('tel-parcours', 'tel-parcours-fin')) {
 }
 
 
-await fs.writeFile(shotsFile, JSON.stringify(shots, null, 1));
+await fs.writeFile(PART || shotsFile, JSON.stringify(shots, null, 1));
 await browser.close();
 server.close();

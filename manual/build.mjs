@@ -18,6 +18,7 @@ const npx = await logoSVG();
 let html = await fs.readFile(path.join(here, 'manuel.src.html'), 'utf8');
 html = html.replace('/*SHOTS*/{}', JSON.stringify(shots)).replaceAll('<!--DATE-->', date).replaceAll('<!--VERSION-->', version)
   .replaceAll('<!--NPX-->', npx)
+  .replace('<!--SHOTCOUNT-->', new Set([...html.matchAll(/data-shot="([^"]+)"/g)].map((m) => m[1])).size)
   .replace('/*NPXLOGO*/', await fs.readFile(path.join(here, 'npxlogo.js'), 'utf8'))
   .replace('<link rel="stylesheet" href="manuel.css" />', `<style>\n${await fs.readFile(path.join(here, 'manuel.css'), 'utf8')}</style>`);
 

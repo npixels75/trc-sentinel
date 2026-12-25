@@ -87,6 +87,7 @@ export const structures = [
     lat: at('t-belvedere', 0.3)[0], lng: at('t-belvedere', 0.3)[1], inspections: [{ id: 'i4', date: iso(-9), condition: 'surveiller', inspector: 'A. Dupont', notes: 'Une marche descellée.' }] }),
   S({ id: 's-banc', kind: 'mobilier', name: 'Banc du point de vue', condition: 'bon', interval: 0, trailId: 't-cretes',
     lat: at('t-cretes', 0.42)[0], lng: at('t-cretes', 0.42)[1], inspections: [] }),
+  S({ id: 's-parking', kind: 'parking', name: 'Parking du Moulin', condition: 'bon', interval: 0, trailId: 't-ourthe', lat: 50.1817, lng: 5.5640, inspections: [] }),
 ];
 
 export const shapes = [
@@ -94,7 +95,7 @@ export const shapes = [
     coords: [[50.1882, 5.5655], [50.1896, 5.5702], [50.1874, 5.5724], [50.1860, 5.5679]], ...base },
   { id: 'sh-deviation', kind: 'fleche', label: 'Déviation', color: '#dc2626', notes: '',
     coords: [[50.1886, 5.5795], [50.1900, 5.5822], [50.1888, 5.5858]], ...base },
-  { id: 'sh-parking', kind: 'texte', label: 'Parking', color: '#2563eb', notes: '', coords: [[50.1817, 5.5640]], ...base },
+  { id: 'sh-gue', kind: 'texte', label: 'Gué', color: '#2563eb', notes: '', coords: [[50.1795, 5.5690]], ...base },
 ];
 
 // Deux régions ; la première a deux secteurs.
