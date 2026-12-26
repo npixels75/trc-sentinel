@@ -4698,6 +4698,7 @@
     // Une fois le réglage refermé, retour ici, sauf si une autre fenêtre a pris le relais (connexion).
     const back = fn => async () => { await fn(); if ($('#modal').hidden) showSettings(); };
     goModal('Réglages',
+      (state.moved ? goGroup('Nouvelle adresse', goRow('moved', 'VigiTrail change d\'adresse', 'À faire sur cet appareil')) : '') +
       goGroup('Compte', accountRow(Sync.status())) +
       `<h4 class="go-label">Thème</h4><div class="theme-row" id="theme-row">${Object.entries(THEMES).map(([k, t]) =>
         `<button type="button" data-theme="${k}" class="${k === cur ? 'on' : ''}" aria-pressed="${k === cur}"><span class="sw"><i style="background:${t.color}"></i><i style="background:${t.color2}"></i></span>${t.label}</button>`).join('')}</div>` +
@@ -4708,7 +4709,7 @@
         goRow('storage', 'Stockage et sauvegarde', `Dernière sauvegarde : ${last ? fmtDate(last) : 'jamais'}`) +
         goRow('about', 'À propos', `Version ${About.VERSION}`)) +
       `<div class="go-group go-danger">${goRow('wipe', 'Tout effacer…', '', 'danger')}</div>`,
-      { account: showAccount, near: back(showNearSettings), push: back(showPushSettings), storage: back(showStorage), about: back(showAbout), wipe: wipeAll });
+      { moved: back(showMoved), account: showAccount, near: back(showNearSettings), push: back(showPushSettings), storage: back(showStorage), about: back(showAbout), wipe: wipeAll });
     $('#theme-row').addEventListener('click', e => {
       const th = e.target.closest('[data-theme]');
       if (th) applyTheme(th.dataset.theme);
@@ -5305,6 +5306,7 @@
     $('#menu-account').hidden = st.state !== 'off'; // connecté : le compte se trouve dans Réglages
     const row = $('#modal [data-go="account"]');
     if (row) row.outerHTML = accountRow(st);
+    paintMoved(st);
   }
 
   async function syncNow() {
@@ -5596,6 +5598,55 @@
     }
   }
 
+  /* ---------- Changement d'adresse ---------- */
+  // Une app installée à l'ancienne adresse continue de s'ouvrir, mais ne reçoit plus de mise à jour :
+  // elle l'annonce dès que la nouvelle adresse sert vraiment l'app.
+  const OLD_HOST = 'npixels75.github.io', NEW_URL = 'https://app.vigitrail.app/';
+  const inUse = () => !!(state.form || state.mode || state.track || !$('#modal').hidden || !$('#report').hidden || Annot.isOpen());
+  const allSent = st => ['ok', 'offline'].includes(st.state) && !st.pending;
+  function movedState(st) {
+    if (st.state === 'off') return 'Vous n\'êtes pas connecté : vos fiches sont seulement sur cet appareil. Connectez-vous ici d\'abord, ou faites une sauvegarde complète (⋯ › Importer / exporter).';
+    if (allSent(st)) return 'Tout est envoyé : vous pouvez changer.';
+    if (st.state === 'busy') return 'Synchronisation en cours…';
+    return `Pas encore synchronisé${st.pending ? ` : ${plural(st.pending, 'changement')} à envoyer` : ''}. Attendez avant de supprimer cette app (⋯ › Réglages › Compte).`;
+  }
+  function paintMoved(st) {
+    const el = $('#moved-state');
+    if (!el) return;
+    el.textContent = movedState(st);
+    el.classList.toggle('ok', allSent(st));
+  }
+  function showMoved() {
+    localStorage.setItem('jalon.moved', String(Date.now()));
+    const done = modal({
+      title: 'VigiTrail change d\'adresse',
+      html: `<p>Cette app s'ouvre encore, mais elle ne recevra plus de mises à jour.</p>
+        <p id="moved-state" class="moved-state" role="status"></p>
+        <ol>
+          <li>Ouvrez <b>app.vigitrail.app</b> dans <b>Safari</b> (iPhone) ou <b>Chrome</b> (Android).</li>
+          <li>Ajoutez-la à l'écran d'accueil, puis ouvrez-la depuis là.</li>
+          <li>Connectez-vous et vérifiez que vos fiches sont là. Réactivez les notifications.</li>
+          <li>Supprimez cette ancienne app en dernier.</li>
+        </ol>
+        <a class="btn primary moved-go" href="${NEW_URL}" target="_blank" rel="noopener">Ouvrir app.vigitrail.app</a>`,
+      buttons: [{ label: 'Plus tard', value: null }],
+    });
+    $('#modal .modal-card').scrollTop = 0; // le bouton du bas vient de prendre le focus
+    paintMoved(Sync.status());
+    return done;
+  }
+  async function checkMoved() {
+    if (location.hostname !== OLD_HOST || document.hidden) return;
+    if (!state.moved) {
+      try {
+        const res = await fetch(NEW_URL + 'sw.js', { cache: 'no-store' });
+        state.moved = res.ok && /'jalon-v\d+'/.test(await res.text());
+      } catch (_) { /* pas encore en service, ou pas de réseau */ }
+    }
+    // Pas pendant un travail en cours, et deux fois par jour au plus.
+    if (state.moved && !inUse() && Date.now() - Number(localStorage.getItem('jalon.moved')) > 12 * 3600e3) showMoved();
+  }
+
   async function init() {
     // Sur un réseau lent, l'ancienne page peut être servie avec le nouveau script : on recharge une seule fois.
     // À chaque version, tester ici l'élément le plus récent d'index.html.
@@ -5638,6 +5689,9 @@
     const ref = new URLSearchParams(location.search).get('open');
     if (ref) { history.replaceState(null, '', location.pathname); openRef(ref); }
     Push.refresh().catch(err => console.warn('Notifications : inscription non renouvelée', err));
+    checkMoved();
+    setInterval(checkMoved, 5 * 60000);
+    document.addEventListener('visibilitychange', checkMoved);
   }
 
   init();
@@ -5649,8 +5703,7 @@
     navigator.serviceWorker.addEventListener('message', e => {
       const v = e.data?.type === 'version' && e.data.version;
       if (!v || v === 'jalon-v' + About.VERSION.split('.')[1] || sessionStorage.getItem('jalon.reloaded') === v) return;
-      const busy = state.form || state.mode || state.track || !$('#modal').hidden || !$('#report').hidden || Annot.isOpen();
-      if (busy || performance.now() > 20000) { toast('Nouvelle version prête : elle s\'ouvrira au prochain lancement.'); return; }
+      if (inUse() || performance.now() > 20000) { toast('Nouvelle version prête : elle s\'ouvrira au prochain lancement.'); return; }
       sessionStorage.setItem('jalon.reloaded', v);
       location.reload();
     });
