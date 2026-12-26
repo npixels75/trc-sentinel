@@ -6,7 +6,7 @@
 import webpush from 'npm:web-push@3.6.7';
 
 const URL_BASE = Deno.env.get('SUPABASE_URL') ?? '';
-const APP = 'https://npixels75.github.io/trc-sentinel/';
+const APP = 'https://app.vigitrail.app/';
 // Clé publique VAPID : la même que dans js/push.js.
 const PUBLIC_KEY = 'BNQLSAKjYykpzau2HjNZD5VuPUNhSAED_3HXBZCun4YP26or0bojisDQBidBe-t6gL9H4wZXM9KnRXooSvWn3aw';
 

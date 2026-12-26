@@ -109,7 +109,7 @@ lancer.command  lanceur pour macOS
 
 ## Guide de l'utilisateur
 
-Le guide est en ligne à l'adresse `…/trc-sentinel/manuel/`. Pour le refaire après un changement de l'app (Node et Google Chrome nécessaires) :
+Le guide est en ligne à l'adresse `https://app.vigitrail.app/manuel/`. Pour le refaire après un changement de l'app (Node et Google Chrome nécessaires) :
 
 ```
 cd manual

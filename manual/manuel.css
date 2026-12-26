@@ -106,7 +106,7 @@ figure.shot .frame { position: relative; border-radius: 12px; overflow: hidden; 
 figure.shot.chrome .frame { padding-top: 30px; }
 figure.shot.chrome .frame::before { content: ''; position: absolute; top: 11px; left: 14px; width: 9px; height: 9px; border-radius: 50%;
   background: #ff5f57; box-shadow: 15px 0 #febc2e, 30px 0 #28c840; }
-figure.shot.chrome .frame::after { content: 'npixels75.github.io/trc-sentinel'; position: absolute; top: 7px; left: 50%; transform: translateX(-50%);
+figure.shot.chrome .frame::after { content: 'app.vigitrail.app'; position: absolute; top: 7px; left: 50%; transform: translateX(-50%);
   font: 500 10.5px/16px var(--mono); color: #7d8291; background: var(--night2); padding: 0 40px; border-radius: 5px; }
 figure.shot .inner { position: relative; }
 figure.shot img { display: block; width: 100%; height: auto; }
