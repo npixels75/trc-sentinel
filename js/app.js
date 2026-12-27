@@ -891,7 +891,15 @@
     });
   }
 
-  function pointMatches(p) {
+  // Problème ou tâche terminé depuis plus de 15 jours : retiré de la carte et de la liste, jamais effacé.
+  const DONE_KEPT = 15 * 86400000;
+  const isOldDone = p => isWork(p.type) && p.status === 'termine' && Date.now() - (p.doneAt || p.updated || 0) > DONE_KEPT;
+  // On le retrouve par la recherche, le filtre « Terminé » ou « Afficher » en bas de la liste.
+  const hidesOldDone = () => !state.showOldDone && !state.filters.q && state.filters.status === 'all';
+
+  const pointMatches = p => pointFits(p) && !(hidesOldDone() && isOldDone(p));
+
+  function pointFits(p) {
     const f = state.filters;
     if (!inRegion.place(p)) return false;
     if (!f.types.has(p.type)) return false;
@@ -1031,9 +1039,14 @@
     }
     if (state.tab === 'points') {
       const arr = [...state.points.values()].filter(pointMatches).sort(sortPoints);
+      // Ligne du bas : combien de terminés sont masqués, et de quoi les afficher ou les masquer à nouveau.
+      const old = !state.filters.q && state.filters.status === 'all' ? [...state.points.values()].filter(p => isOldDone(p) && pointFits(p)).length : 0;
+      const oldLine = old ? `<div class="old-done"><span>${state.showOldDone
+        ? `${plural(old, 'terminé')} depuis plus de 15 jours` : `${plural(old, 'terminé')} ${old > 1 ? 'masqués' : 'masqué'}`}</span>
+        <button type="button" class="btn" data-old-done>${state.showOldDone ? 'Masquer' : 'Afficher'}</button></div>` : '';
       if (!arr.length) {
-        list.innerHTML = state.points.size
-          ? '<div class="empty"><b>Aucun point ne correspond aux filtres.</b></div>'
+        list.innerHTML = old ? `<div class="empty"><b>Aucun point à afficher.</b>Les points terminés depuis plus de 15 jours sont masqués.</div>${oldLine}`
+          : state.points.size ? '<div class="empty"><b>Aucun point ne correspond aux filtres.</b></div>'
           : '<div class="empty"><b>Aucun point pour l\'instant.</b>Touchez « ＋ Point » puis la carte pour signaler un problème, une tâche ou une photo.</div>';
         return;
       }
@@ -1057,7 +1070,7 @@
           <span class="txt"><b>${lock(p)}${esc(p.title || t.label)}</b><small>${meta.join(' · ')}</small></span>
           ${work ? `<span class="badge ${p.status}">${STATUSES[p.status] || ''}</span>` : ''}
         </button>`;
-      }).join('');
+      }).join('') + oldLine;
     } else {
       const arr = [...state.trails.values()].filter(trailMatches)
         .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr'));
@@ -4569,6 +4582,12 @@
     });
 
     $('#list').addEventListener('click', e => {
+      if (e.target.closest('[data-old-done]')) {
+        state.showOldDone = !state.showOldDone;
+        renderPoints(); renderList();
+        $('#list [data-old-done]')?.focus({ preventScroll: true });
+        return;
+      }
       const it = e.target.closest('.item');
       if (!it || state.mode) return;
       closeSidebar();
@@ -5675,10 +5694,11 @@
     if (view && Number.isFinite(view.lat)) map.setView([view.lat, view.lng], view.z);
     else fitAll();
     renderAll();
-    // Une fermeture commence ou se termine : carte et listes suivent, sans attendre une autre action.
-    let activeKey = activeClosures().map(c => c.id).join();
+    // Une fermeture commence ou se termine, un point terminé passe les 15 jours : carte et listes suivent, sans attendre une autre action.
+    const timeKey = () => activeClosures().map(c => c.id).join() + '|' + [...state.points.values()].filter(isOldDone).length;
+    let activeKey = timeKey();
     setInterval(() => {
-      const k = activeClosures().map(c => c.id).join();
+      const k = timeKey();
       if (k !== activeKey && !state.mode) { activeKey = k; renderAll(); }
     }, 60000);
     applyTheme(localStorage.getItem('jalon.theme'));

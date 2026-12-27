@@ -196,6 +196,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand-2); backgr
 .badge.ferme { background: #fde4e1; color: var(--danger); }
 .empty { padding: 26px 16px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 18px; }
 .empty b { display: block; color: var(--ink); margin-bottom: 6px; }
+.old-done { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 4px 4px 12px; color: var(--muted); font-size: 13px; }
+.old-done .btn { flex: none; min-height: 44px; color: var(--ink); }
 
 /* ---------- Barre d'outils ---------- */
 .dock {
