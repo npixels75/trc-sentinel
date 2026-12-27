@@ -1,0 +1,72 @@
+# Équipe, rôles et invitations : mise en service
+
+Depuis la version 0.61, chaque compte a un rôle et des régions. Les comptes se créent dans l'app, par invitation.
+
+## Les rôles
+
+| Rôle | Ce qu'il fait |
+|---|---|
+| **Administrateur** | Tout, dans tout le réseau. Crée les régions, nomme les gestionnaires et règle les droits des rôles. |
+| **Gestionnaire** | Gère les fiches de ses régions et peut y inviter des équipiers. |
+| **Équipier** | Signale, fait avancer les tâches et contrôle les ouvrages dans ses régions. |
+
+- Tous les membres voient l'ensemble du réseau, sauf les fiches privées des autres.
+- Un administrateur change les droits des gestionnaires et des équipiers dans ⋯ › **Réglages › Droits des rôles**.
+- La base vérifie chaque changement reçu. Un changement refusé est signalé et la version partagée revient sur l'appareil.
+- Il reste toujours au moins un administrateur actif.
+
+## Mise en service (une seule fois)
+
+### 1. Faire une sauvegarde
+
+Faites une copie complète de la base avant de continuer.
+
+### 2. Mettre à jour la base
+
+1. Ouvrez Supabase › **SQL Editor**.
+2. Collez tout le contenu de `supabase/schema.sql`, puis cliquez sur **Run**.
+3. Regardez le tableau affiché à la fin : chaque membre déjà présent doit avoir le rôle `admin`.
+
+Le script peut être relancé sans risque : les rôles et les droits déjà réglés sont gardés.
+
+### 3. Créer la fonction `equipe`
+
+1. Ouvrez Supabase › **Edge Functions** › **Deploy a new function** › **Via Editor**.
+2. Nommez-la exactement `equipe`.
+3. Remplacez le code proposé par tout le contenu de `supabase/functions/equipe/index.ts`.
+4. Cliquez sur **Deploy function**.
+
+### 4. Désactiver la vérification JWT de la fonction
+
+Dans les réglages de la fonction `equipe`, désactivez **Verify JWT** (le libellé peut être « Enforce JWT verification »).
+
+C'est nécessaire, car une personne invitée n'a pas encore de compte quand elle ouvre son lien. La fonction vérifie elle-même le lien ou, pour supprimer un compte, que la demande vient d'un administrateur.
+
+Il n'y a aucun secret à ajouter : Supabase fournit la clé du projet à la fonction.
+
+### 5. Laisser les inscriptions fermées
+
+Dans **Authentication › Sign In / Providers**, « Allow new users to sign up » reste désactivé. Les invitations fonctionnent quand même.
+
+## Inviter une personne
+
+1. Dans l'app : ⋯ › **Réglages › Inviter une personne**.
+2. Indiquez le prénom, l'e-mail, le rôle et les régions, puis créez le lien.
+3. Envoyez ce lien à la personne, et à elle seule. Il sert une fois et reste valable 24 heures.
+4. La personne ouvre le lien et choisit son mot de passe. Son compte est créé à ce moment-là.
+
+Lien perdu ou expiré : ⋯ › **Réglages › Utilisateurs**, touchez le nom, puis créez un nouveau lien.
+
+## Départ ou mot de passe oublié
+
+Dans ⋯ › **Réglages › Utilisateurs**, touchez la personne :
+
+- **Mot de passe oublié** crée un lien pour en choisir un nouveau.
+- **Suspendre l'accès** coupe l'accès au réseau partagé tout de suite. Les fiches déjà présentes sur l'appareil de la personne y restent.
+- **Supprimer le compte** est définitif. Ses fiches partagées restent dans le réseau, sans son nom. Ses fiches privées ne seront plus visibles par personne.
+
+## En cas de problème
+
+- **« Équipe » n'apparaît pas dans les réglages** : le script de l'étape 2 n'a pas été lancé, ou l'app n'a pas encore synchronisé.
+- **Le lien d'invitation affiche une erreur dès l'ouverture** : vérifiez le nom exact de la fonction (`equipe`) et l'étape 4.
+- **Un compte créé à la main dans Supabase** n'est pas membre. Utilisez plutôt une invitation.

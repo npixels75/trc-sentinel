@@ -1,7 +1,8 @@
 -- VigiTrail : base partagée (Supabase).
 -- À coller dans Supabase > SQL Editor, puis « Run ». Peut être relancé sans risque.
--- Première installation : créer les comptes AVANT (Authentication > Users), ils deviennent membres.
--- Ensuite, un compte ajouté n'est jamais membre d'office : l'ajouter à la main dans public.members.
+-- Première installation : créer les comptes AVANT (Authentication > Users), ils deviennent administrateurs.
+-- Ensuite, les comptes se créent dans l'app, par invitation (voir supabase/EQUIPE.md). Un compte ajouté à la main
+-- dans Supabase n'est jamais membre d'office.
 
 begin;
 
@@ -19,10 +20,51 @@ on conflict (user_id) do nothing;
 
 create schema if not exists private;
 
--- Vrai si la personne connectée est membre. Hors du schéma public : non exposée par l'API.
+-- Rôle et régions de chacun. Les membres présents à la première installation de cette version deviennent administrateurs.
+alter table public.members
+  add column if not exists role          text,
+  add column if not exists regions       text[] not null default '{}',  -- régions (jamais des secteurs) ; vide pour un administrateur
+  add column if not exists suspended     timestamptz,                   -- accès coupé depuis
+  add column if not exists added_by      uuid references auth.users (id) on delete set null,
+  add column if not exists added_by_name text;                          -- vide : compte d'origine
+update public.members set role = 'admin' where role is null;
+alter table public.members alter column role set default 'equipier', alter column role set not null;
+alter table public.members drop constraint if exists members_role_check;
+alter table public.members add constraint members_role_check check (role in ('admin', 'gestionnaire', 'equipier', 'visiteur'));
+
+-- Vrai si la personne connectée est membre et que son accès n'est pas suspendu. Hors du schéma public : non exposée par l'API.
 create or replace function private.is_member() returns boolean
 language sql stable security definer set search_path = ''
-as $$ select exists (select 1 from public.members where user_id = (select auth.uid())) $$;
+as $$ select exists (select 1 from public.members where user_id = (select auth.uid()) and suspended is null) $$;
+
+-- Il reste toujours au moins un administrateur actif, quel que soit le chemin (app, SQL Editor, suppression du compte).
+create or replace function private.keep_admin() returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if old.role = 'admin' and old.suspended is null
+    and (tg_op = 'DELETE' or new.role <> 'admin' or new.suspended is not null) then
+    perform pg_advisory_xact_lock(727275);
+    if not exists (select 1 from public.members where role = 'admin' and suspended is null and user_id <> old.user_id) then
+      raise exception 'Il doit rester au moins un administrateur.';
+    end if;
+  end if;
+  return case when tg_op = 'DELETE' then old else new end;
+end $$;
+drop trigger if exists keep_admin on public.members;
+create trigger keep_admin before update or delete on public.members for each row execute function private.keep_admin();
+
+-- Droits de chaque rôle, modifiables dans l'app par un administrateur. L'administrateur a toujours tous les droits.
+create table if not exists private.roles (
+  role   text primary key check (role in ('gestionnaire', 'equipier', 'visiteur')),
+  rights text[] not null
+);
+alter table private.roles enable row level security;
+insert into private.roles (role, rights) values
+  ('gestionnaire', '{signaler,siens,tache,controle,etat,sentiers,ouvrages,fermetures,projets,dessins,suppr,secteurs,valider,rapport,export,import,inviter,retirer}'),
+  ('equipier', '{signaler,siens,tache,controle,etat,rapport}'),
+  ('visiteur', '{signaler}')
+on conflict (role) do nothing;
 
 -- ---------- Fiches ----------
 -- Une ligne par fiche (sentier, point, dessin…). « data » est la fiche telle que l'app la connaît.
@@ -230,57 +272,311 @@ begin
   return 'Version du ' || to_char(h.at at time zone 'Europe/Brussels', 'DD/MM/YYYY HH24:MI:SS') || ' annulée';
 end $$;
 
+-- ---------- Régions et droits sur une fiche ----------
+-- Tracé de chaque sentier, prêt pour un calcul de distance rapide. k corrige la largeur d'un degré de longitude.
+create table if not exists private.trail_geo (
+  id   text primary key,
+  k    double precision not null,
+  line path not null
+);
+alter table private.trail_geo enable row level security;
+
+create or replace function private.keep_trail_geo() returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  kx double precision;
+begin
+  delete from private.trail_geo where id = new.id;
+  if new.deleted then return null; end if;
+  begin
+    kx := cos(radians((new.data -> 'coords' -> 0 ->> 0)::double precision));
+    insert into private.trail_geo (id, k, line)
+    select new.id, kx, ('[' || string_agg('(' || (c.value ->> 1)::double precision * kx || ',' || (c.value ->> 0)::double precision || ')', ',' order by c.ordinality) || ']')::path
+    from jsonb_array_elements(new.data -> 'coords') with ordinality c;
+  exception when others then null; -- tracé inutilisable : ce sentier ne sert pas à situer les autres fiches
+  end;
+  return null;
+end $$;
+drop trigger if exists keep_trail_geo on public.records;
+create trigger keep_trail_geo after insert or update on public.records
+for each row when (new.store = 'trails') execute function private.keep_trail_geo();
+-- Première installation de cette version : sentiers déjà présents.
+insert into private.trail_geo (id, k, line)
+select r.id, cos(radians((r.data -> 'coords' -> 0 ->> 0)::double precision)),
+  (select ('[' || string_agg('(' || (c.value ->> 1)::double precision * cos(radians((r.data -> 'coords' -> 0 ->> 0)::double precision)) || ',' || (c.value ->> 0)::double precision || ')', ',' order by c.ordinality) || ']')::path
+   from jsonb_array_elements(r.data -> 'coords') with ordinality c)
+from public.records r
+where r.store = 'trails' and not r.deleted and not exists (select 1 from private.trail_geo g where g.id = r.id)
+  and jsonb_typeof(r.data -> 'coords') = 'array' and jsonb_typeof(r.data -> 'coords' -> 0 -> 0) = 'number'
+on conflict (id) do nothing;
+
+-- Région d'un secteur, ou la région elle-même. Vide si elle n'existe pas ou plus.
+create or replace function private.top_region(rid text) returns text
+language sql stable security definer set search_path = ''
+as $$
+  select coalesce(p.id, r.id) from public.records r
+  left join public.records p on p.store = 'regions' and p.id = r.data ->> 'parentId' and not p.deleted
+  where r.store = 'regions' and r.id = rid and not r.deleted
+$$;
+
+-- Région d'un point, d'un ouvrage ou d'un dessin, avec la même règle que l'app (placeRegion, js/app.js) :
+-- son sentier ; sinon le contour qui le contient ; sinon le sentier le plus proche, à 3 km au plus.
+create or replace function private.place_region(d jsonb, me uuid) returns text
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  rid text;
+  lat double precision;
+  lng double precision;
+begin
+  if coalesce(d ->> 'trailId', '') <> '' then
+    select t.data ->> 'regionId' into rid from public.records t
+    where t.store = 'trails' and t.id = d ->> 'trailId' and not t.deleted and (not t.private or t.owner = me);
+    if found then return private.top_region(rid); end if;
+  end if;
+  if jsonb_typeof(d -> 'coords') = 'array' then
+    select avg((c ->> 0)::double precision), avg((c ->> 1)::double precision) into lat, lng from jsonb_array_elements(d -> 'coords') c;
+  else
+    lat := (d ->> 'lat')::double precision;
+    lng := (d ->> 'lng')::double precision;
+  end if;
+  if lat is null or lng is null then return null; end if;
+  select r.id into rid from public.records r
+  where r.store = 'regions' and not r.deleted and case when jsonb_typeof(r.data -> 'outline') = 'array' then jsonb_array_length(r.data -> 'outline') >= 3 else false end
+    and (select ('(' || string_agg('(' || (c.value ->> 1) || ',' || (c.value ->> 0) || ')', ',' order by c.ordinality) || ')')::polygon
+         from jsonb_array_elements(r.data -> 'outline') with ordinality c) @> point(lng, lat)
+  order by (coalesce(r.data ->> 'parentId', '') = '') limit 1;
+  if found then return private.top_region(rid); end if;
+  select n.region into rid from (
+    select t.data ->> 'regionId' as region, (point(lng * g.k, lat) <-> g.line) * 111194.93 as far
+    from private.trail_geo g join public.records t on t.store = 'trails' and t.id = g.id
+    where not t.deleted and (not t.private or t.owner = me)
+    order by 2 limit 1
+  ) n where n.far < 3000;
+  return private.top_region(rid);
+end $$;
+
+-- Régions touchées par une fiche. Une case vide : une partie de la fiche n'a pas de région.
+create or replace function private.regions_of(st text, rid text, d jsonb, me uuid) returns text[]
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  list jsonb := case when st = 'checklists' then d -> 'targets' when st = 'rounds' then jsonb_build_array(d -> 'target') else d -> 'trailIds' end;
+  out_ text[];
+begin
+  if st = 'trails' then return array[private.top_region(d ->> 'regionId')];
+  elsif st in ('points', 'structures', 'shapes') then return array[private.place_region(d, me)];
+  elsif st = 'regions' then
+    return array[case when coalesce(d ->> 'parentId', '') = '' then rid else private.top_region(d ->> 'parentId') end];
+  elsif st = 'projects' then -- un projet est là où sont ses tâches
+    select array_agg(distinct private.place_region(p.data, me)) into out_ from public.records p
+    where p.store = 'points' and not p.deleted and not p.private and p.data ->> 'projectId' = rid;
+    return coalesce(out_, array[null::text]);
+  end if;
+  -- checklists, tournées et fermetures : leurs sentiers, plus les régions et la zone d'une fermeture
+  if jsonb_typeof(list) = 'array' then
+    select array_agg(distinct private.top_region(t.data ->> 'regionId')) into out_
+    from jsonb_array_elements_text(list) x
+    left join public.records t on t.store = 'trails' and t.id = x and not t.deleted and (not t.private or t.owner = me);
+  end if;
+  if st = 'closures' then
+    if jsonb_typeof(d -> 'regionIds') = 'array' then
+      out_ := out_ || (select array_agg(distinct private.top_region(x)) from jsonb_array_elements_text(d -> 'regionIds') x);
+    end if;
+    if coalesce(d ->> 'zoneId', '') <> '' then
+      out_ := out_ || (select array_agg(private.place_region(z.data, me)) from public.records z where z.store = 'shapes' and z.id = d ->> 'zoneId' and not z.deleted);
+    end if;
+  end if;
+  return case when coalesce(cardinality(out_), 0) = 0 then array[null::text] else out_ end;
+end $$;
+
+-- Ces régions sont-elles toutes dans les siennes ? Sans région : seulement pour l'auteur de la fiche.
+create or replace function private.in_scope(places text[], mine text[], author boolean) returns boolean
+language sql immutable set search_path = ''
+as $$
+  select not exists (select 1 from unnest(places) x where x is not null and x <> all (mine))
+    and (author or not exists (select 1 from unnest(places) x where x is null))
+$$;
+
+-- Photos et notes vocales d'une fiche après un changement limité : celles des autres restent toujours.
+create or replace function private.keep_files(old_ jsonb, new_ jsonb, me uuid) returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+  with o as (select x, n from jsonb_array_elements_text(case when jsonb_typeof(old_) = 'array' then old_ else '[]' end) with ordinality t (x, n)),
+       i as (select x, n from jsonb_array_elements_text(case when jsonb_typeof(new_) = 'array' then new_ else '[]' end) with ordinality t (x, n))
+  select coalesce(jsonb_agg(a.x order by a.g, a.n), '[]') from (
+    select 0 as g, o.x, o.n from o where o.x in (select i.x from i)
+      or exists (select 1 from public.records f where f.store = 'photos' and f.id = o.x and not f.deleted and f.owner is distinct from me)
+    union all select 1, i.x, i.n from i where i.x not in (select o.x from o)
+  ) a
+$$;
+
+-- Le membre w peut-il faire ce changement ? cur : fiche actuelle (vide si nouvelle), inc : version reçue.
+-- ok : accepté. full_edit : sans restriction ; sinon data ne reprend que les champs permis (état, heures…), le reste vient de cur.
+create or replace function private.check_change(w public.members, st text, rid text, cur public.records, inc jsonb, del boolean,
+  out ok boolean, out full_edit boolean, out data jsonb)
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  r       text[];
+  fresh   boolean := cur.id is null;
+  author  boolean := cur.id is null or coalesce(cur.owner = w.user_id, false);
+  parent  public.records;
+  level   record;
+  own     boolean;
+  keys    text[] := '{}';
+  k       text;
+begin
+  ok := false; full_edit := false; data := inc;
+  if w.role = 'admin' then ok := true; full_edit := true; return; end if;
+  select x.rights into r from private.roles x where x.role = w.role;
+  r := coalesce(r, '{}');
+
+  if st = 'photos' then -- une photo suit les droits de sa fiche ; chacun peut retirer les siennes
+    select * into parent from public.records p
+    where p.store in ('points', 'structures') and p.id = coalesce(cur.data, inc) ->> 'pointId' limit 1;
+    if parent.id is null then ok := del and not fresh and author; full_edit := ok; return; end if;
+    parent.deleted := false;
+    own := coalesce(parent.owner = w.user_id, false) and 'signaler' = any (r);
+    select * into level from private.check_change(w, parent.store, parent.id, parent, parent.data, false);
+    if fresh then ok := level.ok or own;
+    else ok := level.full_edit or (author and (level.ok or own));
+    end if;
+    if ok and not fresh and not del and inc ->> 'pointId' is distinct from cur.data ->> 'pointId' then ok := false; end if;
+    full_edit := ok;
+    return;
+  end if;
+
+  if not fresh then
+    if not private.in_scope(private.regions_of(st, rid, cur.data, w.user_id), w.regions, author) then return; end if;
+    -- Fiche supprimée par un gestionnaire : seul lui ou l'auteur peut la faire revenir.
+    if cur.deleted and not author and not 'suppr' = any (r) then return; end if;
+  end if;
+
+  if st = 'points' then
+    full_edit := case when fresh then 'signaler' = any (r) else (author and 'siens' = any (r)) or 'suppr' = any (r) end;
+    if 'tache' = any (r) and cur.data ->> 'type' in ('probleme', 'tache') then keys := '{status,doneAt,times,photoIds,afterIds,voiceIds}'; end if;
+    if 'projets' = any (r) then keys := keys || '{projectId}'::text[]; end if;
+  elsif st = 'trails' then
+    full_edit := 'sentiers' = any (r);
+    if 'etat' = any (r) then keys := '{status}'; end if;
+  elsif st = 'structures' then
+    full_edit := 'ouvrages' = any (r);
+    if 'controle' = any (r) then keys := '{inspections,condition,photoIds,voiceIds}'; end if;
+  elsif st = 'shapes' then -- une zone de fermeture se dessine depuis la fermeture
+    full_edit := 'dessins' = any (r) or ('fermetures' = any (r) and inc ->> 'category' is not distinct from 'fermeture'
+      and (fresh or cur.data ->> 'category' is not distinct from 'fermeture'));
+  elsif st in ('projects', 'checklists') then full_edit := 'projets' = any (r);
+  elsif st = 'rounds' then full_edit := 'controle' = any (r);
+  elsif st = 'closures' then full_edit := 'fermetures' = any (r);
+  elsif st = 'regions' then -- créer ou supprimer une région, ou changer un secteur en région : administrateurs seulement
+    full_edit := 'secteurs' = any (r) and case
+      when fresh then coalesce(inc ->> 'parentId', '') <> ''
+      when del then coalesce(cur.data ->> 'parentId', '') <> ''
+      else (coalesce(inc ->> 'parentId', '') = '') = (coalesce(cur.data ->> 'parentId', '') = '') end;
+  end if;
+
+  if del then
+    -- Lever une fermeture ou retirer un secteur fait partie du droit de le gérer. Le reste : ses fiches, ou « supprimer les fiches des autres ».
+    ok := case when st in ('closures', 'regions') then full_edit else 'suppr' = any (r) or (author and full_edit) end;
+    full_edit := ok;
+    return;
+  end if;
+  if full_edit then
+    ok := private.in_scope(private.regions_of(st, rid, inc, w.user_id), w.regions, author);
+    full_edit := ok;
+    return;
+  end if;
+  if fresh or cur.deleted or cardinality(keys) = 0 then return; end if;
+  data := (cur.data - keys) || jsonb_build_object('updated', inc -> 'updated');
+  foreach k in array keys loop
+    if k in ('photoIds', 'afterIds', 'voiceIds') then
+      if cur.data ? k or inc ? k then data := data || jsonb_build_object(k, private.keep_files(cur.data -> k, inc -> k, w.user_id)); end if;
+    elsif inc ? k then data := data || jsonb_build_object(k, inc -> k);
+    end if;
+  end loop;
+  ok := true;
+end $$;
+
 -- Envoi groupé. La version la plus récente gagne ; une version plus ancienne est ignorée.
 -- items : [{store, id, data, updated, deleted}].
 -- applied : fiche retenue. refused : fiche privée de quelqu'un d'autre, à retirer de l'appareil.
+-- denied : changement que les droits du membre ne permettent pas ; la version partagée repart vers les appareils.
+-- unknown : fiche refusée que la base ne connaît pas (création refusée) ; elle reste sur l'appareil, non partagée.
 -- held : suppression de trop. Un membre supprime au plus 20 fiches et 60 photos ou tournées par heure ; au-delà, la fiche
 -- reste, et repart vers les appareils (nouvelle révision).
 drop function if exists public.push_records(jsonb);
 create function public.push_records(items jsonb)
-returns table (r_store text, r_id text, applied boolean, refused boolean, held boolean)
+returns table (r_store text, r_id text, applied boolean, refused boolean, held boolean, denied boolean, unknown boolean)
 language plpgsql volatile security definer set search_path = ''
 as $$
+declare
+  w         public.members;
+  it        record;
+  cur       public.records;
+  verdict   record;
+  minor     boolean;
+  used_main  integer;
+  used_minor integer;
 begin
   if not private.is_member() then
     raise exception 'Accès réservé aux membres' using errcode = '42501';
   end if;
   perform pg_advisory_xact_lock(727274);
+  select * into w from public.members m where m.user_id = auth.uid();
   delete from private.history h where h.at < now() - interval '180 days';
-  return query
-  with incoming as (
-    select distinct on (i.store, i.id) i.store, i.id, i.data, coalesce(i.deleted, false) as deleted,
-      least(i.updated, (extract(epoch from now()) * 1000)::bigint + 300000) as updated,
-      exists (select 1 from public.records h where h.store = i.store and h.id = i.id
-        and h.private and h.owner is distinct from auth.uid()) as hidden
-    from jsonb_to_recordset(items) as i (store text, id text, data jsonb, updated bigint, deleted boolean)
-    order by i.store, i.id, i.updated desc
-  ), removals as ( -- suppressions qui auraient un effet, numérotées
-    select n.store, n.id, n.store in ('photos', 'rounds') as minor,
-      row_number() over (partition by n.store in ('photos', 'rounds') order by n.store, n.id) as rank
-    from incoming n join public.records c on c.store = n.store and c.id = n.id
-    where n.deleted and not n.hidden and not c.deleted and n.updated > c.updated
-  ), used as ( -- suppressions de ce membre depuis une heure
-    select count(*) filter (where h.store not in ('photos', 'rounds')) as main, count(*) filter (where h.store in ('photos', 'rounds')) as minor
-    from private.history h where h.by = auth.uid() and h.op = 'suppression' and h.at > now() - interval '1 hour'
-  ), excess as (
-    select x.store, x.id from removals x, used u
-    where case when x.minor then u.minor + x.rank > 60 else u.main + x.rank > 20 end
-  ), back as (
-    update public.records r set store = r.store from excess e where r.store = e.store and r.id = e.id
-  ), saved as (
-    insert into public.records as r (store, id, data, updated, deleted, rev)
-    select n.store, n.id, n.data, n.updated, n.deleted, 0 from incoming n
-    where not n.hidden and not exists (select 1 from excess e where e.store = n.store and e.id = n.id)
-    on conflict (store, id) do update
-      set data = coalesce(excluded.data, r.data), -- une suppression garde le dernier contenu connu
-          updated = excluded.updated,
-          deleted = excluded.deleted
-      where excluded.updated > r.updated
-    returning r.store, r.id
-  )
-  select n.store, n.id, s.id is not null, n.hidden, e.id is not null
-  from incoming n left join saved s on s.store = n.store and s.id = n.id
-    left join excess e on e.store = n.store and e.id = n.id;
+  -- Suppressions de ce membre depuis une heure.
+  select count(*) filter (where h.store not in ('photos', 'rounds')), count(*) filter (where h.store in ('photos', 'rounds'))
+  into used_main, used_minor
+  from private.history h where h.by = w.user_id and h.op = 'suppression' and h.at > now() - interval '1 hour';
+
+  -- Régions et sentiers d'abord, photos ensuite, et les sentiers ou régions supprimés à la fin :
+  -- la région de chaque fiche peut ainsi être retrouvée.
+  for it in
+    select x.* from (
+      select distinct on (i.store, i.id) i.store, i.id, i.data, coalesce(i.deleted, false) as deleted,
+        least(i.updated, (extract(epoch from now()) * 1000)::bigint + 300000) as updated
+      from jsonb_to_recordset(items) as i (store text, id text, data jsonb, updated bigint, deleted boolean)
+      order by i.store, i.id, i.updated desc
+    ) x
+    order by case when x.deleted then case x.store when 'trails' then 11 when 'regions' then 12 else 10 end
+      else case x.store when 'regions' then 0 when 'trails' then 1 when 'shapes' then 2 when 'rounds' then 5 when 'photos' then 6 else 3 end end, x.store, x.id
+  loop
+    r_store := it.store; r_id := it.id;
+    applied := false; refused := false; held := false; denied := false; unknown := false;
+    select * into cur from public.records r where r.store = it.store and r.id = it.id;
+    if cur.private and cur.owner is distinct from w.user_id then
+      refused := true;
+    elsif cur.id is not null and it.updated <= cur.updated then
+      null; -- version plus ancienne que celle de la base : ignorée
+    elsif cur.id is null and it.deleted and w.role <> 'admin' then
+      null; -- fiche jamais partagée : rien à supprimer
+    else
+      select * into verdict from private.check_change(w, it.store, it.id, cur, it.data, it.deleted);
+      minor := it.store in ('photos', 'rounds');
+      if not verdict.ok then
+        denied := true;
+        unknown := cur.id is null;
+      elsif it.deleted and cur.id is not null and not cur.deleted then
+        if minor then used_minor := used_minor + 1; else used_main := used_main + 1; end if;
+        held := case when minor then used_minor > 60 else used_main > 20 end;
+      end if;
+      if denied or held then
+        update public.records r set store = r.store where r.store = it.store and r.id = it.id;
+      else
+        insert into public.records as r (store, id, data, updated, deleted, rev)
+        values (it.store, it.id, verdict.data, it.updated, it.deleted, 0)
+        on conflict (store, id) do update
+          set data = coalesce(excluded.data, r.data), -- une suppression garde le dernier contenu connu
+              updated = excluded.updated,
+              deleted = excluded.deleted
+          where excluded.updated > r.updated;
+        applied := true;
+      end if;
+    end if;
+    return next;
+  end loop;
 end $$;
 
 -- Réception de tout ce qui a changé après la révision donnée.
@@ -315,7 +611,7 @@ alter table public.members enable row level security;
 alter table public.records enable row level security;
 
 revoke all on public.members, public.records from anon, authenticated;
-grant select on public.members to authenticated;
+grant select (user_id, name) on public.members to authenticated; -- rôle, régions et parrain : par les fonctions « team_ » seulement
 grant select on public.records to authenticated;
 
 revoke all on schema private from public, anon;
@@ -334,6 +630,337 @@ create policy records_read on public.records for select to authenticated
   using ((select private.is_member()) and (not private or owner = (select auth.uid())));
 drop policy if exists records_add on public.records;
 drop policy if exists records_edit on public.records;
+
+-- ---------- Équipe ----------
+-- Mes droits, relus par l'app à chaque synchronisation. Vide si le compte n'est pas membre.
+create or replace function public.my_access() returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+  select case when m.suspended is not null then jsonb_build_object('suspended', true)
+    else jsonb_build_object('role', m.role, 'name', m.name, 'regions', to_jsonb(m.regions),
+      'rights', case when m.role = 'admin' then '[]'::jsonb else coalesce((select to_jsonb(r.rights) from private.roles r where r.role = m.role), '[]') end) end
+  from public.members m where m.user_id = auth.uid()
+$$;
+
+-- Journal des changements d'équipe, lisible depuis SQL Editor : select * from private.team_log order by id desc;
+create table if not exists private.team_log (
+  id     bigint generated always as identity primary key,
+  at     timestamptz not null default now(),
+  by     text,
+  action text not null,
+  target text,
+  detail text
+);
+alter table private.team_log enable row level security;
+create or replace function private.log_team(action_ text, target_ text, detail_ text default null, by_ uuid default auth.uid()) returns void
+language sql volatile security definer set search_path = ''
+as $$ insert into private.team_log (by, action, target, detail) values ((select name from public.members where user_id = by_), action_, target_, detail_) $$;
+
+-- Invitations et liens « mot de passe oublié ». Seule l'empreinte du lien est gardée, jamais le lien lui-même.
+create table if not exists private.invites (
+  id      uuid primary key default gen_random_uuid(),
+  hash    text unique,       -- vide une fois le lien utilisé
+  kind    text not null check (kind in ('invite', 'reset')),
+  user_id uuid references auth.users (id) on delete cascade, -- compte concerné par un « mot de passe oublié »
+  email   text not null,
+  name    text not null,
+  role    text not null,
+  regions text[] not null default '{}',
+  inviter uuid references auth.users (id) on delete cascade,
+  inviter_name text,
+  created timestamptz not null default now(),
+  expires timestamptz not null,
+  claimed timestamptz        -- utilisation en cours
+);
+alter table private.invites enable row level security;
+revoke all on private.roles, private.trail_geo, private.team_log, private.invites from public, anon, authenticated;
+
+create or replace function private.has_right(who uuid, right_ text) returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select exists (select 1 from public.members m left join private.roles r on r.role = m.role
+    where m.user_id = who and m.suspended is null and (m.role = 'admin' or right_ = any (r.rights)))
+$$;
+create or replace function private.is_admin(who uuid) returns boolean
+language sql stable security definer set search_path = ''
+as $$ select exists (select 1 from public.members where user_id = who and role = 'admin' and suspended is null) $$;
+
+-- Vérifie un rôle et ses régions avant de les donner. Personne ne donne plus que ce qu'il a.
+create or replace function private.check_grant(who uuid, role_ text, regions_ text[]) returns text
+language plpgsql stable security definer set search_path = ''
+as $$
+begin
+  if not private.has_right(who, 'inviter') then return 'Vos droits ne permettent pas d''inviter.'; end if;
+  if role_ is null or role_ not in ('admin', 'gestionnaire', 'equipier') then return 'Rôle inconnu.'; end if;
+  if role_ = 'admin' then
+    return case when private.is_admin(who) then null else 'Seul un administrateur peut donner ce rôle.' end;
+  end if;
+  if coalesce(cardinality(regions_), 0) = 0 then return 'Choisissez au moins une région.'; end if;
+  if exists (select 1 from unnest(regions_) x where private.top_region(x) is distinct from x) then return 'Cette région n''existe plus.'; end if;
+  if private.is_admin(who) then return null; end if;
+  if role_ <> 'equipier' then return 'Seul un administrateur peut donner ce rôle.'; end if;
+  if not regions_ <@ (select regions from public.members where user_id = who) then return 'Vous pouvez inviter seulement dans vos régions.'; end if;
+  return null;
+end $$;
+
+-- Crée un lien pour cette invitation : 244 bits au hasard, valable 24 heures. L'ancien lien ne marche plus.
+create or replace function private.new_link(invite uuid) returns jsonb
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  token text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
+  until timestamptz := now() + interval '24 hours';
+begin
+  update private.invites set hash = encode(sha256(convert_to(token, 'UTF8')), 'hex'), expires = until, claimed = null where id = invite;
+  return jsonb_build_object('id', invite, 'token', token, 'expires', (extract(epoch from until) * 1000)::bigint);
+end $$;
+
+create or replace function public.team_invite(name_ text, email_ text, role_ text, regions_ text[]) returns jsonb
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  me uuid := auth.uid();
+  mail text := lower(trim(email_));
+  nom text := trim(name_);
+  regs text[] := case when role_ = 'admin' then '{}'::text[] else (select array_agg(distinct x) from unnest(regions_) x) end;
+  why text := private.check_grant(me, role_, regs);
+  new_id uuid;
+begin
+  if why is not null then raise exception '%', why; end if;
+  if nom is null or length(nom) not between 1 and 80 then raise exception 'Indiquez un prénom.'; end if;
+  if mail is null or length(mail) > 200 or mail !~ '^[^@[:space:]<>"]+@[^@[:space:]<>"]+[.][^@[:space:]<>"]+$' then raise exception 'Adresse e-mail non valable.'; end if;
+  if exists (select 1 from auth.users u join public.members m on m.user_id = u.id where lower(u.email) = mail) then
+    raise exception 'Cette adresse a déjà un compte.';
+  end if;
+  if exists (select 1 from private.invites i where i.kind = 'invite' and i.email = mail) then
+    raise exception 'Cette adresse est déjà invitée : créez un nouveau lien depuis la liste des utilisateurs.';
+  end if;
+  if (select count(*) from private.invites i where i.inviter = me) >= 50 then raise exception 'Trop d''invitations en attente.'; end if;
+  insert into private.invites (kind, email, name, role, regions, inviter, inviter_name, expires)
+  values ('invite', mail, nom, role_, coalesce(regs, '{}'), me, (select name from public.members where user_id = me), now())
+  returning id into new_id;
+  perform private.log_team('invitation', nom, role_);
+  return private.new_link(new_id);
+end $$;
+
+-- Nouveau lien ou annulation : par un administrateur, ou par la personne qui a invité.
+create or replace function private.my_invite(id_ uuid) returns private.invites
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  i private.invites;
+begin
+  select * into i from private.invites x where x.id = id_ and x.kind = 'invite'
+    and (private.is_admin(auth.uid()) or (x.inviter = auth.uid() and private.has_right(auth.uid(), 'inviter')));
+  if i.id is null then raise exception 'Invitation introuvable.'; end if;
+  return i;
+end $$;
+create or replace function public.team_invite_again(id_ uuid) returns jsonb
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  i private.invites := private.my_invite(id_);
+  why text := private.check_grant(auth.uid(), i.role, i.regions);
+begin
+  if why is not null then raise exception '%', why; end if;
+  update private.invites set inviter = auth.uid(), inviter_name = (select name from public.members where user_id = auth.uid()) where id = i.id;
+  perform private.log_team('nouveau lien', i.name);
+  return private.new_link(i.id);
+end $$;
+create or replace function public.team_invite_cancel(id_ uuid) returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  i private.invites := private.my_invite(id_);
+begin
+  delete from private.invites where id = i.id;
+  perform private.log_team('invitation annulée', i.name);
+end $$;
+
+-- Un gestionnaire agit sur un équipier seulement si toutes ses régions sont aussi les siennes.
+create or replace function private.under_me(who public.members) returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select who.role = 'equipier' and cardinality(who.regions) > 0
+    and exists (select 1 from public.members m where m.user_id = auth.uid() and m.role = 'gestionnaire' and m.suspended is null and who.regions <@ m.regions)
+$$;
+
+-- Administrateur : tout le monde. Gestionnaire : les équipiers de ses régions et ses propres invitations.
+create or replace function public.team_list() returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  me public.members;
+  adm boolean := private.is_admin(auth.uid());
+begin
+  select * into me from public.members m where m.user_id = auth.uid() and m.suspended is null;
+  if not (adm or (me.role = 'gestionnaire' and (private.has_right(me.user_id, 'inviter') or private.has_right(me.user_id, 'retirer')))) then
+    raise exception 'Vos droits ne permettent pas de voir les utilisateurs.' using errcode = '42501';
+  end if;
+  return jsonb_build_object(
+    'users', (select coalesce(jsonb_agg(jsonb_build_object('id', m.user_id, 'name', m.name, 'email', u.email, 'role', m.role, 'regions', to_jsonb(m.regions),
+        'suspended', m.suspended is not null, 'by', m.added_by_name, 'created', (extract(epoch from m.created) * 1000)::bigint,
+        'suspendable', m.user_id <> me.user_id and (adm or (private.has_right(me.user_id, 'retirer') and private.under_me(m)))) order by m.name), '[]')
+      from public.members m join auth.users u on u.id = m.user_id
+      where adm or (m.role = 'equipier' and m.regions && me.regions)),
+    'invites', (select coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'name', i.name, 'email', i.email, 'role', i.role, 'regions', to_jsonb(i.regions),
+        'by', i.inviter_name, 'created', (extract(epoch from i.created) * 1000)::bigint, 'expires', (extract(epoch from i.expires) * 1000)::bigint) order by i.name), '[]')
+      from private.invites i where i.kind = 'invite' and (adm or i.inviter = me.user_id)));
+end $$;
+
+-- Prénom, rôle et régions d'une personne : administrateurs seulement. Personne ne change son propre rôle.
+create or replace function public.team_update(user_ uuid, name_ text, role_ text, regions_ text[]) returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  cur public.members;
+  regs text[] := case when role_ = 'admin' then '{}'::text[] else (select coalesce(array_agg(distinct x), '{}') from unnest(regions_) x) end;
+  why text;
+begin
+  if not private.is_admin(auth.uid()) then raise exception 'Réservé aux administrateurs.' using errcode = '42501'; end if;
+  select * into cur from public.members where user_id = user_;
+  if cur.user_id is null then raise exception 'Utilisateur introuvable.'; end if;
+  if length(trim(coalesce(name_, ''))) not between 1 and 80 then raise exception 'Indiquez un prénom.'; end if;
+  if user_ = auth.uid() and role_ is distinct from cur.role then raise exception 'Vous ne pouvez pas changer votre propre rôle.'; end if;
+  why := private.check_grant(auth.uid(), role_, regs);
+  if why is not null then raise exception '%', why; end if;
+  update public.members set name = trim(name_), role = role_, regions = regs where user_id = user_;
+  if role_ is distinct from cur.role or regs is distinct from cur.regions then perform private.log_team('rôle ou régions', trim(name_), cur.role || ' -> ' || role_); end if;
+end $$;
+
+-- Suspendre coupe l'accès aux données tout de suite, même si la personne est connectée. Ses fiches restent.
+create or replace function public.team_suspend(user_ uuid, on_ boolean) returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  who public.members;
+begin
+  select * into who from public.members where user_id = user_;
+  if user_ = auth.uid() then raise exception 'Vous ne pouvez pas suspendre votre propre accès.'; end if;
+  if who.user_id is null or not (private.is_admin(auth.uid()) or (private.has_right(auth.uid(), 'retirer') and private.under_me(who))) then
+    raise exception 'Vos droits ne permettent pas de suspendre cette personne.' using errcode = '42501';
+  end if;
+  update public.members set suspended = case when on_ then coalesce(suspended, now()) end where user_id = user_;
+  if on_ then delete from public.push_subs where user_id = user_; end if;
+  perform private.log_team(case when on_ then 'suspension' else 'accès rétabli' end, who.name);
+end $$;
+
+create or replace function public.team_reset(user_ uuid) returns jsonb
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  who public.members;
+  new_id uuid;
+begin
+  if not private.is_admin(auth.uid()) then raise exception 'Réservé aux administrateurs.' using errcode = '42501'; end if;
+  select * into who from public.members where user_id = user_;
+  if who.user_id is null then raise exception 'Utilisateur introuvable.'; end if;
+  delete from private.invites where kind = 'reset' and user_id = user_;
+  insert into private.invites (kind, user_id, email, name, role, inviter, inviter_name, expires)
+  values ('reset', user_, (select email from auth.users where id = user_), who.name, who.role, auth.uid(), (select name from public.members where user_id = auth.uid()), now())
+  returning id into new_id;
+  perform private.log_team('lien mot de passe', who.name);
+  return private.new_link(new_id);
+end $$;
+
+-- Appelée par la fonction « equipe » avec la session de l'administrateur, juste avant de supprimer le compte.
+create or replace function public.team_delete_check(user_ uuid) returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  who public.members;
+begin
+  if not private.is_admin(auth.uid()) then raise exception 'Réservé aux administrateurs.' using errcode = '42501'; end if;
+  if user_ = auth.uid() then raise exception 'Vous ne pouvez pas supprimer votre propre compte.'; end if;
+  select * into who from public.members where user_id = user_;
+  if who.user_id is null then raise exception 'Utilisateur introuvable.'; end if;
+  perform private.log_team('suppression du compte', who.name, who.role);
+end $$;
+
+create or replace function public.team_rights() returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+begin
+  if not private.is_admin(auth.uid()) then raise exception 'Réservé aux administrateurs.' using errcode = '42501'; end if;
+  return (select jsonb_object_agg(role, to_jsonb(rights)) from private.roles);
+end $$;
+
+create or replace function public.team_set_rights(gestionnaire text[], equipier text[]) returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  known text[] := '{signaler,siens,tache,controle,etat,sentiers,ouvrages,fermetures,projets,dessins,suppr,secteurs,valider,rapport,export,import,inviter,retirer}';
+begin
+  if not private.is_admin(auth.uid()) then raise exception 'Réservé aux administrateurs.' using errcode = '42501'; end if;
+  if gestionnaire is null or equipier is null or not gestionnaire <@ known or not equipier <@ known or equipier && '{inviter,retirer}'::text[] then raise exception 'Droit inconnu.'; end if;
+  if not equipier <@ gestionnaire then raise exception 'Un gestionnaire a au moins les droits d''un équipier.'; end if;
+  update private.roles r set rights = team_set_rights.gestionnaire where r.role = 'gestionnaire';
+  update private.roles r set rights = team_set_rights.equipier where r.role = 'equipier';
+  perform private.log_team('droits des rôles', null, 'gestionnaire : ' || array_to_string(gestionnaire, ', ') || ' ; équipier : ' || array_to_string(equipier, ', '));
+end $$;
+
+-- Utilisées par la fonction « equipe » seulement (clé secrète) : la personne ouvre son lien et choisit son mot de passe.
+-- Un lien ne marche plus si la personne qui l'a créé n'en a plus le droit.
+create or replace function private.invite_ok(i private.invites) returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select i.id is not null and i.expires > now() and case i.kind
+    when 'invite' then private.check_grant(i.inviter, i.role, i.regions) is null
+      and not exists (select 1 from auth.users u join public.members m on m.user_id = u.id where lower(u.email) = i.email) -- jamais un compte déjà membre
+    else private.is_admin(i.inviter) and exists (select 1 from public.members m where m.user_id = i.user_id) end
+$$;
+create or replace function public.invite_peek(hash_ text) returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+  select jsonb_build_object('kind', i.kind, 'email', i.email, 'name', i.name, 'by', i.inviter_name)
+  from private.invites i where i.hash = hash_ and private.invite_ok(i)
+$$;
+create or replace function public.invite_claim(hash_ text) returns jsonb
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  i private.invites;
+begin
+  select * into i from private.invites x where x.hash = hash_ for update;
+  if not private.invite_ok(i) or i.claimed > now() - interval '1 minute' then return null; end if;
+  update private.invites set claimed = now() where id = i.id;
+  return jsonb_build_object('id', i.id, 'kind', i.kind, 'email', i.email,
+    'user_id', coalesce(i.user_id, (select u.id from auth.users u where lower(u.email) = i.email limit 1)));
+end $$;
+create or replace function public.invite_release(id_ uuid) returns void
+language sql volatile security definer set search_path = ''
+as $$ update private.invites set claimed = null where id = id_ $$;
+create or replace function public.invite_done(id_ uuid, user_ uuid) returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  i private.invites;
+begin
+  select * into i from private.invites where id = id_ and claimed is not null for update;
+  if i.id is null then raise exception 'Invitation introuvable.'; end if;
+  if i.kind = 'invite' then
+    insert into public.members (user_id, name, role, regions, added_by, added_by_name) values (user_, i.name, i.role, i.regions, i.inviter, i.inviter_name);
+    perform private.log_team('compte créé', i.name, i.role, i.inviter);
+  else
+    perform private.log_team('nouveau mot de passe', i.name, null, user_);
+    begin -- les appareils encore connectés avec l'ancien mot de passe devront se reconnecter
+      delete from auth.sessions where user_id = user_;
+    exception when others then null;
+    end;
+  end if;
+  delete from private.invites where id = i.id;
+end $$;
+
+revoke all on all functions in schema private from public, anon, authenticated;
+grant execute on function private.is_member(), private.photo_hidden(text) to authenticated;
+revoke all on function public.my_access(), public.team_invite(text, text, text, text[]), public.team_invite_again(uuid), public.team_invite_cancel(uuid),
+  public.team_list(), public.team_update(uuid, text, text, text[]), public.team_suspend(uuid, boolean), public.team_reset(uuid),
+  public.team_delete_check(uuid), public.team_rights(), public.team_set_rights(text[], text[]) from public, anon;
+grant execute on function public.my_access(), public.team_invite(text, text, text, text[]), public.team_invite_again(uuid), public.team_invite_cancel(uuid),
+  public.team_list(), public.team_update(uuid, text, text, text[]), public.team_suspend(uuid, boolean), public.team_reset(uuid),
+  public.team_delete_check(uuid), public.team_rights(), public.team_set_rights(text[], text[]) to authenticated;
+revoke all on function public.invite_peek(text), public.invite_claim(text), public.invite_release(uuid), public.invite_done(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.invite_peek(text), public.invite_claim(text), public.invite_release(uuid), public.invite_done(uuid, uuid) to service_role;
 
 -- ---------- Photos ----------
 -- L'espace « photos » contient aussi les notes vocales (audio/mp4, audio/webm).
@@ -477,6 +1104,6 @@ grant execute on function public.ping() to anon, authenticated;
 
 commit;
 
--- Contrôle : affiche les membres, et « true » si l'historique est en service.
-select name, created, exists (select 1 from pg_trigger where tgname = 'keep_history' and tgenabled = 'O') as historique_actif
+-- Contrôle : affiche les membres et leur rôle, et « true » si l'historique est en service.
+select name, role, created, exists (select 1 from pg_trigger where tgname = 'keep_history' and tgenabled = 'O') as historique_actif
 from public.members order by created;

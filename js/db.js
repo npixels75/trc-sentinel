@@ -4,7 +4,7 @@
    deletions (registre des suppressions), outbox (fiches modifiées ici, à envoyer),
    meta (état de la synchronisation).
    Champs internes, jamais envoyés ni exportés : _by (auteur de la version reçue), _cby (propriétaire),
-   _up (photo déjà envoyée). */
+   _up (photo déjà envoyée), _denied (création refusée par les droits du compte : fiche gardée ici, non partagée). */
 const DB = (() => {
   'use strict';
   const NAME = 'jalon'; // identifiant interne : ne pas changer (données existantes)
@@ -104,6 +104,7 @@ const DB = (() => {
             const cur = e.target.result;
             if (cur && (cur.updated || 0) >= (o.updated || 0)) o.updated = (cur.updated || 0) + 1;
             delete o._by;
+            delete o._denied; // modifiée : elle est représentée au réseau partagé
             s.put(o);
             d.delete(tombKey(store, o.id));
             out.put(outEntry(store, o.id));
@@ -156,6 +157,17 @@ const DB = (() => {
           tx.objectStore(n).getAllKeys().onsuccess = e => e.target.result.forEach(id => out.put(outEntry(n, id)));
         });
       });
+    },
+    // Les droits du compte ont changé : les créations refusées jusque-là repartent.
+    async retryDenied() {
+      let any = false;
+      await write([...STORES, 'outbox'], tx => {
+        const out = tx.objectStore('outbox');
+        STORES.forEach(n => {
+          tx.objectStore(n).getAll().onsuccess = e => e.target.result.forEach(o => { if (o._denied) { any = true; out.put(outEntry(n, o.id)); } });
+        });
+      });
+      return any;
     },
     // Retire de la file ce qui vient d'être envoyé, sauf si la fiche a encore changé entre-temps.
     clearOutbox(entries) {

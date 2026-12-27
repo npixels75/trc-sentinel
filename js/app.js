@@ -429,6 +429,118 @@
   };
   const closureZone = c => { const s = c.zoneId && state.shapes.get(c.zoneId); return s && s.kind === 'zone' && s.coords?.length >= 3 ? s : null; };
   const activeClosures = () => [...state.closures.values()].filter(c => closureState(c) === 'active');
+
+  /* ================= Droits du compte ================= */
+  // Régions d'une fiche, comme private.regions_of dans la base. null : une partie de la fiche n'a pas de région.
+  const topRegion = id => { const r = regionById(id); return r ? (regionById(r.parentId) ? r.parentId : r.id) : null; };
+  const trailTop = id => topRegion(trailRegion(state.trails.get(id)));
+  function placesOf(store, x) {
+    let out;
+    if (store === 'trails') return [topRegion(x.regionId)];
+    if (store === 'regions') return [x.parentId ? topRegion(x.parentId) : x.id];
+    if (['points', 'structures', 'shapes'].includes(store)) return [topRegion(placeRegion(x))];
+    if (store === 'projects') out = [...state.points.values()].filter(p => p.projectId === x.id && !p.private).map(p => topRegion(placeRegion(p)));
+    else if (store === 'checklists') out = (x.targets || []).map(trailTop);
+    else if (store === 'rounds') out = [trailTop(x.target)];
+    else {
+      const zone = x.zoneId && state.shapes.get(x.zoneId);
+      out = [...(x.trailIds || []).map(trailTop), ...(x.regionIds || []).map(topRegion), ...(zone ? [topRegion(placeRegion(zone))] : [])];
+    }
+    return out.length ? [...new Set(out)] : [null];
+  }
+  const awayRegion = top => !!top && !Team.free() && !Team.regions().includes(top); // région d'une autre équipe
+  const ownTrail = t => !awayRegion(topRegion(trailRegion(t)));
+  const regionNames = ids => ids.map(id => `« ${regionById(id)?.name || '?'} »`).join(', ');
+  // Droits sur une fiche telle qu'elle est enregistrée. Sans fiche : droit d'en créer une, la région étant vérifiée à l'enregistrement.
+  function levelOf(store, cur) {
+    const fresh = !cur || !!cur._denied;
+    const o = { fresh, author: fresh || Sync.author(cur), places: fresh ? [] : placesOf(store, cur) };
+    return { ...Team.edit(store, cur || {}, o), del: !!cur && (!!cur._denied || Team.remove(store, cur, o)), places: o.places, author: o.author };
+  }
+  // Pourquoi cette fiche ne peut pas être enregistrée ainsi ('' : elle peut l'être).
+  function refusal(store, x) {
+    if (Team.free()) return '';
+    const lv = levelOf(store, x.id ? state[store].get(x.id) : null);
+    if (!lv.all) return lv.limited.length ? '' : 'Vos droits ne permettent pas ce changement.';
+    const places = placesOf(store, x), away = places.filter(awayRegion);
+    if (away.length) return `Impossible ici : c'est dans la région ${regionNames(away)}, qui n'est pas la vôtre.`;
+    return places.includes(null) && !lv.author ? 'Cette fiche doit rester dans une de vos régions.' : '';
+  }
+  const refused = (store, x) => { const why = refusal(store, x); if (why) toast(why, 'error'); return !!why; };
+
+  // Ce qu'un droit limité permet dans une fiche : champs, actions, ajout de fichiers.
+  const LIMITS = {
+    tache: { fields: ['status'], acts: ['add-time', 'rm-time', 'stage-photo', 'rec-voice', 'stop-voice', 'rm-photo', 'rm-voice'], files: true, label: 'l\'avancement, les heures, vos photos et vos notes vocales' },
+    projets: { fields: ['projectId'], acts: [], label: 'le projet' },
+    etat: { fields: ['status'], acts: [], label: 'l\'état du sentier' },
+    controle: { fields: ['condition'], acts: ['add-insp', 'rm-insp', 'rec-voice', 'stop-voice', 'rm-photo', 'rm-voice'], files: true, label: 'l\'état, les inspections, vos photos et vos notes vocales' },
+  };
+  const READ_ACTS = new Set(['close', 'view', 'play-voice', 'open-item', 'snap-profile', 'snap-full', 'profile', 'show-points']);
+  const canRegions = () => Team.can('secteurs') || Team.can('fermetures');
+  // Photo ou note vocale : chacun peut toujours retirer ou annoter les siennes, tant qu'il peut agir sur la fiche.
+  const ownFile = (f, x) => f.level.all || (!!x && f.level.limited.some(k => LIMITS[k].files) && (x.isNew || Sync.author(x)));
+  function mayAct(f, act, el) {
+    if (Team.free() || READ_ACTS.has(act)) return true;
+    const lv = f.level || levelOf(f.kind + 's', null), away = lv.places.some(awayRegion);
+    if (act === 'save') return lv.all || lv.limited.length > 0;
+    if (act === 'delete') return lv.del;
+    if (act === 'report') return Team.can('rapport');
+    if (act === 'trail-gpx') return Team.can('export');
+    if (act === 'make-task') return Team.can('signaler') && !away;
+    if (act === 'close-trail') return Team.can('fermetures') && !away;
+    if (act === 'manage-regions') return canRegions();
+    if (act === 'proj-new-task' || act === 'round-report') return Team.can('signaler') && lv.all;
+    if (act === 'start-round') {
+      const { cid, target } = el.dataset, c = state.checklists.get(cid);
+      return (!!c && !!checkStatus(c, target).open) || (Team.can('controle') && !awayRegion(trailTop(target)));
+    }
+    if (act === 'rm-photo' || act === 'stage-photo') return act === 'stage-photo' ? lv.all || lv.limited.includes('tache') : ownFile(f, f.photos?.find(x => x.id === el.dataset.pid));
+    if (act === 'rm-voice') return ownFile(f, f.voices?.find(x => x.id === el.dataset.vid));
+    return lv.all || lv.limited.some(k => LIMITS[k].acts.includes(act));
+  }
+  // Dernière touche d'une fiche affichée : ce que le compte ne peut pas changer est retiré ou verrouillé.
+  function lockPanel() {
+    const f = state.form, box = $('#panel');
+    if (!f) return;
+    f.level = levelOf(f.kind + 's', f.id ? state[f.kind + 's'].get(f.id) : null);
+    const lv = f.level, cur = f.id && state[f.kind + 's'].get(f.id), full = Team.free();
+    let note = '';
+    if (!full) {
+      box.querySelectorAll('[data-act]').forEach(b => { if (!mayAct(f, b.dataset.act, b)) b.remove(); });
+      if (!lv.all) {
+        const fields = new Set(lv.limited.flatMap(k => LIMITS[k].fields)), files = lv.limited.some(k => LIMITS[k].files);
+        box.querySelectorAll('[data-full]').forEach(el => el.remove());
+        box.querySelectorAll('input, select, textarea, .seg button, [data-color]').forEach(el => {
+          if (fields.has(el.closest('[data-field]')?.dataset.field)) return;
+          if (el.type === 'file') { if (!files) el.closest('label').remove(); return; }
+          el.disabled = true;
+        });
+        const away = lv.places.filter(awayRegion);
+        note = lv.limited.length ? `Vous pouvez changer ${lv.limited.map(k => LIMITS[k].label).join(', et ')}. Le reste est en lecture seule.`
+          : away.length ? `Lecture seule : cette fiche est dans la région ${regionNames(away)}.`
+          : lv.places.includes(null) && !lv.author ? 'Lecture seule : cette fiche n\'a pas de région. Son auteur et les administrateurs peuvent la modifier.'
+          : 'Lecture seule : votre rôle ne permet pas de modifier cette fiche.';
+        const foot = $('.panel-foot', box), quit = foot && $('[data-act="close"]', foot);
+        if (quit && !$('[data-act="save"]', foot)) quit.textContent = 'Fermer';
+      }
+    }
+    const warn = cur?._denied;
+    if (warn) note = 'Cette fiche est seulement sur cet appareil : vos droits ne permettent pas de la partager. ' + (lv.all ? 'Changez sa région, ou voyez avec un administrateur.' : 'Voyez avec un administrateur.');
+    $('.lock-note', box)?.remove();
+    if (note) $('.panel-body', box)?.insertAdjacentHTML('afterbegin', `<p class="lock-note${warn ? ' warn' : ''}">${esc(note)}</p>`);
+  }
+  // Boutons de l'écran principal : data-need liste les droits dont un seul suffit.
+  function paintRights() {
+    document.querySelectorAll('[data-need]').forEach(el => el.classList.toggle('no-need', !el.dataset.need.split(' ').some(Team.can)));
+  }
+  function applyAccess(a) {
+    if (JSON.stringify(a) === JSON.stringify(Team.access())) return;
+    Team.set(a);
+    paintRights();
+    if (state.mode === 'place') renderPlaceBar();
+    if (state.form && !state.form.saving) renderForm();
+    renderAll();
+  }
   // Fermeture en cours sur ce sentier (celle qui dure le plus longtemps s'il y en a plusieurs).
   function trailClosure(t) {
     let best = null;
@@ -604,7 +716,7 @@
     const out = [];
     if (s.kind === 'texte') {
       out.push(L.marker(s.coords[0], {
-        keyboard: false, draggable: sel, zIndexOffset: sel ? 500 : 0,
+        keyboard: false, draggable: sel && (Team.free() || !!state.form?.level?.all), zIndexOffset: sel ? 500 : 0,
         icon: L.divIcon({
           className: 'map-text-wrap', iconSize: [0, 0],
           html: `<span class="map-text${sel ? ' sel' : ''}" style="--c:${color}">${lock(s)}${esc(s.label || 'Texte')}</span>`,
@@ -1367,7 +1479,7 @@
         <button type="button" class="link-btn cal-ics" data-cal-ics>Exporter vers un agenda (.ics)</button></div>
       ${c.sel ? `<div class="cal-day">
         <div class="cal-day-head"><b>${esc(selDate)}</b>
-          <button type="button" class="btn" data-cal-add="${c.sel}">＋ Tâche ce jour</button></div>
+          ${Team.can('signaler') ? `<button type="button" class="btn" data-cal-add="${c.sel}">＋ Tâche ce jour</button>` : ''}</div>
         ${sel.length ? sel.map(it => `<button class="item cal-item${it.done ? ' done' : ''}" data-kind="${esc(it.kind)}" data-id="${esc(it.id)}">
             <span class="cal-dot ${it.insp ? 'sq' : ''}${it.closed ? ' bar' : ''}" style="--c:${it.color}"></span>
             <span class="txt"><b>${esc(it.title)}</b><small>${esc(it.sub)}</small></span>
@@ -1471,16 +1583,18 @@
     if (state.mode || !(await guard())) return;
     closeSidebar();
     if (kind) state.placeKind = kind;
+    if (!Team.can(PLACE_NEEDS[state.placeKind])) state.placeKind = state.placeKind === 'point' ? 'structure' : 'point';
     state.placePreset = preset;
     setMode('place');
     renderPlaceBar();
   }
 
+  const PLACE_NEEDS = { point: 'signaler', structure: 'ouvrages' };
   function renderPlaceBar() {
     const k = state.placeKind;
+    const kinds = [['point', ICON.pin, 'Point'], ['structure', ICON.bridge, 'Ouvrage']].filter(x => Team.can(PLACE_NEEDS[x[0]]));
     showModebar(
-      `<div class="tool-row"><button type="button" data-place-kind="point" class="${k === 'point' ? 'on' : ''}">${ICON.pin}<span>Point</span></button>` +
-      `<button type="button" data-place-kind="structure" class="${k === 'structure' ? 'on' : ''}">${ICON.bridge}<span>Ouvrage</span></button></div>` +
+      (kinds.length < 2 ? '' : `<div class="tool-row">${kinds.map(([key, icon, label]) => `<button type="button" data-place-kind="${key}" class="${k === key ? 'on' : ''}">${icon}<span>${label}</span></button>`).join('')}</div>`) +
       `<b>${k === 'structure' ? 'Nouvel ouvrage' : state.placePreset?.due ? `Nouvelle tâche pour le ${fmtDate(Date.parse(state.placePreset.due + 'T12:00:00'))}` : 'Nouveau point'}</b> — touchez la carte à l'endroit voulu.`, [
         { label: 'Ma position', fn: () => withGPS(ll => placeAt(ll)) },
         { label: 'Annuler', cls: 'ghost', fn: cancelPlace },
@@ -1497,6 +1611,9 @@
 
   function placeAt(latlng) {
     const kind = state.placeKind;
+    // Hors de ses régions : dit tout de suite, plutôt qu'après avoir rempli la fiche.
+    const at = topRegion(placeRegion({ lat: latlng.lat, lng: latlng.lng, trailId: state.placePreset?.trailId || nearestTrailId(latlng.lat, latlng.lng) }));
+    if (awayRegion(at)) { toast(`Cet endroit est dans la région ${regionNames([at])}, qui n'est pas la vôtre. Choisissez-en un autre.`, 'error'); return; }
     exitMode();
     const preset = state.placePreset;
     state.placePreset = null;
@@ -2187,12 +2304,13 @@
         ? [STRUCT_TYPES[d.kind]?.label, CONDITIONS[d.condition]?.label, dueLabel(inspectionDue(d))]
         : [TYPES[d.type]?.label, ...(isWork(d.type) ? [PRIORITIES[d.priority]?.label, STATUSES[d.status], d.due && `prévu le ${fmtDay(d.due)}`] : [])];
     }
-    return `<p>${info.filter(Boolean).map(esc).join(' · ')}</p>${hint ? `<div class="peek-row"><span class="hint">${hint}</span>${acts}</div>` : `<div class="peek-row">${acts}</div>`}`;
+    return `<p>${info.filter(Boolean).map(esc).join(' · ')}</p>${hint ? `<div class="peek-row"><span class="hint" data-full>${hint}</span>${acts}</div>` : `<div class="peek-row">${acts}</div>`}`;
   }
   function renderPeek() {
     const box = $('#panel .panel-peek');
     if (!box) return;
     box.innerHTML = peekHTML(state.form);
+    if (state.form.level) box.querySelectorAll('[data-act]').forEach(b => { if (!mayAct(state.form, b.dataset.act, b)) b.remove(); });
     if (!$('#panel').hidden) applySnap();
   }
   // Profil et sentier visibles ensemble.
@@ -2299,6 +2417,7 @@
     })[f.kind](f);
     if (sheet) $('#panel .panel-head').insertAdjacentHTML('afterend', `<div class="panel-peek">${peekHTML(f)}</div>`);
     if (f.kind === 'trail') renderProfile();
+    lockPanel();
     const nb = $('#panel .panel-body');
     if (nb) nb.scrollTop = scroll;
     if (!$('#panel').hidden) applySnap();
@@ -2321,12 +2440,13 @@
     }
     const via = !r.private && r.trailId && state.trails.get(r.trailId)?.private;
     return `<div class="field"><span class="label">Visibilité</span>${seg('visibility', VISIBILITY, r.private ? 'prive' : 'partage')}
-      <span class="hint">${r.private ? `Visible par vous seul, sur tous vos appareils.${f.photos ? ' Les photos et les notes vocales aussi.' : ''}` : 'Visible et modifiable par tous les membres.'}${via ? ' Le sentier lié est privé : les autres ne verront pas son nom.' : ''}</span></div>`;
+      <span class="hint">${r.private ? `Visible par vous seul, sur tous vos appareils.${f.photos ? ' Les photos et les notes vocales aussi.' : ''}` : Team.access() ? 'Visible par tous les membres, modifiable selon leurs droits.' : 'Visible et modifiable par tous les membres.'}${via ? ' Le sentier lié est privé : les autres ne verront pas son nom.' : ''}</span></div>`;
   }
 
   function nearestTrailId(lat, lng) {
     let best = null, min = 60;
     state.trails.forEach(t => {
+      if (!ownTrail(t)) return;
       const d = Geo.distToLine([lat, lng], t.coords);
       if (d < min) { min = d; best = t.id; }
     });
@@ -2363,7 +2483,7 @@
     }
     const voices = await loadVoices(p.voiceIds);
     state.form = { kind: 'point', id: id || null, data: p, photos, voices, removed: [], dirty: !id };
-    const marker = L.marker([p.lat, p.lng], { icon: pointIcon(p, true), draggable: true, zIndexOffset: 1000, keyboard: false }).addTo(tempGroup);
+    const marker = L.marker([p.lat, p.lng], { icon: pointIcon(p, true), draggable: levelOf('points', id ? state.points.get(id) : null).all, zIndexOffset: 1000, keyboard: false }).addTo(tempGroup);
     marker.on('dragend', () => {
       const ll = marker.getLatLng();
       p.lat = Geo.round6(ll.lat); p.lng = Geo.round6(ll.lng);
@@ -2383,7 +2503,7 @@
     const p = f.data;
     const t = TYPES[p.type] || TYPES.poi;
     const work = isWork(p.type);
-    const trails = [...state.trails.values()].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr'));
+    const trails = [...state.trails.values()].filter(x => ownTrail(x) || x.id === p.trailId).sort(byName);
     return `
       <div class="panel-head"><button class="round-btn" data-act="close" aria-label="Fermer">${ICON.back}</button>
         ${formTitle(f.id ? esc(p.title || t.label) : 'Nouveau point', p)}</div>
@@ -2417,7 +2537,7 @@
         <div class="field"><span class="label">Position</span>
           <div class="pos"><span id="pos-text">${fmtPos(p.lat, p.lng)}</span>
             <button type="button" class="btn" data-act="pos-gps">Ma position</button></div>
-          <span class="hint">Faites glisser le marqueur sur la carte pour ajuster.</span></div>
+          <span class="hint" data-full>Faites glisser le marqueur sur la carte pour ajuster.</span></div>
         ${f.id ? `<div class="meta">Créé le ${fmtDateTime(p.created)} · modifié le ${fmtDateTime(p.updated)}${byWho(p)}${p.doneAt && p.status === 'termine' ? ` · terminé le ${fmtDate(p.doneAt)}` : ''}</div>` : ''}
       </div>
       <div class="panel-foot">
@@ -2447,6 +2567,7 @@
   async function savePoint() {
     const f = state.form;
     const p = f.data;
+    if (refused('points', p)) return;
     const now = Date.now();
     if (!p.title.trim()) p.title = (isWork(p.type) && p.category) || TYPES[p.type].label;
     p.title = p.title.trim();
@@ -2535,7 +2656,7 @@
   async function loadPhoto(id) {
     const ph = await DB.get('photos', id);
     if (!ph?.blob && !state.linked) return null;
-    return { id, marks: ph?.marks, blob: ph?.blob || null, url: ph?.blob ? URL.createObjectURL(ph.blob) : '', missing: !ph?.blob, isNew: false };
+    return { id, _cby: ph?._cby, marks: ph?.marks, blob: ph?.blob || null, url: ph?.blob ? URL.createObjectURL(ph.blob) : '', missing: !ph?.blob, isNew: false };
   }
   const photoImg = ph => ph.missing ? `<div class="photo-wait" data-pic="${esc(ph.id)}">Photo à venir</div>`
     : `<div class="pic" data-pic="${esc(ph.id)}"><img src="${ph.url}" alt="" data-act="view" data-pid="${esc(ph.id)}">${Annot.layer(ph.marks)}</div>`;
@@ -2543,6 +2664,7 @@
   // Plein écran. Les annotations rejoignent la fiche et sont enregistrées avec elle.
   function viewPhoto(ph) {
     if (!ph?.url) return;
+    if (!Team.free() && !ownFile(state.form, ph)) { Annot.open({ url: ph.url, marks: ph.marks }); return; } // regarder seulement
     Annot.open({
       url: ph.url, marks: ph.marks,
       confirm: () => confirmBox('Abandonner les annotations ?', 'Les changements faits sur cette photo seront perdus.', 'Abandonner', true),
@@ -2724,6 +2846,7 @@
 
   // Enregistre une fiche simple (projet, checklist, tournée) sans fermer le panneau. Renvoie l'id ou null.
   async function saveRecord(store, f, record) {
+    if (refused(store, record)) return null;
     const now = Date.now();
     if (!record.id) { record.id = uid(); record.created = now; }
     record.updated = now;
@@ -2762,10 +2885,11 @@
   }
 
   async function projectAddTasks() {
-    const id = await saveProject();
-    if (!id) return;
     const f = state.form;
-    const free = [...state.points.values()].filter(p => isWork(p.type) && !p.projectId).sort(sortPoints);
+    const id = f.dirty || !f.id ? await saveProject() : f.id;
+    if (!id) return;
+    const mayMove = p => { const lv = levelOf('points', p); return lv.all || lv.limited.includes('projets'); };
+    const free = [...state.points.values()].filter(p => isWork(p.type) && !p.projectId && mayMove(p)).sort(sortPoints);
     if (!free.length) { renderForm(); toast('Toutes les tâches sont déjà dans un projet.'); return; }
     const ids = await formModal({
       title: 'Ajouter des tâches', okLabel: 'Ajouter',
@@ -2805,7 +2929,7 @@
 
   function checklistFormHTML(f) {
     const c = f.data;
-    const trails = [...state.trails.values()].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr'));
+    const trails = [...state.trails.values()].filter(x => ownTrail(x) || c.targets.includes(x.id)).sort(byName);
     const saved = f.id ? state.checklists.get(f.id) : null;
     const targets = saved ? checkTargets(saved) : [];
     const history = f.id ? [...state.rounds.values()].filter(r => r.checklistId === f.id && r.doneAt).sort((a, b) => b.doneAt - a.doneAt).slice(0, 12) : [];
@@ -2994,7 +3118,7 @@
     const c = f.data, st = f.id ? closureState(state.closures.get(f.id) || c) : null;
     const chosen = new Set(c.trailIds || []), regs = closureRegions(c);
     const byReg = t => regs.some(rid => regionHas(rid, trailRegion(t)));
-    const trails = [...state.trails.values()].filter(t => chosen.has(t.id) || inRegion.trail(t)).sort(byName);
+    const trails = [...state.trails.values()].filter(t => chosen.has(t.id) || (inRegion.trail(t) && ownTrail(t))).sort(byName);
     const nShut = trails.filter(t => chosen.has(t.id) || byReg(t)).length;
     const regBox = (r, sub) => {
       const n = plural([...state.trails.values()].filter(t => regionHas(r.id, trailRegion(t))).length, 'sentier');
@@ -3002,8 +3126,8 @@
       return `<label class="check${sub ? ' sub' : ''}"><input type="checkbox" data-closure-region="${esc(r.id)}" ${regs.includes(r.id) ? 'checked' : ''}>
         <span>${esc(r.name)}<small>${sub ? 'Secteur' : 'Toute la région'} · ${n}${hasOutline(r) ? ' · contour' : ''}</small></span></label>`;
     };
-    const regList = topRegions().flatMap(r => [regBox(r, false), ...sectorsOf(r.id).map(s => regBox(s, true))]);
-    const zones = [...state.shapes.values()].filter(s => s.kind === 'zone' && s.coords?.length >= 3).sort((a, b) => shapeTitle(a).localeCompare(shapeTitle(b), 'fr'));
+    const regList = topRegions().filter(r => !awayRegion(r.id) || regs.some(rid => regionHas(r.id, rid))).flatMap(r => [regBox(r, false), ...sectorsOf(r.id).map(s => regBox(s, true))]);
+    const zones = [...state.shapes.values()].filter(s => s.kind === 'zone' && s.coords?.length >= 3 && (s.id === c.zoneId || !awayRegion(topRegion(placeRegion(s))))).sort((a, b) => shapeTitle(a).localeCompare(shapeTitle(b), 'fr'));
     return `
       <div class="panel-head"><button class="round-btn" data-act="close" aria-label="Fermer">${ICON.back}</button>
         ${formTitle(f.id ? `${esc(closureTitle(c))}${st ? ` <span class="badge ${{ active: 'late', future: 'soon', past: 'termine' }[st]}">${{ active: 'En cours', future: 'À venir', past: 'Passée' }[st]}</span>` : ''}` : 'Nouvelle fermeture', c)}</div>
@@ -3093,10 +3217,15 @@
     if (t) showOnMap(t.coords, keepView);
   }
 
+  // Région proposée pour un nouveau sentier : celle affichée, sinon la seule où l'on travaille.
+  function newRegion() {
+    if (regionById(state.region) && !awayRegion(topRegion(state.region))) return state.region;
+    return !Team.free() && Team.regions().length === 1 && regionById(Team.regions()[0]) ? Team.regions()[0] : '';
+  }
   function openTrailForm(id, coords) {
     const t = id
       ? { ...state.trails.get(id) }
-      : { id: null, name: '', type: 'sentier', difficulty: 'moyen', status: 'ouvert', activity: 'rando', practices: ['rando'], notes: '', coords, ...(regionById(state.region) ? { regionId: state.region } : {}) };
+      : { id: null, name: '', type: 'sentier', difficulty: 'moyen', status: 'ouvert', activity: 'rando', practices: ['rando'], notes: '', coords, ...(newRegion() ? { regionId: newRegion() } : {}) };
     state.form = { kind: 'trail', id: id || null, data: t, dirty: !id };
     tempGroup.clearLayers();
     if (!id) {
@@ -3310,10 +3439,10 @@
 
   // Choix de la région ou du secteur d'un sentier.
   function regionFieldHTML(current) {
-    const tops = topRegions();
+    const tops = topRegions().filter(r => !awayRegion(r.id) || r.id === topRegion(current));
     if (!tops.length) return `<div class="field"><span class="label">Région</span><span class="hint">Aucune région pour l'instant. <button type="button" class="text-btn" data-act="manage-regions">Créer des régions…</button></span></div>`;
     return `<div class="field"><label for="f-region">Région ou secteur</label>
-      <select id="f-region" data-field="regionId"><option value="">Sans région</option>${tops.map(r => `<optgroup label="${esc(r.name)}">
+      <select id="f-region" data-field="regionId"><option value="">${Team.free() ? 'Sans région' : '— Choisir —'}</option>${tops.map(r => `<optgroup label="${esc(r.name)}">
         <option value="${esc(r.id)}" ${current === r.id ? 'selected' : ''}>${esc(r.name)} (toute la région)</option>
         ${sectorsOf(r.id).map(s => `<option value="${esc(s.id)}" ${current === s.id ? 'selected' : ''}>${esc(r.name)} › ${esc(s.name)}</option>`).join('')}</optgroup>`).join('')}</select></div>`;
   }
@@ -3332,6 +3461,8 @@
   async function saveTrail() {
     const f = state.form;
     const t = f.data;
+    if (!t.id && !t.regionId && !Team.free() && Team.regions().length) { toast('Choisissez la région de ce sentier.', 'error'); return null; }
+    if (refused('trails', t)) return null;
     const now = Date.now();
     t.practices = practicesOf(t);
     // Pour les versions précédentes de l'app, qui ne lisent qu'une activité.
@@ -3355,16 +3486,17 @@
 
   async function deleteTrail() {
     const t = state.form.data;
-    const linked = [...state.points.values()].filter(p => p.trailId === t.id);
+    const may = store => x => levelOf(store, x).all; // la fiche d'un autre reste liée : l'app ignore un sentier disparu
+    const linked = [...state.points.values()].filter(p => p.trailId === t.id && may('points')(p));
     const extra = linked.length ? `<br>${plural(linked.length, 'point lié')} sera conservé${linked.length > 1 ? 's' : ''}, sans sentier.` : '';
     if (!(await confirmBox('Supprimer ce sentier ?', `« ${esc(t.name)} » sera supprimé définitivement.${extra}`, 'Supprimer', true))) return;
     const now = Date.now();
     linked.forEach(p => { p.trailId = null; p.updated = now; });
     await DB.bulkPut('points', linked);
-    const linkedS = [...state.structures.values()].filter(x => x.trailId === t.id);
+    const linkedS = [...state.structures.values()].filter(x => x.trailId === t.id && may('structures')(x));
     linkedS.forEach(x => { x.trailId = null; x.updated = now; });
     await DB.bulkPut('structures', linkedS);
-    const linkedC = [...state.checklists.values()].filter(c => c.targets.includes(t.id));
+    const linkedC = [...state.checklists.values()].filter(c => c.targets.includes(t.id) && may('checklists')(c));
     linkedC.forEach(c => { c.targets = c.targets.filter(x => x !== t.id); c.updated = now; });
     await DB.bulkPut('checklists', linkedC);
     await DB.del('trails', t.id);
@@ -3416,7 +3548,7 @@
           <textarea id="f-snotes" data-field="notes" rows="3" placeholder="Dates, consignes, contact…">${esc(s.notes)}</textarea></div>
         ${stats ? `<div class="stats-grid">${stats}</div>` : ''}
         ${s.kind === 'texte'
-          ? '<p class="hint">Faites glisser le texte sur la carte pour le déplacer.</p>'
+          ? '<p class="hint" data-full>Faites glisser le texte sur la carte pour le déplacer.</p>'
           : `<div class="actions-row"><button class="btn" data-act="edit-geom">✏️ Modifier la forme</button></div>`}
         ${f.id ? `<div class="meta">Créé le ${fmtDateTime(s.created)} · modifié le ${fmtDateTime(s.updated)}${byWho(s)}</div>` : ''}
       </div>
@@ -3431,6 +3563,7 @@
   async function saveShape() {
     const f = state.form;
     const s = f.data;
+    if (refused('shapes', s)) return null;
     const now = Date.now();
     s.label = (s.label || '').trim();
     if (s.kind === 'texte' && !s.label) { toast('Saisissez le texte à afficher.', 'error'); return null; }
@@ -3502,7 +3635,7 @@
     }
     const voices = await loadVoices(s.voiceIds);
     state.form = { kind: 'structure', id: id || null, data: s, photos, voices, removed: [], dirty: !id };
-    const marker = L.marker([s.lat, s.lng], { icon: structIcon(s, true), draggable: true, zIndexOffset: 1000, keyboard: false }).addTo(tempGroup);
+    const marker = L.marker([s.lat, s.lng], { icon: structIcon(s, true), draggable: levelOf('structures', id ? state.structures.get(id) : null).all, zIndexOffset: 1000, keyboard: false }).addTo(tempGroup);
     marker.on('dragend', () => {
       const ll = marker.getLatLng();
       s.lat = Geo.round6(ll.lat); s.lng = Geo.round6(ll.lng);
@@ -3539,7 +3672,7 @@
     const s = f.data;
     if (s.interval === 'custom') { s.everyN ??= 2; s.everyUnit ||= 's'; } // valeurs proposées au choix de « Personnalisé »
     const due = inspectionDue(s);
-    const trails = [...state.trails.values()].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr'));
+    const trails = [...state.trails.values()].filter(x => ownTrail(x) || x.id === s.trailId).sort(byName);
     const insp = [...(s.inspections || [])].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
     return `
       <div class="panel-head"><button class="round-btn" data-act="close" aria-label="Fermer">${ICON.back}</button>
@@ -3594,7 +3727,7 @@
         <div class="field"><span class="label">Position</span>
           <div class="pos"><span id="pos-text">${fmtPos(s.lat, s.lng)}</span>
             <button type="button" class="btn" data-act="pos-gps">Ma position</button></div>
-          <span class="hint">Faites glisser le marqueur sur la carte pour ajuster.</span></div>
+          <span class="hint" data-full>Faites glisser le marqueur sur la carte pour ajuster.</span></div>
         ${f.id ? `<div class="meta">Créé le ${fmtDateTime(s.created)} · modifié le ${fmtDateTime(s.updated)}${byWho(s)}</div>` : ''}
       </div>
       <div class="panel-foot">
@@ -3609,6 +3742,7 @@
   async function saveStructure() {
     const f = state.form;
     const s = f.data;
+    if (refused('structures', s)) return null;
     const now = Date.now();
     s.name = (s.name || '').trim();
     if (s.interval === 'custom') {
@@ -3702,8 +3836,7 @@
 
   async function makeTaskFromStructure() {
     const f = state.form;
-    const id = await saveStructure();
-    if (!id) return;
+    if ((f.dirty || !f.id) && !(await saveStructure())) return;
     const s = f.data;
     const lastI = [...(s.inspections || [])].sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0];
     const priority = { dangereux: 'critique', degrade: 'haute', surveiller: 'moyenne' }[s.condition] || 'basse';
@@ -3751,6 +3884,7 @@
     if (!b) return;
     const act = b.dataset.act;
     if (act === 'close') return requestClosePanel();
+    if (!mayAct(f, act, b)) { toast('Vos droits ne permettent pas ce changement.', 'error'); return; }
     if (act === 'view') return viewPhoto(f.photos.find(ph => ph.id === b.dataset.pid));
     if (act === 'rm-photo') {
       const i = f.photos.findIndex(ph => ph.id === b.dataset.pid);
@@ -3828,7 +3962,7 @@
     }
     if (act === 'proj-add-tasks') return projectAddTasks();
     if (act === 'proj-new-task') {
-      const id = await saveProject();
+      const id = f.dirty || !f.id ? await saveProject() : f.id;
       if (!id) return;
       closePanel();
       return startPlace('point', { type: 'tache', projectId: id });
@@ -4342,7 +4476,7 @@
       title: 'Région affichée',
       html: `<ul class="done-list region-list">${row('', 'Tout le réseau')}${topRegions().map(r => row(r.id, r.name) + sectorsOf(r.id).map(s => row(s.id, s.name, 'sub')).join('')).join('')}</ul>
         ${state.regions.size ? '<p class="hint">Carte, vue d\'ensemble, calendrier, listes et rapport n\'affichent que la région choisie.</p>' : '<p class="hint">Créez des régions (et leurs secteurs) pour ranger les sentiers et n\'afficher qu\'une partie du réseau.</p>'}`,
-      buttons: [{ label: 'Gérer les régions…', cls: 'ghost', value: 'manage' }, { label: 'Fermer', cls: 'primary', value: null }],
+      buttons: [...(canRegions() ? [{ label: 'Gérer les régions…', cls: 'ghost', value: 'manage' }] : []), { label: 'Fermer', cls: 'primary', value: null }],
     });
     $('#modal .region-list').addEventListener('click', ev => {
       const b = ev.target.closest('[data-region]');
@@ -4376,24 +4510,25 @@
       const n = id => [...state.trails.values()].filter(t => regionHas(id, trailRegion(t))).length;
       const line = (r, sub) => {
         // Fermé en ce moment : par sa propre fermeture (on peut le rouvrir ici) ou avec sa région.
-        const shut = regionClosure(r.id), own = ownRegionClosures(r.id);
+        const mine = !awayRegion(topRegion(r.id)), sectors = mine && Team.can('secteurs'), shutting = mine && Team.can('fermetures');
+        const shut = regionClosure(r.id), own = shutting ? ownRegionClosures(r.id).filter(c => levelOf('closures', c).all) : [];
         const state_ = shut ? ` · <span class="ra-closed">fermé ${esc(untilText(shut))}</span>` : '';
         const toggle = own.length ? `<button type="button" class="btn small reopen" data-ract="reopen" data-id="${esc(r.id)}">Rouvrir</button>`
-          : shut ? '<span class="ra-note">Fermé avec la région</span>'
-          : `<button type="button" class="btn small ghost" data-ract="close" data-id="${esc(r.id)}">Fermer…</button>`;
+          : shut ? `<span class="ra-note">${ownRegionClosures(r.id).length ? 'Fermé' : 'Fermé avec la région'}</span>`
+          : !shutting ? '' : `<button type="button" class="btn small ghost" data-ract="close" data-id="${esc(r.id)}">Fermer…</button>`;
         return `<li class="${sub ? 'sub' : ''}"><span class="ra-name"><b>${esc(r.name)}</b><small>${plural(n(r.id), 'sentier')}${hasOutline(r) ? ' · contour dessiné' : ''}${state_}</small></span>
-        ${sub ? '' : `<button type="button" class="btn small ra-sector" data-ract="sector" data-id="${esc(r.id)}">＋ Secteur</button>`}
-        <span class="ra-acts">${toggle}
+        ${sub || !sectors ? '' : `<button type="button" class="btn small ra-sector" data-ract="sector" data-id="${esc(r.id)}">＋ Secteur</button>`}
+        <span class="ra-acts">${toggle}${!sectors ? '' : `
         <button type="button" class="btn small ghost" data-ract="outline" data-id="${esc(r.id)}">Contour…</button>
-        <button type="button" class="btn small ghost ra-icon" data-ract="rename" data-id="${esc(r.id)}" aria-label="Renommer ${esc(r.name)}" data-tip="Renommer">${ICON.pencil}</button>
-        <button type="button" class="btn small ghost danger-text ra-icon ra-del" data-ract="delete" data-id="${esc(r.id)}" aria-label="Supprimer ${esc(r.name)}">✕</button></span></li>`;
+        <button type="button" class="btn small ghost ra-icon" data-ract="rename" data-id="${esc(r.id)}" aria-label="Renommer ${esc(r.name)}" data-tip="Renommer">${ICON.pencil}</button>`}
+        ${!sectors || (!sub && !Team.free()) ? '' : `<button type="button" class="btn small ghost danger-text ra-icon ra-del" data-ract="delete" data-id="${esc(r.id)}" aria-label="Supprimer ${esc(r.name)}">✕</button>`}</span></li>`;
       };
       const tops = topRegions();
       const shown = modal({
         title: 'Régions et secteurs',
         html: `<p class="hint">Deux niveaux : la région, puis ses secteurs. Chaque sentier se range dans une région ou un secteur, depuis sa fiche.</p>
           ${tops.length ? `<ul class="region-admin">${tops.map(r => line(r) + sectorsOf(r.id).map(s => line(s, true)).join('')).join('')}</ul>` : '<p><b>Aucune région pour l\'instant.</b></p>'}`,
-        buttons: [{ label: '＋ Région', value: 'add' }, { label: 'Fermer', cls: 'primary', value: null }],
+        buttons: [...(Team.free() ? [{ label: '＋ Région', value: 'add' }] : []), { label: 'Fermer', cls: 'primary', value: null }],
       });
       $('#modal .region-admin')?.addEventListener('click', ev => {
         const b = ev.target.closest('[data-ract]');
@@ -4458,7 +4593,7 @@
   // Rouvrir maintenant : la fermeture se termine à la minute écoulée (elle reste dans l'historique).
   // Si elle vise aussi d'autres lieux, on retire seulement ce secteur et elle continue pour les autres.
   async function reopenRegion(r) {
-    const list = ownRegionClosures(r.id);
+    const list = ownRegionClosures(r.id).filter(c => levelOf('closures', c).all);
     if (!list.length) return;
     const ok = await confirmBox(`Rouvrir « ${esc(r.name)} » maintenant ?`,
       list.map(c => `<b>${esc(closureTitle(c))}</b> (${esc(periodText(c).toLowerCase())})`).join('<br>') +
@@ -4492,15 +4627,15 @@
       const name = await askRegionName('Renommer', r.name);
       if (name && name !== r.name) await saveRegionRec({ ...r, name });
     } else if (kind === 'delete' && r) {
-      const gone = [r, ...sectorsOf(r.id)];
+      const gone = [r, ...sectorsOf(r.id)], up = regionById(r.parentId); // les sentiers d'un secteur remontent dans sa région
       const ids = new Set(gone.map(x => x.id));
       const trails = [...state.trails.values()].filter(t => ids.has(t.regionId));
       const ok = await confirmBox(`Supprimer « ${esc(r.name)} » ?`,
         `${gone.length === 2 ? 'Son secteur sera supprimé aussi. ' : gone.length > 2 ? `Ses ${gone.length - 1} secteurs seront supprimés aussi. ` : ''}` +
-        `${trails.length ? `${plural(trails.length, 'sentier')} rangé${trails.length > 1 ? 's' : ''} dedans ${trails.length > 1 ? 'restent' : 'reste'}, sans région.` : 'Aucun sentier n\'y est rangé.'}`, 'Supprimer', true);
+        `${trails.length ? `${plural(trails.length, 'sentier')} rangé${trails.length > 1 ? 's' : ''} dedans ${up ? `${trails.length > 1 ? 'passent' : 'passe'} dans « ${esc(up.name)} »` : `${trails.length > 1 ? 'restent' : 'reste'}, sans région`}.` : 'Aucun sentier n\'y est rangé.'}`, 'Supprimer', true);
       if (!ok) return;
       const now = Date.now();
-      trails.forEach(t => { delete t.regionId; t.updated = now; });
+      trails.forEach(t => { if (up) t.regionId = up.id; else delete t.regionId; t.updated = now; });
       await DB.bulkPut('trails', trails);
       for (const x of gone) { await DB.del('regions', x.id); state.regions.delete(x.id); }
       if (ids.has(state.region)) state.region = '';
@@ -4692,11 +4827,11 @@
   function showFiles() {
     const last = Number(localStorage.getItem('jalon.lastBackup'));
     goModal('Importer / exporter',
-      goGroup('Importer', goRow('import', 'Ouvrir un fichier', 'GPX, KML ou sauvegarde VigiTrail (.json)')) +
-      goGroup('Exporter',
+      (Team.can('import') ? goGroup('Importer', goRow('import', 'Ouvrir un fichier', 'GPX, KML ou sauvegarde VigiTrail (.json)')) : '') +
+      (!Team.can('export') ? '' : goGroup('Exporter',
         goRow('json', 'Sauvegarde complète (.json)', `Toutes les fiches et les photos. Dernière : ${last ? fmtDate(last) : 'jamais'}`) +
         goRow('gpx', 'Sentiers et points (.gpx)', 'Pour un GPS ou une autre app de carte') +
-        goRow('ics', 'Calendrier des travaux (.ics)', 'Pour l\'agenda du téléphone')),
+        goRow('ics', 'Calendrier des travaux (.ics)', 'Pour l\'agenda du téléphone'))),
       { import: () => $('#file-import').click(), json: exportJSON, gpx: exportGPX, ics: exportICS });
   }
 
@@ -4720,6 +4855,7 @@
     goModal('Réglages',
       (state.moved ? goGroup('Nouvelle adresse', goRow('moved', 'VigiTrail change d\'adresse', 'À faire sur cet appareil')) : '') +
       goGroup('Compte', accountRow(Sync.status())) +
+      Team.settingsRows() +
       `<h4 class="go-label">Thème</h4><div class="theme-row" id="theme-row">${Object.entries(THEMES).map(([k, t]) =>
         `<button type="button" data-theme="${k}" class="${k === cur ? 'on' : ''}" aria-pressed="${k === cur}"><span class="sw"><i style="background:${t.color}"></i><i style="background:${t.color2}"></i></span>${t.label}</button>`).join('')}</div>` +
       goGroup('Alertes',
@@ -4729,7 +4865,7 @@
         goRow('storage', 'Stockage et sauvegarde', `Dernière sauvegarde : ${last ? fmtDate(last) : 'jamais'}`) +
         goRow('about', 'À propos', `Version ${About.VERSION}`)) +
       `<div class="go-group go-danger">${goRow('wipe', 'Tout effacer…', '', 'danger')}</div>`,
-      { moved: back(showMoved), account: showAccount, near: back(showNearSettings), push: back(showPushSettings), storage: back(showStorage), about: back(showAbout), wipe: wipeAll });
+      { moved: back(showMoved), account: showAccount, users: back(Team.showUsers), invite: back(Team.showInvite), roles: back(Team.showRoles), near: back(showNearSettings), push: back(showPushSettings), storage: back(showStorage), about: back(showAbout), wipe: wipeAll });
     $('#theme-row').addEventListener('click', e => {
       const th = e.target.closest('[data-theme]');
       if (th) applyTheme(th.dataset.theme);
@@ -4777,7 +4913,7 @@
       return {
         id: uid(), name: t.name || (res.trails.length > 1 ? `${base} ${i + 1}` : base),
         difficulty: 'moyen', status: 'ouvert', activity: 'rando', practices: ['rando'], notes: t.notes || '', coords, created: now, updated: now,
-        ...(regionById(state.region) ? { regionId: state.region } : {}),
+        ...(newRegion() ? { regionId: newRegion() } : {}),
       };
     });
     const points = res.points.map(w => {
@@ -5296,6 +5432,7 @@
     await Sync.idle(); // un échange en cours pourrait réécrire des fiches
     await DB.clearAll();
     state.linked = false;
+    applyAccess(null);
     await loadData();
     renderRegionPick();
     renderAll();
@@ -5312,11 +5449,15 @@
       ok: ['À jour', wait, when].filter(Boolean).join(' · '),
       offline: ['Hors ligne', wait || 'rien à envoyer', when].filter(Boolean).join(' · '),
       auth: st.message,
+      blocked: st.message,
       error: ['Échec de la synchronisation', st.message, wait].filter(Boolean).join(' · '),
     })[st.state];
   }
 
+  let wasBlocked = false;
   function renderSync(st) {
+    if (st.state === 'blocked' && !wasBlocked) toast(st.message, 'error'); // accès suspendu ou retiré : dit une fois
+    if (st.state !== 'busy') wasBlocked = st.state === 'blocked';
     const b = $('#btn-sync'), n = $('#sync-count');
     b.hidden = $('#btn-sync-now').hidden = st.state === 'off';
     b.className = 'sync-btn ' + st.state;
@@ -5342,6 +5483,7 @@
     }
     const st = Sync.status();
     if (st.state === 'ok' || st.state === 'busy') toast('Tout est synchronisé');
+    else if (st.state === 'blocked') toast(st.message, 'error');
     else if (st.state === 'offline') toast(st.pending ? `Pas de réseau : ${plural(st.pending, 'changement')} en attente, envoi au retour du réseau.` : 'Pas de réseau. Réessayez plus tard.', 'error');
     else if (st.state !== 'off') toast('Synchronisation incomplète : ' + (st.message || 'réessayez plus tard.'), 'error');
   }
@@ -5351,7 +5493,7 @@
     if (!s || st.state === 'auth') return showLogin(s?.email);
     const choice = await modal({
       title: 'Compte et synchronisation',
-      html: `<p>Connecté : <b>${esc(s.email)}</b></p><p>${esc(syncText(st))}</p>
+      html: `<p>Connecté : <b>${esc(s.email)}</b>${Team.describe() ? `<br>${esc(Team.describe())}` : ''}</p><p>${esc(syncText(st))}</p>
         <p class="hint">Hors ligne, tout continue de fonctionner. Les changements partent au retour du réseau, quand l'app est ouverte.</p>`,
       buttons: [
         { label: 'Se déconnecter', cls: 'ghost', value: 'out' },
@@ -5392,6 +5534,10 @@
         error = err.message;
       }
     }
+    await joinNetwork();
+  }
+  // Suite d'une connexion réussie : données d'un autre compte, premier partage, premier échange.
+  async function joinNetwork() {
     if (await Sync.otherAccount()) {
       const n = (await DB.getAll('outbox')).length;
       const ok = await confirmBox('Changer de compte ?',
@@ -5420,6 +5566,35 @@
     toast('Connecté');
     await Sync.run();
     if (empty && !state.mode && !state.form) fitAll(); // premier chargement : montrer les sentiers reçus
+  }
+
+  // Lien d'invitation ou de mot de passe : une fois le mot de passe choisi, l'appareil se connecte.
+  const onInvite = () => Team.openInvitation(async (email, password, reset) => {
+    localStorage.setItem('jalon.loginAsked', '1');
+    const s = Sync.session();
+    if (s && s.email?.toLowerCase() !== email.toLowerCase()) {
+      return modal({ title: 'C\'est prêt', html: `<p>Le compte <b>${esc(email)}</b> est prêt. Cet appareil reste connecté avec un autre compte (${esc(s.email)}).</p>`, buttons: [{ label: 'Fermer', cls: 'primary', value: null }] });
+    }
+    try { await Sync.login(email, password); } catch (err) { toast(err.message, 'error'); return showLogin(email); }
+    await joinNetwork();
+    const web = !matchMedia('(display-mode: standalone)').matches && !navigator.standalone;
+    if (!reset && web && matchMedia('(pointer: coarse)').matches) {
+      await modal({
+        title: 'Dernière étape',
+        html: Push.isIOS() ? '<p>Pour avoir VigiTrail comme une app : dans Safari, touchez <b>Partager</b> › <b>Sur l\'écran d\'accueil</b>. Ouvrez-la ensuite depuis son icône et connectez-vous avec la même adresse et le même mot de passe.</p>'
+          : '<p>Pour avoir VigiTrail comme une app : menu <b>⋮</b> du navigateur › <b>Ajouter à l\'écran d\'accueil</b>, puis ouvrez-la depuis son icône.</p>',
+        buttons: [{ label: 'Compris', cls: 'primary', value: null }],
+      });
+    }
+  });
+
+  // Changements refusés par les droits. kept : fiches nouvelles, gardées ici.
+  function showDenied(n, kept) {
+    const back = n - kept;
+    toast([
+      kept ? `${plural(kept, 'fiche')} non partagée${kept > 1 ? 's' : ''}, gardée${kept > 1 ? 's' : ''} sur cet appareil : vos droits ne le permettent pas.` : '',
+      back > 0 ? `${plural(back, 'changement')} refusé${back > 1 ? 's' : ''} par vos droits : la version partagée revient.` : '',
+    ].filter(Boolean).join(' '), 'error');
   }
 
   // Changements venus d'un autre appareil : mise à jour de l'écran, sans toucher à une saisie en cours.
@@ -5581,8 +5756,10 @@
     state.linked = await Sync.linked();
     $('#btn-sync').addEventListener('click', showAccount);
     $('#btn-sync-now').addEventListener('click', syncNow);
-    await Sync.start({ onChange: remoteChange, onStatus: renderSync, onHeld: n => toast(`Trop de suppressions en une heure : ${plural(n, 'fiche')} ${n > 1 ? 'gardées et remises' : 'gardée et remise'} en place. Réessayez plus tard.`, 'error') });
+    await Sync.start({ onChange: remoteChange, onStatus: renderSync, onHeld: n => toast(`Trop de suppressions en une heure : ${plural(n, 'fiche')} ${n > 1 ? 'gardées et remises' : 'gardée et remise'} en place. Réessayez plus tard.`, 'error'), onDenied: showDenied, onAccess: applyAccess });
     // Première ouverture : on propose la connexion une seule fois.
+    window.addEventListener('hashchange', onInvite);
+    if (await onInvite()) return;
     if (!Sync.session() && !localStorage.getItem('jalon.loginAsked')) {
       showLogin('', true).then(() => localStorage.setItem('jalon.loginAsked', '1'));
     }
@@ -5596,7 +5773,7 @@
     const load = (store, recs) => { state[store] = new Map(recs.map(x => Clean.record(store, x)).filter(Boolean).map(x => [x.id, x])); };
     Object.entries({ regions, closures, trails, points, shapes, structures, projects, checklists, rounds }).forEach(([k, v]) => load(k, v));
     planProfiles();
-    cleanStyleNotes().catch(err => console.warn('Notes non nettoyées', err));
+    if (Team.free()) cleanStyleNotes().catch(err => console.warn('Notes non nettoyées', err));
   }
 
   // Anciens imports GPX/KML : une note faite seulement d'attributs d'affichage (« stroke=#249CF2 »…) est vidée.
@@ -5665,7 +5842,7 @@
   async function init() {
     // Sur un réseau lent, l'ancienne page peut être servie avec le nouveau script : on recharge une seule fois.
     // À chaque version, tester ici l'élément le plus récent d'index.html.
-    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || typeof Annot === 'undefined' || !DB.patch || typeof Track === 'undefined' || !$('#btn-record') || typeof About === 'undefined' || !$('#btn-about') || typeof Near === 'undefined' || !$('#nearbar') || !$('#donebar') || !$('#btn-region') || !Geo.inPolygon || !Geo.styleOnly || typeof Push === 'undefined' || !Sync.rpc) {
+    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || typeof Annot === 'undefined' || !DB.patch || typeof Track === 'undefined' || !$('#btn-record') || typeof About === 'undefined' || !$('#btn-about') || typeof Near === 'undefined' || !$('#nearbar') || !$('#donebar') || !$('#btn-region') || !Geo.inPolygon || !Geo.styleOnly || typeof Push === 'undefined' || !Sync.rpc || typeof Team === 'undefined' || !Sync.account || !DB.retryDenied) {
       if (!sessionStorage.getItem('jalon.reload')) { sessionStorage.setItem('jalon.reload', '1'); location.reload(); return; }
       toast('Mise à jour incomplète : rechargez la page avec un meilleur réseau.', 'error');
       return;
@@ -5675,12 +5852,15 @@
       toast('VigiTrail est ouvert ailleurs (Safari ou app) avec une ancienne version : fermez-le pour finir la mise à jour.', 'error'));
     window.addEventListener('db-outdated', () =>
       toast('Une version plus récente est ouverte ailleurs : rechargez cette page.', 'error'));
+    Team.init({ modal, formModal, confirmBox, goRow, goGroup, esc, toast, regions: topRegions, regionName: id => regionById(id)?.name || '' });
     bindUI();
     window.addEventListener('online', () => {
       planProfiles();
       if (state.form?.kind === 'trail' && state.form.profileError) loadProfile(state.form);
     });
     try {
+      Team.set((await DB.meta('access')).value);
+      paintRights();
       await loadData();
     } catch (err) {
       toast('Stockage local indisponible : ' + err.message, 'error');

@@ -61,17 +61,18 @@ L'app est hébergée par GitHub Pages en https. C'est nécessaire pour que le GP
 
 ## Compte et synchronisation
 
-- **Connexion** : menu ⋯ → « Se connecter » (e-mail et mot de passe). Elle est facultative : sans compte, les données restent sur l'appareil. Les comptes se créent dans Supabase, les inscriptions sont fermées.
+- **Connexion** : menu ⋯ → « Se connecter » (e-mail et mot de passe). Elle est facultative : sans compte, les données restent sur l'appareil. Les comptes se créent dans l'app, sur invitation ; les inscriptions libres sont fermées.
 - **Première connexion** : l'app propose d'envoyer les fiches déjà présentes sur l'appareil.
 - **Ensuite** : les changements partent dès qu'il y a du réseau, app ouverte. Le nuage en haut montre l'état et le nombre de changements en attente.
 - **Synchroniser maintenant** : bouton aux flèches tournantes, à gauche du nuage. Sinon, l'échange se fait seul, environ une fois par minute quand l'app est ouverte.
 - **Conflit** : la version la plus récente d'une fiche est gardée.
 - **Travaux terminés** : quand un autre compte passe un problème ou une tâche à « Terminé », un bandeau vert l'annonce à la synchronisation suivante, dans l'app ouverte.
 - **Notifications push** (⋯ → Réglages → Notifications, réglage propre à chaque appareil) : reçues même app fermée et écran verrouillé quand un autre compte signale un problème ou une tâche (critiques seulement, ou tous), en termine un, ou crée une fermeture. Toucher la notification ouvre la fiche. Sur iPhone et iPad, l'app doit être installée sur l'écran d'accueil (iOS 16.4 ou plus récent). Mise en service côté Supabase : voir `supabase/PUSH.md`.
+- **Rôles et régions** : administrateur, gestionnaire ou équipier. Chacun voit tout le réseau, mais agit seulement dans ses régions et selon les droits de son rôle, que les administrateurs règlent dans ⋯ → Réglages → Droits des rôles. La base refuse le reste : l'app le signale et remet la version partagée. Mise en service : voir `supabase/EQUIPE.md`.
 - **Partagé ou privé** : un point, un sentier, un dessin ou un ouvrage peut être rendu privé par son créateur. Il reste synchronisé sur ses appareils, mais les autres membres ne le reçoivent pas. Les photos suivent leur fiche, les tournées suivent leur sentier. Projets, checklists, régions et fermetures sont toujours partagés. Un cadenas signale les fiches privées, et le rapport les laisse de côté sauf demande contraire.
 - **« Tout effacer »** vide seulement cet appareil et déconnecte. Le réseau partagé n'est pas touché.
 
-Mise en place de la base : coller `supabase/schema.sql` dans Supabase → SQL Editor, après avoir créé les comptes. Si le script a changé, le relancer. Un compte ajouté plus tard n'est pas membre d'office : l'ajouter dans la table `members`. La base garde 180 jours d'historique : voir `supabase/RESTAURER.md` pour revenir en arrière. La clé présente dans `js/sync.js` est publique ; la clé secrète ne doit jamais être dans ce dépôt.
+Mise en place de la base : coller `supabase/schema.sql` dans Supabase → SQL Editor, après avoir créé les comptes. Si le script a changé, le relancer. Les comptes présents à la première installation deviennent administrateurs ; les suivants se créent par invitation dans l'app (`supabase/EQUIPE.md`). La base garde 180 jours d'historique : voir `supabase/RESTAURER.md` pour revenir en arrière. La clé présente dans `js/sync.js` est publique ; la clé secrète ne doit jamais être dans ce dépôt.
 
 Réveil de la base : l'offre gratuite de Supabase met en pause une base peu utilisée pendant 7 jours. `.github/workflows/reveil-base.yml` l'appelle toutes les 4 heures pour l'éviter. GitHub arrête cette tâche après 60 jours sans activité dans le dépôt : la réactiver dans l'onglet Actions.
 
@@ -98,10 +99,11 @@ js/track.js     parcours enregistré au GPS : tri des positions, coupures, netto
 js/relief.js    profil d'altitude d'un tracé
 js/annot.js     photo en plein écran et annotations
 js/near.js      alertes de proximité (problèmes et ouvrages à moins de 20 m)
+js/team.js      rôles, droits, utilisateurs et invitations
 js/push.js      inscription aux notifications push
 js/about.js     version affichée dans « À propos » et logo NPIXELS animé
 js/app.js       carte, points, sentiers, formulaires, import / export
-supabase/       script de la base partagée, fonction « notify » (notifications push) et PUSH.md
+supabase/       script de la base partagée, fonctions « notify » (notifications push) et « equipe » (comptes), PUSH.md, EQUIPE.md et RESTAURER.md
 manuel/         guide de l'utilisateur (page web et PDF), généré
 manual/         sources du guide : texte, styles, captures automatiques
 lancer.command  lanceur pour macOS

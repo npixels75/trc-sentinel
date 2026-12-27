@@ -32,7 +32,9 @@ const Push = (() => {
     return Uint8Array.from(atob(b64), c => c.charCodeAt(0));
   }
   async function subscription(create) {
-    const reg = await navigator.serviceWorker.ready;
+    // Sans service worker installé, « ready » n'arrive jamais : la déconnexion resterait bloquée.
+    const reg = create ? await navigator.serviceWorker.ready : await navigator.serviceWorker.getRegistration();
+    if (!reg) return null;
     const sub = await reg.pushManager.getSubscription();
     if (sub || !create) return sub;
     return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes() });

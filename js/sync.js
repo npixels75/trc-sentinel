@@ -24,6 +24,11 @@ const Sync = (() => {
   let onChange = () => {};
   let onStatus = () => {};
   let onHeld = () => {};
+  let onDenied = () => {};
+  let onAccess = () => {};
+  let access = null;    // rôle, régions et droits du compte (voir js/team.js)
+  let membersAt = 0;    // dernière lecture des noms
+  const NAMES_EVERY = 10 * 60000;
   const channel = 'BroadcastChannel' in window ? new BroadcastChannel('vigitrail') : null;
   const status = { state: 'off', pending: 0, photos: 0, refused: 0, last: 0, message: '' };
 
@@ -101,8 +106,34 @@ const Sync = (() => {
   async function loadMembers() {
     const list = await api('/rest/v1/members?select=user_id,name');
     members = Object.fromEntries(list.map(m => [m.user_id, m.name]));
+    membersAt = Date.now();
     await DB.setMeta('members', { list: members });
     return members;
+  }
+
+  // Droits du compte. null : base pas encore mise à jour, aucune limite. Gardés sur l'appareil, pour servir sans réseau.
+  const BLOCKED = {
+    suspended: 'Votre accès est suspendu. Contactez un administrateur.',
+    none: 'Ce compte ne fait pas partie du réseau partagé.',
+  };
+  const blocked = a => (a?.suspended ? BLOCKED.suspended : a?.none ? BLOCKED.none : '');
+  async function fetchAccess() {
+    try { return (await api('/rest/v1/rpc/my_access', asJSON({}))) || { none: true }; } catch (err) {
+      if (!(err instanceof HttpError) || err.code !== 404) throw err;
+      return null;
+    }
+  }
+  async function loadAccess() {
+    const next = await fetchAccess();
+    const changed = JSON.stringify(next) !== JSON.stringify(access);
+    access = next;
+    await DB.setMeta('access', { value: access });
+    if (changed) {
+      membersAt = 0;
+      if (!blocked(access)) await DB.retryDenied(); // de nouveaux droits : ce qui avait été refusé est représenté
+    }
+    onAccess(access);
+    return blocked(access);
   }
 
   async function login(email, password) {
@@ -118,7 +149,9 @@ const Sync = (() => {
     }
     const s = keepSession(r);
     try {
-      if (!(await loadMembers())[s.uid]) throw new Error('Ce compte ne fait pas partie du réseau partagé.');
+      const no = blocked(await fetchAccess()); // gardé sur l'appareil seulement une fois celui-ci relié à ce compte
+      if (no) throw new Error(no);
+      if (!(await loadMembers())[s.uid]) throw new Error(BLOCKED.none);
     } catch (err) {
       localStorage.removeItem(SESSION);
       throw err instanceof NetError ? new Error('Réseau coupé pendant la connexion. Réessayez.') : err;
@@ -181,6 +214,15 @@ const Sync = (() => {
       // Trop de suppressions en une heure : le serveur a gardé ces fiches, elles reviennent à la réception suivante.
       const held = res.filter(x => x.held).length;
       if (held) onHeld(held);
+      // Refusé par les droits : la version partagée revient à la réception suivante. Une fiche que la base ne connaît pas
+      // reste sur cet appareil, marquée comme non partagée : rien de ce qui a été saisi n'est perdu.
+      const denied = res.filter(x => x.denied);
+      if (denied.length) {
+        const kept = denied.filter(x => x.unknown).map(x => ({ store: x.r_store, id: x.r_id, same: true }));
+        for (const k of kept) await DB.patch(k.store, k.id, { _denied: true });
+        if (kept.length) await onChange(kept);
+        onDenied(denied.filter(x => x.r_store !== 'photos').length || denied.length, kept.filter(x => x.store !== 'photos').length);
+      }
       // Fiche privée d'un autre membre : elle n'a rien à faire ici.
       const refused = res.filter(x => x.refused).map(x => ({ store: x.r_store, id: x.r_id, deleted: true, hidden: true, lost: true }));
       if (refused.length) {
@@ -201,6 +243,9 @@ const Sync = (() => {
   async function pushRecords() {
     const entries = await DB.getAll('outbox');
     const isUpload = e => e.store === 'photos';
+    // Même ordre que dans push_records : régions et sentiers d'abord, sentiers et régions supprimés en dernier.
+    // La base retrouve ainsi la région de chaque fiche, donc les droits qui s'y appliquent.
+    const rank = ({ store }, item) => (item.deleted ? { trails: 11, regions: 12 }[store] || 10 : { regions: 0, trails: 1, shapes: 2, rounds: 5 }[store] ?? 3);
     let batch = [], size = 0, sent = 0;
     const flush = async () => { await pushBatch(batch); sent += batch.length; batch = []; size = 0; await count(); };
     const add = async (entry, item) => {
@@ -209,14 +254,23 @@ const Sync = (() => {
       batch.push({ entry, item });
       size += len;
     };
+    const ready = [];
     for (const entry of entries.filter(e => !isUpload(e))) {
       const item = await toItem(entry);
-      if (item) await add(entry, item); else await DB.clearOutbox([entry]);
+      if (item) ready.push([entry, item]); else await DB.clearOutbox([entry]);
     }
+    ready.sort((a, b) => rank(...a) - rank(...b));
+    for (const [entry, item] of ready) await add(entry, item);
     if (batch.length) await flush();
     // Une photo n'est annoncée aux autres qu'une fois son fichier arrivé.
     for (const entry of entries.filter(isUpload)) {
       const ph = await DB.get('photos', entry.id);
+      // Photo d'une fiche refusée par les droits : elle reste sur l'appareil, avec elle.
+      if (ph && ((await DB.get('points', ph.pointId)) || (await DB.get('structures', ph.pointId)))?._denied) {
+        await DB.patchPhoto(ph.id, { _denied: true });
+        await DB.clearOutbox([entry]);
+        continue;
+      }
       if (ph?.blob && !ph._up) {
         try {
           await api(`/storage/v1/object/photos/${encodeURIComponent(ph.id)}`, {
@@ -281,7 +335,9 @@ const Sync = (() => {
     setStatus({ state: 'busy', message: '', refused: 0 });
     oldBase = false;
     try {
-      if (!Object.keys(members).length) await loadMembers();
+      const no = await loadAccess();
+      if (no) { await count(); setStatus({ state: 'blocked', message: no }); return; }
+      if (Date.now() - membersAt > NAMES_EVERY) await loadMembers(); // nouveaux inscrits, prénoms changés
       await pull(quiet);
       if (await pushRecords()) await pull(quiet);
       if (quiet) await DB.setMeta('sync', { quiet: false });
@@ -337,12 +393,18 @@ const Sync = (() => {
     login, logout, run, session,
     // Appel d'une fonction de la base avec la session (inscription aux notifications push, par exemple).
     rpc: (name, args) => api(`/rest/v1/rpc/${name}`, asJSON(args)),
+    // Fonction « equipe » : invitation, mot de passe, suppression d'un compte. signed : avec la session en cours.
+    account: (body, signed = false) => (signed ? api : http)('/functions/v1/equipe', { ...asJSON(body), timeout: 30000 }),
+    // Prénoms, rôles ou régions changés à l'instant : relus tout de suite.
+    refreshTeam: () => { membersAt = 0; return run(); },
     // Échange demandé à la main : retente aussi les photos et notes vocales qui manquent.
     now: () => { photosToCheck = true; return run(); },
     idle: () => Promise.resolve(running),
     name: id => members[id] || '',
     // Vrai si la fiche appartient au compte de cet appareil (ou n'a pas encore été envoyée).
     mine: r => !r._cby || r._cby === owner,
+    // Auteur au sens des droits. Une fiche reçue sans auteur (compte supprimé) n'est à personne.
+    author: r => r._cby === undefined || r._cby === owner,
     // Vrai si les données de l'appareil viennent d'un autre compte que celui connecté.
     otherAccount: async () => { const { uid } = await DB.meta('sync'); return !!uid && uid !== session()?.uid; },
     status: () => ({ ...status }),
@@ -356,6 +418,9 @@ const Sync = (() => {
       onChange = handlers.onChange;
       onStatus = handlers.onStatus;
       onHeld = handlers.onHeld || onHeld;
+      onDenied = handlers.onDenied || onDenied;
+      onAccess = handlers.onAccess || onAccess;
+      access = (await DB.meta('access')).value || null;
       members = (await DB.meta('members')).list || {};
       const { last = 0, uid = null } = await DB.meta('sync');
       owner = uid || session()?.uid || null;
