@@ -42,6 +42,7 @@
     photo: { label: 'Photo', icon: ICON.camera, color: '#7a5bb5' },
     poi: { label: "Point d'intérêt", icon: ICON.pin, color: '#1f4d36' },
   };
+  const typeOf = p => TYPES[p.type] || TYPES.poi; // type inconnu (version plus récente ailleurs) : affiché comme un point d'intérêt
   const isWork = type => type === 'probleme' || type === 'tache';
   const CATEGORIES = ['Arbre tombé', 'Érosion', 'Eau / drainage', 'Boue', 'Balisage / panneau',
     'Passerelle / structure', 'Végétation', 'Déchets', 'Autre'];
@@ -952,7 +953,7 @@
     if (state.tab === 'projects') {
       const arr = [...state.projects.values()].filter(p => inRegion.project(p) && `${p.name} ${p.notes || ''}`.toLowerCase().includes(state.filters.qp))
         .map(p => ({ p, i: projectInfo(p) })).sort((a, b) => a.i.finished - b.i.finished || a.p.name.localeCompare(b.p.name, 'fr'));
-      list.innerHTML = arr.length ? arr.map(({ p, i }) => `<button class="item col${p.id === selId ? ' sel' : ''}" data-kind="project" data-id="${p.id}">
+      list.innerHTML = arr.length ? arr.map(({ p, i }) => `<button class="item col${p.id === selId ? ' sel' : ''}" data-kind="project" data-id="${esc(p.id)}">
           <span class="proj-line"><b>${esc(p.name)}</b><span>${i.pct} %</span></span>${progressBar(i.done, i.total)}
           <small>${i.done} / ${plural(i.total, 'tâche')}${i.hours ? ` · ${fmtHours(i.hours)}` : ''}${p.due ? ` · <span class="${i.late ? 'late-txt' : ''}">échéance ${fmtDay(p.due)}</span>` : ''}</small></button>`).join('')
         : state.projects.size ? '<div class="empty"><b>Aucun projet ne correspond à la recherche.</b></div>'
@@ -964,7 +965,7 @@
         .map(c => ({ c, st: checkTargets(c).map(t => checkStatus(c, t)) }))
         .map(x => ({ ...x, todo: x.st.filter(s => s.todo).length, open: x.st.filter(s => s.open).length }))
         .sort((a, b) => b.todo - a.todo || a.c.name.localeCompare(b.c.name, 'fr'));
-      list.innerHTML = arr.length ? arr.map(({ c, todo, open }) => `<button class="item${c.id === selId ? ' sel' : ''}" data-kind="checklist" data-id="${c.id}">
+      list.innerHTML = arr.length ? arr.map(({ c, todo, open }) => `<button class="item${c.id === selId ? ' sel' : ''}" data-kind="checklist" data-id="${esc(c.id)}">
           <span class="ico" style="--c:var(--brand)">${ICON.tasks}</span>
           <span class="txt"><b>${esc(c.name)}</b><small>${plural(c.items.length, 'point')} · ${CHECK_INTERVALS[c.interval] || ''}${c.targets.includes('all') ? ' · tout le réseau' : ''}</small></span>
           ${open ? `<span class="badge en_cours">${open} en cours</span>` : todo ? `<span class="badge soon">${todo} à faire</span>` : '<span class="badge termine">À jour</span>'}</button>`).join('')
@@ -991,7 +992,7 @@
         if (due.last) meta.push('inspecté le ' + fmtDate(Date.parse(due.last + 'T12:00:00')));
         const flag = { retard: '<span class="badge late">En retard</span>', jamais: '<span class="badge late">À inspecter</span>',
           bientot: '<span class="badge soon">Bientôt</span>' }[due.state] || '';
-        return `<button class="item${s.id === selId ? ' sel' : ''}" data-kind="structure" data-id="${s.id}">
+        return `<button class="item${s.id === selId ? ' sel' : ''}" data-kind="structure" data-id="${esc(s.id)}">
           <span class="ico sq" style="--c:${structLook(s).color}">${structLook(s).icon}</span>
           <span class="txt"><b>${lock(s)}${esc(structTitle(s))}</b><small><span class="dot" style="--c:${c.color}"></span>${c.label} · ${meta.join(' · ')}</small></span>
           ${flag}
@@ -1006,7 +1007,7 @@
         .filter(({ c, st }) => (f.closureState === 'all' || st !== 'past')
           && (!f.qf || [closureTitle(c), closureWhere(c), c.contact, c.notes].join(' ').toLowerCase().includes(f.qf)))
         .sort((a, b) => rank[a.st] - rank[b.st] || (a.st === 'past' ? b.c.from.localeCompare(a.c.from) : (a.c.from || '').localeCompare(b.c.from || '')));
-      list.innerHTML = arr.length ? arr.map(({ c, st }) => `<button class="item${c.id === selId ? ' sel' : ''}${st === 'past' ? ' done' : ''}" data-kind="closure" data-id="${c.id}">
+      list.innerHTML = arr.length ? arr.map(({ c, st }) => `<button class="item${c.id === selId ? ' sel' : ''}${st === 'past' ? ' done' : ''}" data-kind="closure" data-id="${esc(c.id)}">
           <span class="ico sq" style="--c:${CLOSED_COLOR}">${ICON.closed}</span>
           <span class="txt"><b>${esc(closureTitle(c))}</b><small>${esc(periodText(c))}${closureWhere(c) ? ` · ${esc(closureWhere(c))}` : ''}</small></span>
           <span class="badge ${{ active: 'late', future: 'soon', past: 'termine' }[st] || ''}">${{ active: 'En cours', future: 'À venir', past: 'Passée' }[st] || ''}</span></button>`).join('')
@@ -1030,8 +1031,8 @@
           meta.push(Geo.fmtArea(Geo.area(s.coords)));
         } else if (s.kind !== 'texte') meta.push(Geo.fmtLen(Geo.length(s.coords)));
         meta.push(fmtDate(s.updated));
-        return `<button class="item${s.id === selId ? ' sel' : ''}" data-kind="shape" data-id="${s.id}">
-          <span class="swatch" style="--c:${s.color}">${k.icon}</span>
+        return `<button class="item${s.id === selId ? ' sel' : ''}" data-kind="shape" data-id="${esc(s.id)}">
+          <span class="swatch" style="--c:${esc(s.color)}">${k.icon}</span>
           <span class="txt"><b>${lock(s)}${esc(shapeTitle(s))}</b><small>${meta.join(' · ')}</small></span>
         </button>`;
       }).join('');
@@ -1065,10 +1066,10 @@
         if (p.voiceIds?.length) meta.push('🎤 ' + p.voiceIds.length);
         meta.push(fmtDate(p.updated));
         const done = work && p.status === 'termine';
-        return `<button class="item${done ? ' done' : ''}${p.id === selId ? ' sel' : ''}" data-kind="point" data-id="${p.id}">
+        return `<button class="item${done ? ' done' : ''}${p.id === selId ? ' sel' : ''}" data-kind="point" data-id="${esc(p.id)}">
           <span class="ico" style="--c:${t.color}">${t.icon}</span>
           <span class="txt"><b>${lock(p)}${esc(p.title || t.label)}</b><small>${meta.join(' · ')}</small></span>
-          ${work ? `<span class="badge ${p.status}">${STATUSES[p.status] || ''}</span>` : ''}
+          ${work ? `<span class="badge ${esc(p.status)}">${STATUSES[p.status] || ''}</span>` : ''}
         </button>`;
       }).join('') + oldLine;
     } else {
@@ -1087,10 +1088,10 @@
         const meta = [...(isLiaison(t) ? ['Liaison'] : []), d.label, TECH_LEVELS[t.tech] && t.tech, Geo.fmtLen(trailLen(t)), ...(t.direction === 'unique' ? ['Sens unique'] : []),
           practicesOf(t).map(k => PRACTICES[k]).join(', '), !state.region && regionLabel(t.regionId)];
         if (open) meta.push(`${open} à faire`);
-        return `<button class="item${t.id === selId ? ' sel' : ''}" data-kind="trail" data-id="${t.id}">
+        return `<button class="item${t.id === selId ? ' sel' : ''}" data-kind="trail" data-id="${esc(t.id)}">
           <span class="swatch" style="--c:${closed ? CLOSED_COLOR : trailLook(t).color}">${ICON.route}</span>
           <span class="txt"><b>${lock(t)}${esc(t.name || 'Sentier sans nom')}</b><small>${meta.filter(Boolean).map(esc).join(' · ')}</small></span>
-          ${closed ? `<span class="badge late">Fermé</span>` : `<span class="badge ${t.status}">${TRAIL_STATUSES[t.status]?.label || ''}</span>`}
+          ${closed ? `<span class="badge late">Fermé</span>` : `<span class="badge ${esc(t.status)}">${TRAIL_STATUSES[t.status]?.label || ''}</span>`}
         </button>`;
       }).join('');
     }
@@ -1367,7 +1368,7 @@
       ${c.sel ? `<div class="cal-day">
         <div class="cal-day-head"><b>${esc(selDate)}</b>
           <button type="button" class="btn" data-cal-add="${c.sel}">＋ Tâche ce jour</button></div>
-        ${sel.length ? sel.map(it => `<button class="item cal-item${it.done ? ' done' : ''}" data-kind="${it.kind}" data-id="${it.id}">
+        ${sel.length ? sel.map(it => `<button class="item cal-item${it.done ? ' done' : ''}" data-kind="${esc(it.kind)}" data-id="${esc(it.id)}">
             <span class="cal-dot ${it.insp ? 'sq' : ''}${it.closed ? ' bar' : ''}" style="--c:${it.color}"></span>
             <span class="txt"><b>${esc(it.title)}</b><small>${esc(it.sub)}</small></span>
             ${it.closed ? (it.done ? '<span class="badge termine">Passée</span>' : '<span class="badge late">Fermé</span>') : it.done ? '<span class="badge termine">Terminé</span>' : it.late ? '<span class="badge late">En retard</span>' : ''}
@@ -2403,12 +2404,12 @@
           <select id="f-status" data-field="status">${Object.entries(STATUSES).map(([k, v]) => `<option value="${k}" ${p.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
         ${state.projects.size ? `<div class="field"><label for="f-proj">Projet</label>
           <select id="f-proj" data-field="projectId"><option value="">— Aucun —</option>
-          ${[...state.projects.values()].sort((a, b) => a.name.localeCompare(b.name, 'fr')).map(pr => `<option value="${pr.id}" ${p.projectId === pr.id ? 'selected' : ''}>${esc(pr.name)}</option>`).join('')}</select></div>` : ''}
+          ${[...state.projects.values()].sort((a, b) => a.name.localeCompare(b.name, 'fr')).map(pr => `<option value="${esc(pr.id)}" ${p.projectId === pr.id ? 'selected' : ''}>${esc(pr.name)}</option>`).join('')}</select></div>` : ''}
         ${timesHTML(p)}
         ` : ''}
         <div class="field"><label for="f-trail">Sentier</label>
           <select id="f-trail" data-field="trailId"><option value="">— Aucun —</option>
-          ${trails.map(tr => `<option value="${tr.id}" ${p.trailId === tr.id ? 'selected' : ''}>${esc(tr.name || 'Sentier sans nom')}</option>`).join('')}</select></div>
+          ${trails.map(tr => `<option value="${esc(tr.id)}" ${p.trailId === tr.id ? 'selected' : ''}>${esc(tr.name || 'Sentier sans nom')}</option>`).join('')}</select></div>
         <div class="field"><label for="f-desc">Description</label>
           <textarea id="f-desc" data-field="description" rows="4" placeholder="Détails, matériel nécessaire, accès…">${esc(p.description)}</textarea></div>
         ${pointPhotosHTML(f)}
@@ -2495,9 +2496,9 @@
       <div class="insp-head"><b>Heures passées</b><span class="due">${times.length ? `Total : ${fmtHours(hoursOf(p))}` : 'Aucune heure saisie'}</span></div>
       <div class="actions-row"><button type="button" class="btn" data-act="add-time">＋ Ajouter du temps</button></div>
       ${times.length ? `<ul class="insp-list">${times.map(t => `<li><div class="insp-line"><b>${fmtDay(t.date)}</b>
-          <span class="badge">${fmtHours(Number(t.hours))}${t.people > 1 ? ` × ${t.people} pers.` : ''}</span>
+          <span class="badge">${fmtHours(Number(t.hours))}${t.people > 1 ? ` × ${esc(t.people)} pers.` : ''}</span>
           ${t.who ? `<small>${esc(t.who)}</small>` : ''}
-          <button type="button" class="link-btn" data-act="rm-time" data-tid="${t.id}" aria-label="Supprimer ce temps">✕</button></div>
+          <button type="button" class="link-btn" data-act="rm-time" data-tid="${esc(t.id)}" aria-label="Supprimer ce temps">✕</button></div>
           ${t.note ? `<p>${esc(t.note)}</p>` : ''}</li>`).join('')}</ul>` : ''}
     </div>`;
   }
@@ -2536,8 +2537,8 @@
     if (!ph?.blob && !state.linked) return null;
     return { id, marks: ph?.marks, blob: ph?.blob || null, url: ph?.blob ? URL.createObjectURL(ph.blob) : '', missing: !ph?.blob, isNew: false };
   }
-  const photoImg = ph => ph.missing ? `<div class="photo-wait" data-pic="${ph.id}">Photo à venir</div>`
-    : `<div class="pic" data-pic="${ph.id}"><img src="${ph.url}" alt="" data-act="view" data-pid="${ph.id}">${Annot.layer(ph.marks)}</div>`;
+  const photoImg = ph => ph.missing ? `<div class="photo-wait" data-pic="${esc(ph.id)}">Photo à venir</div>`
+    : `<div class="pic" data-pic="${esc(ph.id)}"><img src="${ph.url}" alt="" data-act="view" data-pid="${esc(ph.id)}">${Annot.layer(ph.marks)}</div>`;
   const showPhoto = ph => document.querySelectorAll('#panel [data-pic]').forEach(el => { if (el.dataset.pic === ph.id) el.outerHTML = photoImg(ph); });
   // Plein écran. Les annotations rejoignent la fiche et sont enregistrées avec elle.
   function viewPhoto(ph) {
@@ -2557,8 +2558,8 @@
     });
   }
   const thumbHTML = (ph, stage) => `<div class="thumb">${photoImg(ph)}
-    <button type="button" data-act="rm-photo" data-pid="${ph.id}" aria-label="Retirer la photo">✕</button>
-    ${stage ? `<button type="button" class="move" data-act="stage-photo" data-pid="${ph.id}" aria-label="Déplacer vers « ${stage === 'apres' ? 'avant' : 'après'} »">⇄</button>` : ''}</div>`;
+    <button type="button" data-act="rm-photo" data-pid="${esc(ph.id)}" aria-label="Retirer la photo">✕</button>
+    ${stage ? `<button type="button" class="move" data-act="stage-photo" data-pid="${esc(ph.id)}" aria-label="Déplacer vers « ${stage === 'apres' ? 'avant' : 'après'} »">⇄</button>` : ''}</div>`;
   const addPhotoHTML = (stage = '') => `<label class="add-photo">＋ Ajouter<br>une photo<input type="file" accept="image/*" multiple hidden data-act-file="photos" data-stage="${stage}"></label>`;
 
   function pointPhotosHTML(f) {
@@ -2596,10 +2597,10 @@
   const voiceRow = v => {
     const on = Voice.playing() === v.id;
     const info = [v.dur ? fmtDur(v.dur) : '', v.created ? fmtDateTime(v.created) : '', esc(Sync.name(v._cby))].filter(Boolean).join(' · ');
-    return `<div class="voice" data-voice="${v.id}">
-      <button type="button" class="play" data-act="play-voice" data-vid="${v.id}" aria-label="${on ? 'Arrêter la lecture' : 'Écouter la note vocale'}" ${v.missing ? 'disabled' : ''}>${on ? ICON.stop : ICON.play}</button>
+    return `<div class="voice" data-voice="${esc(v.id)}">
+      <button type="button" class="play" data-act="play-voice" data-vid="${esc(v.id)}" aria-label="${on ? 'Arrêter la lecture' : 'Écouter la note vocale'}" ${v.missing ? 'disabled' : ''}>${on ? ICON.stop : ICON.play}</button>
       <div class="vtxt"><div class="vbar"><i></i></div><small>${v.missing ? 'Note vocale à venir' : info}</small></div>
-      <button type="button" class="link-btn" data-act="rm-voice" data-vid="${v.id}" aria-label="Retirer la note vocale">✕</button></div>`;
+      <button type="button" class="link-btn" data-act="rm-voice" data-vid="${esc(v.id)}" aria-label="Retirer la note vocale">✕</button></div>`;
   };
   function voicesHTML(f) {
     if (!f.voices.length && !Voice.supported()) return '';
@@ -2641,7 +2642,7 @@
     if (Voice.playing() === v.id) { Voice.stop(); return; }
     let shown = null;
     Voice.play(v.id, v.url, v.dur, at => {
-      const row = document.querySelector(`#panel [data-voice="${v.id}"]`);
+      const row = document.querySelector(`#panel [data-voice="${esc(v.id)}"]`);
       if (!row) return;
       const on = at != null;
       if (on !== shown) {
@@ -2674,10 +2675,10 @@
   }
 
   /* ---------- Formulaire projet ---------- */
-  const taskRow = p => `<button type="button" class="item${p.status === 'termine' ? ' done' : ''}" data-act="open-item" data-kind="point" data-id="${p.id}">
-      <span class="ico" style="--c:${TYPES[p.type].color}">${TYPES[p.type].icon}</span>
-      <span class="txt"><b>${esc(p.title || TYPES[p.type].label)}</b><small>${[PRIORITIES[p.priority]?.label, esc(trailName(p.trailId)), hoursOf(p) ? fmtHours(hoursOf(p)) : ''].filter(Boolean).join(' · ')}</small></span>
-      <span class="badge ${p.status}">${STATUSES[p.status] || ''}</span></button>`;
+  const taskRow = p => `<button type="button" class="item${p.status === 'termine' ? ' done' : ''}" data-act="open-item" data-kind="point" data-id="${esc(p.id)}">
+      <span class="ico" style="--c:${typeOf(p).color}">${typeOf(p).icon}</span>
+      <span class="txt"><b>${esc(p.title || typeOf(p).label)}</b><small>${[PRIORITIES[p.priority]?.label, esc(trailName(p.trailId)), hoursOf(p) ? fmtHours(hoursOf(p)) : ''].filter(Boolean).join(' · ')}</small></span>
+      <span class="badge ${esc(p.status)}">${STATUSES[p.status] || ''}</span></button>`;
 
   async function openProject(id) {
     if (!(await guard())) return;
@@ -2768,7 +2769,7 @@
     if (!free.length) { renderForm(); toast('Toutes les tâches sont déjà dans un projet.'); return; }
     const ids = await formModal({
       title: 'Ajouter des tâches', okLabel: 'Ajouter',
-      html: `<div class="check-list">${free.map(p => `<label class="check"><input type="checkbox" value="${p.id}"><span>${esc(p.title || TYPES[p.type].label)}
+      html: `<div class="check-list">${free.map(p => `<label class="check"><input type="checkbox" value="${esc(p.id)}"><span>${esc(p.title || TYPES[p.type].label)}
         <small>${[STATUSES[p.status], esc(trailName(p.trailId))].filter(Boolean).join(' · ')}</small></span></label>`).join('')}</div>`,
       read: m => [...m.querySelectorAll('.check input:checked')].map(i => i.value),
     });
@@ -2799,7 +2800,7 @@
     const info = [st.last ? `faite le ${fmtDay(st.last)}` : 'jamais faite', st.next ? `prochaine le ${fmtDay(st.next)}` : ''].filter(Boolean).join(' · ');
     return `<div class="check-row"><span class="txt"><b>${esc(label)}</b><small>${info}</small></span>
       <span class="badge ${st.open ? 'en_cours' : st.late ? 'late' : st.todo ? 'soon' : 'termine'}">${st.label}</span>
-      <button type="button" class="btn${st.todo || st.open ? ' primary' : ''}" data-act="start-round" data-cid="${c.id}" data-target="${esc(target)}">${st.open ? 'Reprendre' : 'Commencer'}</button></div>`;
+      <button type="button" class="btn${st.todo || st.open ? ' primary' : ''}" data-act="start-round" data-cid="${esc(c.id)}" data-target="${esc(target)}">${st.open ? 'Reprendre' : 'Commencer'}</button></div>`;
   }
 
   function checklistFormHTML(f) {
@@ -2827,7 +2828,7 @@
           <div class="check-list">${box('all', 'Tout le réseau (une seule tournée)')}${trails.map(t => box(t.id, t.name || 'Sentier sans nom')).join('')}</div></div>
         ${history.length ? `<div class="field"><span class="label">Historique</span><div class="list">${history.map(r => {
           const p = roundProgress(r);
-          return `<button type="button" class="item" data-act="open-item" data-kind="round" data-id="${r.id}">
+          return `<button type="button" class="item" data-act="open-item" data-kind="round" data-id="${esc(r.id)}">
             <span class="txt"><b>${fmtDate(r.doneAt)}</b><small>${esc(r.target === 'all' ? 'Tout le réseau' : trailName(r.target) || r.targetName)}${r.who ? ' · ' + esc(r.who) : ''}</small></span>
             <span class="badge ${p.ok === p.total ? 'termine' : 'soon'}">${p.ok} / ${p.total}</span></button>`;
         }).join('')}</div></div>` : ''}
@@ -2998,7 +2999,7 @@
     const regBox = (r, sub) => {
       const n = plural([...state.trails.values()].filter(t => regionHas(r.id, trailRegion(t))).length, 'sentier');
       if (sub && regs.includes(r.parentId)) return `<label class="check sub" aria-disabled="true"><input type="checkbox" checked disabled><span>${esc(r.name)}<small>Fermé avec la région · ${n}</small></span></label>`;
-      return `<label class="check${sub ? ' sub' : ''}"><input type="checkbox" data-closure-region="${r.id}" ${regs.includes(r.id) ? 'checked' : ''}>
+      return `<label class="check${sub ? ' sub' : ''}"><input type="checkbox" data-closure-region="${esc(r.id)}" ${regs.includes(r.id) ? 'checked' : ''}>
         <span>${esc(r.name)}<small>${sub ? 'Secteur' : 'Toute la région'} · ${n}${hasOutline(r) ? ' · contour' : ''}</small></span></label>`;
     };
     const regList = topRegions().flatMap(r => [regBox(r, false), ...sectorsOf(r.id).map(s => regBox(s, true))]);
@@ -3022,10 +3023,10 @@
         <div class="field"><span class="label">Sentiers fermés${nShut ? ` (${nShut})` : ''}</span>
           ${trails.length ? `<div class="check-list scroll">${trails.map(t => byReg(t)
             ? `<label class="check" aria-disabled="true"><input type="checkbox" checked disabled><span>${lock(t)}${esc(t.name || 'Sentier sans nom')}<small>Fermé avec ${esc(regionLabel(regs.find(rid => regionHas(rid, trailRegion(t)))))}</small></span></label>`
-            : `<label class="check"><input type="checkbox" data-closure-trail="${t.id}" ${chosen.has(t.id) ? 'checked' : ''}><span>${lock(t)}${esc(t.name || 'Sentier sans nom')}</span></label>`).join('')}</div>`
+            : `<label class="check"><input type="checkbox" data-closure-trail="${esc(t.id)}" ${chosen.has(t.id) ? 'checked' : ''}><span>${lock(t)}${esc(t.name || 'Sentier sans nom')}</span></label>`).join('')}</div>`
             : '<span class="hint">Aucun sentier dans cette région.</span>'}</div>
         <div class="field"><label for="f-czone">Zone fermée</label>
-          <select id="f-czone" data-field="zoneId"><option value="">Aucune</option>${zones.map(s => `<option value="${s.id}" ${c.zoneId === s.id ? 'selected' : ''}>${esc(shapeTitle(s))}</option>`).join('')}</select>
+          <select id="f-czone" data-field="zoneId"><option value="">Aucune</option>${zones.map(s => `<option value="${esc(s.id)}" ${c.zoneId === s.id ? 'selected' : ''}>${esc(shapeTitle(s))}</option>`).join('')}</select>
           <div class="actions-row"><button type="button" class="btn" data-act="closure-zone">✏️ Dessiner une zone</button></div></div>
         <div class="field"><label for="f-ccontact">Contact ou source</label>
           <input type="text" id="f-ccontact" data-field="contact" value="${esc(c.contact || '')}" placeholder="Ex. : société de chasse, téléphone, arrêté communal"></div>
@@ -3313,8 +3314,8 @@
     if (!tops.length) return `<div class="field"><span class="label">Région</span><span class="hint">Aucune région pour l'instant. <button type="button" class="text-btn" data-act="manage-regions">Créer des régions…</button></span></div>`;
     return `<div class="field"><label for="f-region">Région ou secteur</label>
       <select id="f-region" data-field="regionId"><option value="">Sans région</option>${tops.map(r => `<optgroup label="${esc(r.name)}">
-        <option value="${r.id}" ${current === r.id ? 'selected' : ''}>${esc(r.name)} (toute la région)</option>
-        ${sectorsOf(r.id).map(s => `<option value="${s.id}" ${current === s.id ? 'selected' : ''}>${esc(r.name)} › ${esc(s.name)}</option>`).join('')}</optgroup>`).join('')}</select></div>`;
+        <option value="${esc(r.id)}" ${current === r.id ? 'selected' : ''}>${esc(r.name)} (toute la région)</option>
+        ${sectorsOf(r.id).map(s => `<option value="${esc(s.id)}" ${current === s.id ? 'selected' : ''}>${esc(r.name)} › ${esc(s.name)}</option>`).join('')}</optgroup>`).join('')}</select></div>`;
   }
   // Fermetures en cours ou à venir d'un sentier, dans sa fiche.
   function trailClosuresHTML(id) {
@@ -3323,7 +3324,7 @@
     if (!list.length) return '';
     return `<div class="field"><span class="label">Fermetures</span><div class="list">${list.map(c => {
       const st = closureState(c);
-      return `<button type="button" class="item" data-act="open-item" data-kind="closure" data-id="${c.id}"><span class="ico sq" style="--c:${CLOSED_COLOR}">${ICON.closed}</span>
+      return `<button type="button" class="item" data-act="open-item" data-kind="closure" data-id="${esc(c.id)}"><span class="ico sq" style="--c:${CLOSED_COLOR}">${ICON.closed}</span>
         <span class="txt"><b>${esc(closureTitle(c))}</b><small>${esc(periodText(c))}</small></span><span class="badge ${st === 'active' ? 'late' : 'soon'}">${st === 'active' ? 'En cours' : 'À venir'}</span></button>`;
     }).join('')}</div></div>`;
   }
@@ -3553,7 +3554,7 @@
         <div class="field"><span class="label">État</span>${seg('condition', CONDITIONS, s.condition)}</div>
         <div class="field"><label for="f-strail">Sentier</label>
           <select id="f-strail" data-field="trailId"><option value="">— Aucun —</option>
-          ${trails.map(tr => `<option value="${tr.id}" ${s.trailId === tr.id ? 'selected' : ''}>${esc(tr.name || 'Sentier sans nom')}</option>`).join('')}</select></div>
+          ${trails.map(tr => `<option value="${esc(tr.id)}" ${s.trailId === tr.id ? 'selected' : ''}>${esc(tr.name || 'Sentier sans nom')}</option>`).join('')}</select></div>
 
         <div class="insp-box ${due.state}">
           <div class="insp-head"><b>Inspections</b><span class="due">${esc(dueLabel(due))}</span></div>
@@ -3571,7 +3572,7 @@
             return `<li><div class="insp-line"><b>${fmtDate(Date.parse(i.date + 'T12:00:00'))}</b>
                 <span class="badge" style="background:${c.color}1f;color:${c.color}">${c.label}</span>
                 ${i.inspector ? `<small>${esc(i.inspector)}</small>` : ''}
-                <button type="button" class="link-btn" data-act="rm-insp" data-iid="${i.id}" aria-label="Supprimer l'inspection">✕</button></div>
+                <button type="button" class="link-btn" data-act="rm-insp" data-iid="${esc(i.id)}" aria-label="Supprimer l'inspection">✕</button></div>
               ${i.notes ? `<p>${esc(i.notes)}</p>` : ''}</li>`;
           }).join('')}</ul>` : '<p class="hint">Aucune inspection enregistrée.</p>'}
         </div>
@@ -4377,15 +4378,15 @@
         // Fermé en ce moment : par sa propre fermeture (on peut le rouvrir ici) ou avec sa région.
         const shut = regionClosure(r.id), own = ownRegionClosures(r.id);
         const state_ = shut ? ` · <span class="ra-closed">fermé ${esc(untilText(shut))}</span>` : '';
-        const toggle = own.length ? `<button type="button" class="btn small reopen" data-ract="reopen" data-id="${r.id}">Rouvrir</button>`
+        const toggle = own.length ? `<button type="button" class="btn small reopen" data-ract="reopen" data-id="${esc(r.id)}">Rouvrir</button>`
           : shut ? '<span class="ra-note">Fermé avec la région</span>'
-          : `<button type="button" class="btn small ghost" data-ract="close" data-id="${r.id}">Fermer…</button>`;
+          : `<button type="button" class="btn small ghost" data-ract="close" data-id="${esc(r.id)}">Fermer…</button>`;
         return `<li class="${sub ? 'sub' : ''}"><span class="ra-name"><b>${esc(r.name)}</b><small>${plural(n(r.id), 'sentier')}${hasOutline(r) ? ' · contour dessiné' : ''}${state_}</small></span>
-        ${sub ? '' : `<button type="button" class="btn small ra-sector" data-ract="sector" data-id="${r.id}">＋ Secteur</button>`}
+        ${sub ? '' : `<button type="button" class="btn small ra-sector" data-ract="sector" data-id="${esc(r.id)}">＋ Secteur</button>`}
         <span class="ra-acts">${toggle}
-        <button type="button" class="btn small ghost" data-ract="outline" data-id="${r.id}">Contour…</button>
-        <button type="button" class="btn small ghost ra-icon" data-ract="rename" data-id="${r.id}" aria-label="Renommer ${esc(r.name)}" data-tip="Renommer">${ICON.pencil}</button>
-        <button type="button" class="btn small ghost danger-text ra-icon ra-del" data-ract="delete" data-id="${r.id}" aria-label="Supprimer ${esc(r.name)}">✕</button></span></li>`;
+        <button type="button" class="btn small ghost" data-ract="outline" data-id="${esc(r.id)}">Contour…</button>
+        <button type="button" class="btn small ghost ra-icon" data-ract="rename" data-id="${esc(r.id)}" aria-label="Renommer ${esc(r.name)}" data-tip="Renommer">${ICON.pencil}</button>
+        <button type="button" class="btn small ghost danger-text ra-icon ra-del" data-ract="delete" data-id="${esc(r.id)}" aria-label="Supprimer ${esc(r.name)}">✕</button></span></li>`;
       };
       const tops = topRegions();
       const shown = modal({
@@ -4804,20 +4805,22 @@
     if (!['jalon', 'trc-sentinel', 'vigitrail'].includes(data?.app) || !Array.isArray(data.trails) || !Array.isArray(data.points)) {
       throw new Error('Ce fichier n\'est pas une sauvegarde VigiTrail.');
     }
-    const structures = Array.isArray(data.structures) ? data.structures.filter(x => x?.id && Number.isFinite(x.lat) && Number.isFinite(x.lng)) : [];
-    const shapes = Array.isArray(data.shapes) ? data.shapes.filter(s => s?.id && SHAPE_KINDS[s.kind] && Array.isArray(s.coords)) : [];
-    const projects = Array.isArray(data.projects) ? data.projects.filter(x => x?.id && typeof x.name === 'string') : [];
-    const checklists = Array.isArray(data.checklists) ? data.checklists.filter(x => x?.id && Array.isArray(x.items) && Array.isArray(x.targets)) : [];
-    const rounds = Array.isArray(data.rounds) ? data.rounds.filter(x => x?.id && Array.isArray(x.items)) : [];
-    const regions = Array.isArray(data.regions) ? data.regions.filter(x => x?.id && typeof x.name === 'string') : [];
-    const closures = Array.isArray(data.closures) ? data.closures.filter(x => x?.id && typeof x.from === 'string' && Array.isArray(x.trailIds)) : [];
-    const nVoices = (data.photos || []).filter(ph => ph.kind === 'audio').length;
-    const nPhotos = (data.photos?.length || 0) - nVoices;
+    // Le fichier peut venir de n'importe où : chaque fiche est contrôlée avant d'entrer (js/clean.js).
+    let bad = 0;
+    const take = store => (Array.isArray(data[store]) ? data[store] : []).map(x => Clean.record(store, x)).filter(x => x || (bad++, false));
+    const trails = take('trails'), points = take('points'), structures = take('structures'), projects = take('projects'), regions = take('regions'),
+      closures = take('closures'), checklists = take('checklists'), rounds = take('rounds'),
+      shapes = take('shapes').filter(s => SHAPE_KINDS[s.kind]);
+    data.photos = (Array.isArray(data.photos) ? data.photos : []).filter(ph => ph && Clean.id(ph.id) && /^data:(image|audio)\/[\w.+-]+[;,]/.test(ph.dataUrl))
+      .map(ph => ({ ...Clean.record('photos', ph), dataUrl: ph.dataUrl }));
+    const nVoices = data.photos.filter(ph => ph.kind === 'audio').length;
+    const nPhotos = data.photos.length - nVoices;
     const choice = await modal({
       title: 'Importer la sauvegarde',
-      html: `<p>${plural(data.trails.length, 'sentier')}, ${plural(data.points.length, 'point')}, ${plural(nPhotos, 'photo')}, ${nVoices ? `${nVoices} note${nVoices > 1 ? 's' : ''} vocale${nVoices > 1 ? 's' : ''}, ` : ''}${plural(structures.length, 'ouvrage')}, ${plural(shapes.length, 'dessin')}, ${plural(projects.length, 'projet')}, ${plural(checklists.length, 'checklist')}` +
+      html: `<p>${plural(trails.length, 'sentier')}, ${plural(points.length, 'point')}, ${plural(nPhotos, 'photo')}, ${nVoices ? `${nVoices} note${nVoices > 1 ? 's' : ''} vocale${nVoices > 1 ? 's' : ''}, ` : ''}${plural(structures.length, 'ouvrage')}, ${plural(shapes.length, 'dessin')}, ${plural(projects.length, 'projet')}, ${plural(checklists.length, 'checklist')}` +
         (regions.length ? `, ${plural(regions.length, 'région')}` : '') + (closures.length ? `, ${plural(closures.length, 'fermeture')}` : '') +
         ` — exportée le ${fmtDateTime(Date.parse(data.exportedAt))}.</p>` +
+        (bad ? `<p><b>${plural(bad, 'fiche')} illisible${bad > 1 ? 's' : ''}</b> dans ce fichier : ignorée${bad > 1 ? 's' : ''}.</p>` : '') +
         (state.linked ? '<p>Elles seront ajoutées au réseau partagé, sans remplacer les fiches plus récentes.</p>' : '<p>Que faire des données actuelles ?</p>'),
       buttons: [
         { label: 'Annuler', cls: 'ghost', value: null },
@@ -4826,9 +4829,8 @@
       ],
     });
     if (!choice) return;
-    const photos = (data.photos || []).filter(ph => ph.dataUrl)
-      .map(ph => ({ id: ph.id, pointId: ph.pointId, created: ph.created, updated: ph.updated || ph.created, ...(ph.kind === 'audio' ? { kind: 'audio', dur: Number(ph.dur) || 0 } : {}), ...(Annot.has(ph.marks) ? { marks: ph.marks } : {}), blob: dataURLToBlob(ph.dataUrl) }));
-    const incoming = { trails: data.trails, points: data.points, shapes, structures, projects, checklists, rounds, regions, closures };
+    const photos = data.photos.map(ph => ({ id: ph.id, pointId: ph.pointId, created: ph.created, updated: ph.updated || ph.created, ...(ph.kind === 'audio' ? { kind: 'audio', dur: Number(ph.dur) || 0 } : {}), ...(Annot.has(ph.marks) ? { marks: ph.marks } : {}), blob: dataURLToBlob(ph.dataUrl) }));
+    const incoming = { trails, points, shapes, structures, projects, checklists, rounds, regions, closures };
     Object.values(incoming).flat().forEach(o => Object.keys(o).forEach(k => { if (k[0] === '_') delete o[k]; })); // champs internes
     let kept = 0;
     const keptParents = new Set();
@@ -5018,7 +5020,7 @@
   async function askReport(trailId = '') {
     const trails = [...state.trails.values()].filter(t => t.id === trailId || inRegion.trail(t)).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr'));
     const regionOpts = topRegions().flatMap(r => [r, ...sectorsOf(r.id)])
-      .map(r => `<option value="r:${r.id}" ${!trailId && r.id === state.region ? 'selected' : ''}>Région : ${esc(regionLabel(r.id))}</option>`).join('');
+      .map(r => `<option value="r:${esc(r.id)}" ${!trailId && r.id === state.region ? 'selected' : ''}>Région : ${esc(regionLabel(r.id))}</option>`).join('');
     const m = $('#modal');
     const onChange = e => { if (e.target.id === 'r-period') $('#r-dates').hidden = e.target.value !== 'custom'; };
     m.addEventListener('change', onChange);
@@ -5026,7 +5028,7 @@
       title: 'Rapport', okLabel: 'Créer le rapport',
       html: `<div class="modal-fields">
         <div class="field"><label for="r-trail">Contenu</label><select id="r-trail"><option value="">Tout le réseau</option>${regionOpts}
-          ${trails.map(t => `<option value="${t.id}" ${t.id === trailId ? 'selected' : ''}>Sentier : ${esc(t.name || 'sans nom')}</option>`).join('')}</select></div>
+          ${trails.map(t => `<option value="${esc(t.id)}" ${t.id === trailId ? 'selected' : ''}>Sentier : ${esc(t.name || 'sans nom')}</option>`).join('')}</select></div>
         <div class="field"><label for="r-period">Période</label><select id="r-period">
           ${Object.entries(REPORT_PERIODS).map(([k, v]) => `<option value="${k}" ${k === 'year' ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
         <div class="two-cols" id="r-dates" hidden><div><label for="r-from">Du</label><input type="date" id="r-from"></div>
@@ -5562,7 +5564,7 @@
       const rec = await DB.get('photos', id);
       if (!rec?.blob) return;
       Object.assign(v, { blob: rec.blob, dur: rec.dur || 0, created: rec.created, _cby: rec._cby, url: URL.createObjectURL(rec.blob), missing: false });
-      const row = document.querySelector(`#panel [data-voice="${v.id}"]`);
+      const row = document.querySelector(`#panel [data-voice="${esc(v.id)}"]`);
       if (row) row.outerHTML = voiceRow(v);
       return;
     }
@@ -5579,7 +5581,7 @@
     state.linked = await Sync.linked();
     $('#btn-sync').addEventListener('click', showAccount);
     $('#btn-sync-now').addEventListener('click', syncNow);
-    await Sync.start({ onChange: remoteChange, onStatus: renderSync });
+    await Sync.start({ onChange: remoteChange, onStatus: renderSync, onHeld: n => toast(`Trop de suppressions en une heure : ${plural(n, 'fiche')} ${n > 1 ? 'gardées et remises' : 'gardée et remise'} en place. Réessayez plus tard.`, 'error') });
     // Première ouverture : on propose la connexion une seule fois.
     if (!Sync.session() && !localStorage.getItem('jalon.loginAsked')) {
       showLogin('', true).then(() => localStorage.setItem('jalon.loginAsked', '1'));
@@ -5590,15 +5592,9 @@
   async function loadData() {
     const [trails, points, shapes, structures, projects, checklists, rounds, regions, closures] = await Promise.all(
       ['trails', 'points', 'shapes', 'structures', 'projects', 'checklists', 'rounds', 'regions', 'closures'].map(n => DB.getAll(n)));
-    state.regions = new Map(regions.map(r => [r.id, r]));
-    state.closures = new Map(closures.map(c => [c.id, c]));
-    state.trails = new Map(trails.map(t => [t.id, t]));
-    state.points = new Map(points.map(p => [p.id, p]));
-    state.shapes = new Map(shapes.map(s => [s.id, s]));
-    state.structures = new Map(structures.map(s => [s.id, s]));
-    state.projects = new Map(projects.map(p => [p.id, p]));
-    state.checklists = new Map(checklists.map(c => [c.id, c]));
-    state.rounds = new Map(rounds.map(r => [r.id, r]));
+    // Même contrôle qu'à la réception : une fiche abîmée ne doit ni bloquer l'app ni y faire entrer du code.
+    const load = (store, recs) => { state[store] = new Map(recs.map(x => Clean.record(store, x)).filter(Boolean).map(x => [x.id, x])); };
+    Object.entries({ regions, closures, trails, points, shapes, structures, projects, checklists, rounds }).forEach(([k, v]) => load(k, v));
     planProfiles();
     cleanStyleNotes().catch(err => console.warn('Notes non nettoyées', err));
   }

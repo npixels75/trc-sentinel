@@ -2,6 +2,8 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
+  <!-- Seuls les scripts de l'app et de Leaflet s'exécutent, et l'app ne parle qu'à ces adresses. Nouvelle adresse (carte, serveur) : l'ajouter ici. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://unpkg.com/leaflet@1.9.4/dist/; style-src 'self' 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/dist/; img-src 'self' data: blob: https://*.tile.opentopomap.org https://tile.openstreetmap.org https://unpkg.com/leaflet@1.9.4/dist/; media-src 'self' blob: data:; connect-src 'self' https://iubswyobqmoacmessbzd.supabase.co https://s3.amazonaws.com/elevation-tiles-prod/ https://unpkg.com/leaflet@1.9.4/dist/; font-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#1f4d36">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -17,7 +19,7 @@
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body class="map-soft">
-  <script>(function () { var t = localStorage.getItem('jalon.theme'); if (t === 'sauge') t = 'citron'; if (t === 'citron' || t === 'blason') document.body.classList.add('theme-' + t); })();</script>
+  <script src="js/theme.js"></script>
   <div id="map"></div>
   <!-- Hachures des zones fermées (référencées par css/app.css) -->
   <svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><defs>
@@ -180,6 +182,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
           integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="js/clean.js"></script>
   <script src="js/db.js"></script>
   <script src="js/sync.js"></script>
   <script src="js/geo.js"></script>

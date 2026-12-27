@@ -23,6 +23,7 @@ const Sync = (() => {
   let oldBase = false;
   let onChange = () => {};
   let onStatus = () => {};
+  let onHeld = () => {};
   const channel = 'BroadcastChannel' in window ? new BroadcastChannel('vigitrail') : null;
   const status = { state: 'off', pending: 0, photos: 0, refused: 0, last: 0, message: '' };
 
@@ -175,10 +176,11 @@ const Sync = (() => {
     if (!batch.length) return;
     try {
       const res = await api('/rest/v1/rpc/push_records', { ...asJSON({ items: batch.map(b => b.item) }), timeout: 60000 });
-      // Le fichier d'une photo supprimée ne sert plus.
-      const gone = res.filter(x => x.applied && x.r_store === 'photos' && batch.find(b => b.item.id === x.r_id)?.item.deleted).map(x => x.r_id);
-      for (const id of gone) await api(`/storage/v1/object/photos/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+      // Le fichier d'une photo supprimée reste sur le serveur : il permet de la rétablir après une erreur.
       await DB.clearOutbox(batch.map(b => b.entry));
+      // Trop de suppressions en une heure : le serveur a gardé ces fiches, elles reviennent à la réception suivante.
+      const held = res.filter(x => x.held).length;
+      if (held) onHeld(held);
       // Fiche privée d'un autre membre : elle n'a rien à faire ici.
       const refused = res.filter(x => x.refused).map(x => ({ store: x.r_store, id: x.r_id, deleted: true, hidden: true, lost: true }));
       if (refused.length) {
@@ -219,14 +221,17 @@ const Sync = (() => {
         try {
           await api(`/storage/v1/object/photos/${encodeURIComponent(ph.id)}`, {
             method: 'POST', body: ph.blob, timeout: 120000,
-            headers: { 'content-type': ph.blob.type || 'image/jpeg', 'x-upsert': 'true' },
+            headers: { 'content-type': ph.blob.type || 'image/jpeg', 'x-upsert': 'false' },
           });
         } catch (err) {
-          if (!(err instanceof HttpError) || ![400, 413, 415, 422].includes(err.code)) throw err;
-          status.refused++;
-          if (ph.kind === 'audio') oldBase = true; // la base n'accepte pas encore les notes vocales
-          console.warn('Fichier refusé :', ph.id, err.message);
-          continue;
+          const there = err instanceof HttpError && (err.code === 409 || /already exists|duplicate/i.test(err.message));
+          if (!there) { // déjà sur le serveur (envoi interrompu juste après le dépôt) : rien à refaire
+            if (!(err instanceof HttpError) || ![400, 403, 413, 415, 422].includes(err.code)) throw err;
+            status.refused++;
+            if (ph.kind === 'audio') oldBase = true; // la base n'accepte pas encore les notes vocales
+            console.warn('Fichier refusé :', ph.id, err.message);
+            continue;
+          }
         }
         await DB.patchPhoto(ph.id, { _up: true });
       }
@@ -350,6 +355,7 @@ const Sync = (() => {
     async start(handlers) {
       onChange = handlers.onChange;
       onStatus = handlers.onStatus;
+      onHeld = handlers.onHeld || onHeld;
       members = (await DB.meta('members')).list || {};
       const { last = 0, uid = null } = await DB.meta('sync');
       owner = uid || session()?.uid || null;

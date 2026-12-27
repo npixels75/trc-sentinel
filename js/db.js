@@ -12,6 +12,8 @@ const DB = (() => {
   const STORES = ['trails', 'points', 'photos', 'shapes', 'structures', 'projects', 'checklists', 'rounds', 'regions', 'closures'];
   const tombKey = (store, id) => `${store}:${id}`;
   const outEntry = (store, id) => ({ key: tombKey(store, id), store, id, stamp: `${Date.now()}-${Math.random()}` });
+  // Contenu reçu, sans les champs internes qu'il pourrait contenir ; l'identifiant et la date sont ceux du serveur.
+  const ownFields = (data, r) => ({ ...Object.fromEntries(Object.entries(data || {}).filter(([k]) => k[0] !== '_' && k !== 'blob')), id: r.id, updated: r.updated });
   const changed = () => window.dispatchEvent(new CustomEvent('db-changed'));
   let dbPromise = null;
 
@@ -187,7 +189,7 @@ const DB = (() => {
         const d = tx.objectStore('deletions');
         const out = tx.objectStore('outbox');
         const m = tx.objectStore('meta');
-        rows.filter(r => STORES.includes(r.store)).forEach(r => {
+        rows.filter(r => STORES.includes(r.store) && Clean.id(r.id)).forEach(r => {
           const s = tx.objectStore(r.store);
           const key = tombKey(r.store, r.id);
           let entry, local;
@@ -204,12 +206,14 @@ const DB = (() => {
               return;
             }
             if (entry && mine >= r.updated) return;
+            const got = r.deleted ? null : Clean.record(r.store, ownFields(r.data, r));
+            if (!r.deleted && !got) { console.warn('Fiche reçue inutilisable, ignorée :', key); return; }
             if (entry) out.delete(key);
             if (r.deleted) {
               s.delete(r.id);
               d.put({ key, store: r.store, id: r.id, deleted: r.updated });
             } else {
-              const o = { ...r.data, id: r.id, updated: r.updated, _by: r.updated_by, _cby: r.created_by };
+              const o = { ...got, _by: r.updated_by, _cby: r.created_by };
               if (r.store === 'photos') { o._up = true; if (local?.blob) o.blob = local.blob; }
               s.put(o);
               d.delete(key);
