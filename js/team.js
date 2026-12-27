@@ -89,11 +89,25 @@ const Team = (() => {
     if (/PGRST202|Could not find the function|Requested function was not found/i.test(err.message)) return NOT_READY;
     return err.message;
   }
-  // Appel au serveur, avec un message clair en cas d'échec. Renvoie undefined si l'appel a échoué.
-  async function ask(fn) {
-    try { return (await fn()) ?? null; } catch (err) { ui.toast(explain(err), 'error'); return undefined; }
+  // Fenêtre d'attente pendant un appel au serveur. Sans elle, sur un réseau lent, on pouvait ouvrir une autre
+  // fenêtre, que la réponse remplaçait ensuite. stop : simple lecture, que l'on peut abandonner (renvoie alors LEFT).
+  const LEFT = Symbol('abandonné');
+  async function busy(fn, stop = false) {
+    const shown = ui.modal({ title: 'Un instant…', html: '<p>Échange avec le réseau partagé.</p>', buttons: stop ? [{ label: 'Fermer', value: null }] : [] });
+    const m = document.getElementById('modal'), card = m.querySelector('.modal-card');
+    card.classList.add('wait-card');
+    if (!stop) { m.onclick = null; card.tabIndex = -1; card.focus(); }
+    try {
+      return await (stop ? Promise.race([fn(), shown.then(() => LEFT)]) : fn());
+    } finally {
+      if (card.isConnected) { m.hidden = true; m.innerHTML = ''; }
+    }
   }
-  const load = async () => { const l = await ask(() => Sync.rpc('team_list', {})); if (l) last = l; return l; };
+  // Appel au serveur, avec un message clair en cas d'échec. Renvoie undefined si l'appel a échoué ou a été abandonné.
+  async function ask(fn, stop) {
+    try { const out = await busy(fn, stop); return out === LEFT ? undefined : out ?? null; } catch (err) { ui.toast(explain(err), 'error'); return undefined; }
+  }
+  const load = async () => { const l = await ask(() => Sync.rpc('team_list', {}), true); if (l) last = l; return l; };
   function summary() {
     if (!last) return isAdmin() ? 'Qui a accès, et à quelles régions' : 'Les équipiers de vos régions';
     const n = last.users.length, w = last.invites.length;
@@ -215,7 +229,7 @@ const Team = (() => {
       if (v.role !== 'admin' && !v.regions.length) { error = 'Choisissez au moins une région.'; continue; }
       if (v.role === 'admin' && !(await ui.confirmBox('Inviter un administrateur ?', `<b>${ui.esc(v.name)}</b> pourra tout modifier dans tout le réseau, gérer les comptes et changer les droits.`, 'Créer le lien'))) { error = ''; continue; }
       try {
-        const link = await Sync.rpc('team_invite', { name_: v.name, email_: v.email, role_: v.role, regions_: v.regions });
+        const link = await busy(() => Sync.rpc('team_invite', { name_: v.name, email_: v.email, role_: v.role, regions_: v.regions }));
         last = null;
         return showLink(v.name, link);
       } catch (err) { error = explain(err); }
@@ -302,7 +316,7 @@ const Team = (() => {
 
   /* ---------- Droits des rôles ---------- */
   async function showRoles() {
-    const cur = await ask(() => Sync.rpc('team_rights', {}));
+    const cur = await ask(() => Sync.rpc('team_rights', {}), true);
     if (!cur) return;
     const set = { gestionnaire: new Set(cur.gestionnaire), equipier: new Set(cur.equipier) };
     let tab = 'gestionnaire';
@@ -340,7 +354,7 @@ const Team = (() => {
     const clear = () => history.replaceState(null, '', location.pathname + location.search);
     try {
       let info;
-      try { info = await Sync.account({ action: 'apercu', token }); } catch (err) {
+      try { info = await busy(() => Sync.account({ action: 'apercu', token })); } catch (err) {
         // Sans réseau, le lien reste dans l'adresse : il suffit de rouvrir la page.
         if (!/Réseau indisponible/.test(err.message)) clear();
         await ui.modal({ title: 'Invitation', html: `<p>${ui.esc(/Réseau indisponible/.test(err.message) ? 'Pas de réseau : rouvrez ce lien avec une connexion Internet.' : explain(err))}</p>`, buttons: [{ label: 'Fermer', cls: 'primary', value: null }] });
@@ -362,8 +376,7 @@ const Team = (() => {
         if (!v) { clear(); return true; }
         if (v.a.length < PASS_MIN) { error = `Le mot de passe doit avoir au moins ${PASS_MIN} caractères.`; continue; }
         if (v.a !== v.b) { error = 'Les deux mots de passe sont différents.'; continue; }
-        ui.toast('Un instant…');
-        try { await Sync.account({ action: 'mot-de-passe', token, password: v.a }); } catch (err) { error = explain(err); continue; }
+        try { await busy(() => Sync.account({ action: 'mot-de-passe', token, password: v.a })); } catch (err) { error = explain(err); continue; }
         clear();
         await done(info.email, v.a, reset);
         return true;

@@ -4864,7 +4864,7 @@
       goGroup('Données et app',
         goRow('storage', 'Stockage et sauvegarde', `Dernière sauvegarde : ${last ? fmtDate(last) : 'jamais'}`) +
         goRow('about', 'À propos', `Version ${About.VERSION}`)) +
-      `<div class="go-group go-danger">${goRow('wipe', 'Tout effacer…', '', 'danger')}</div>`,
+      `<div class="go-group go-danger">${state.linked ? goRow('wipe', 'Vider cet appareil…', 'Vous déconnecte. Le réseau partagé n\'est pas touché', 'danger') : goRow('wipe', 'Tout effacer…', '', 'danger')}</div>`,
       { moved: back(showMoved), account: showAccount, users: back(Team.showUsers), invite: back(Team.showInvite), roles: back(Team.showRoles), near: back(showNearSettings), push: back(showPushSettings), storage: back(showStorage), about: back(showAbout), wipe: wipeAll });
     $('#theme-row').addEventListener('click', e => {
       const th = e.target.closest('[data-theme]');
@@ -5419,12 +5419,22 @@
     });
   }
 
+  // Fiches refusées par les droits du compte : elles n'existent que sur cet appareil.
+  const keptHere = () => ['trails', 'points', 'shapes', 'structures', 'projects', 'checklists', 'rounds', 'regions', 'closures']
+    .reduce((t, k) => t + [...state[k].values()].filter(r => r._denied).length, 0);
+  // Ce qui serait perdu en vidant cet appareil, en une phrase.
+  async function lossText() {
+    const wait = (await DB.getAll('outbox')).length, kept = keptHere();
+    return (wait ? ` <b>${plural(wait, 'changement')} pas encore envoyé${wait > 1 ? 's' : ''} ${wait > 1 ? 'seront perdus' : 'sera perdu'}.</b>` : '') +
+      (kept ? ` <b>${plural(kept, 'fiche')} non partagée${kept > 1 ? 's' : ''} ${kept > 1 ? 'seront perdues' : 'sera perdue'}.</b>` : '');
+  }
   async function wipeAll() {
-    const pending = state.linked ? (await DB.getAll('outbox')).length : 0;
-    const ok = await confirmBox('Tout effacer ?',
-      `${plural(state.trails.size, 'sentier')}, ${plural(state.points.size, 'point')} (avec leurs photos et notes vocales), ${plural(state.structures.size, 'ouvrage')}, ${plural(state.shapes.size, 'dessin')}, ${plural(state.projects.size, 'projet')}, ${plural(state.checklists.size, 'checklist')}, les régions et les fermetures seront supprimés définitivement de ce navigateur. ` +
-      (state.linked ? `Le réseau partagé n'est pas touché, et vous serez déconnecté.${pending ? ` <b>${plural(pending, 'changement')} pas encore envoyé${pending > 1 ? 's' : ''} ${pending > 1 ? 'seront perdus' : 'sera perdu'}.</b>` : ''}` : 'Exportez une sauvegarde avant si besoin.'),
-      'Tout effacer', true);
+    const linked = state.linked;
+    const what = `${plural(state.trails.size, 'sentier')}, ${plural(state.points.size, 'point')} (avec leurs photos et notes vocales), ${plural(state.structures.size, 'ouvrage')}, ${plural(state.shapes.size, 'dessin')}, ${plural(state.projects.size, 'projet')}, ${plural(state.checklists.size, 'checklist')}, les régions et les fermetures`;
+    const ok = linked
+      ? await confirmBox('Vider cet appareil ?', `${what} seront retirés de cet appareil, et vous serez déconnecté. Le réseau partagé n'est pas touché : ` +
+        (Sync.status().state === 'blocked' ? 'vous le retrouverez si votre accès est rétabli.' : 'vous le retrouverez en vous reconnectant.') + await lossText(), 'Vider l\'appareil', true)
+      : await confirmBox('Tout effacer ?', `${what} seront supprimés définitivement de ce navigateur. Exportez une sauvegarde avant si besoin.`, 'Tout effacer', true);
     if (!ok) return;
     if (state.mode) exitMode();
     if (state.form) { state.form.dirty = false; closePanel(); }
@@ -5436,7 +5446,7 @@
     await loadData();
     renderRegionPick();
     renderAll();
-    toast('Toutes les données ont été effacées');
+    toast(linked ? 'Appareil vidé, compte déconnecté' : 'Toutes les données ont été effacées');
   }
 
   /* ================= Compte et synchronisation ================= */
@@ -5539,9 +5549,9 @@
   // Suite d'une connexion réussie : données d'un autre compte, premier partage, premier échange.
   async function joinNetwork() {
     if (await Sync.otherAccount()) {
-      const n = (await DB.getAll('outbox')).length;
+      const lost = await lossText();
       const ok = await confirmBox('Changer de compte ?',
-        `Cet appareil contient les données d'un autre compte. Elles seront retirées d'ici, puis remplacées par celles de votre compte.${n ? ` <b>${plural(n, 'changement')} pas encore envoyé${n > 1 ? 's' : ''} ${n > 1 ? 'seront perdus' : 'sera perdu'}.</b>` : ''}`, 'Changer de compte', !!n);
+        `Cet appareil contient les données d'un autre compte. Elles seront retirées d'ici, puis remplacées par celles de votre compte.${lost}`, 'Changer de compte', !!lost);
       if (!ok) { await signOut(); toast('Connexion annulée'); return; }
       if (state.mode) exitMode();
       if (state.form) { state.form.dirty = false; closePanel(); }

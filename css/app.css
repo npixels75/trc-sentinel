@@ -1037,5 +1037,8 @@ button.rs-row.on { box-shadow: inset 0 0 0 2px var(--brand); }
 .user-acts { margin-top: 18px; }
 .link-box { width: 100%; font-size: 13px; text-overflow: ellipsis; margin: 12px 0 10px; }
 .link-acts .btn { flex: 1; justify-content: center; }
+/* Attente du serveur : la carte n'apparaît que si la réponse tarde. */
+.wait-card { outline: none; animation: wait-in .15s .35s both; }
+@keyframes wait-in { from { opacity: 0; } }
 #r-body .go-label { margin-top: 18px; }
 #r-body .hint { margin: 10px 2px 0; }
