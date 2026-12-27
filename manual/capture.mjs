@@ -22,7 +22,7 @@ const GROUPS = [
   'pc-accueil,pc-calendrier,pc-rapport,tel-accueil,tel-ajouter,tel-menu,tel-liste,tel-reglages,tel-fichiers,tel-placer,tel-point-nouveau',
   'tel-point-reduit,tel-point-fiche,tel-point-fiche-2,tel-point-fiche-3,tel-photo,tel-annoter,tel-sentier-reduit,tel-sentier-profil,tel-sentier-trace,pc-sentier,tel-ouvrage,tel-ouvrage-2,tel-parking',
   'tel-projet,tel-checklist,tel-tournee,tel-dessin-outils,tel-dessin,tel-region,tel-regions-gerer,tel-sentier-pratiques,tel-contour,pc-par-region,tel-fermeture-carte,tel-fermetures-liste,tel-fermeture,tel-secteur-ferme',
-  'tel-fermeture-alerte,tel-alerte,tel-alertes-reglages,tel-notifications,tel-resolu,tel-connexion,tel-apropos,theme-foret,theme-citron,theme-blason,tel-parcours,tel-parcours-fin',
+  'tel-fermeture-alerte,tel-alerte,tel-alertes-reglages,tel-notifications,tel-resolu,tel-connexion,tel-apropos,theme-foret,theme-citron,theme-blason,tel-parcours,tel-parcours-fin,tel-equipe,tel-utilisateurs,tel-inviter,tel-invitation,tel-bienvenue,tel-utilisateur,tel-droits,tel-lecture-seule',
 ];
 if (!ONLY) {
   await fs.mkdir(path.join(here, '.tmp'), { recursive: true });
@@ -55,6 +55,7 @@ const APP = `http://127.0.0.1:${server.address().port}/`;
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--lang=fr-FR', '--hide-scrollbars'] });
 const page = await browser.newPage();
 await page.emulateTimezone('Europe/Brussels');
+await page.setBypassCSP(true); // les attentes de puppeteer évaluent du code dans la page
 page.on('dialog', (d) => d.accept().catch(() => {})); // « Quitter la page ? » pendant une saisie
 page.on('pageerror', (e) => console.warn('  [page]', e.message));
 if (process.env.DEBUG) page.on('console', (m) => console.log('  [console]', m.text()));
@@ -457,6 +458,74 @@ if (want('tel-resolu')) {
   await w(800);
   await shot('tel-resolu', ['#donebar .nb-txt', '#donebar [data-done="open"]', '#donebar [data-done="hide"]'], { x: 0, y: 0, width: 390, height: 420 });
   await ev(async () => { const o = await DB.get('points', 'p-erosion'); await DB.put('points', { ...o, status: 'en_cours' }); });
+}
+
+/* ---------- Équipe : compte et réponses du serveur simulés, personnes fictives ---------- */
+const TEAM = ['tel-equipe', 'tel-utilisateurs', 'tel-inviter', 'tel-invitation', 'tel-bienvenue', 'tel-utilisateur', 'tel-droits', 'tel-lecture-seule'];
+if (want(...TEAM)) {
+  const all = ['signaler', 'siens', 'tache', 'controle', 'etat', 'sentiers', 'ouvrages', 'fermetures', 'projets', 'dessins', 'suppr', 'secteurs', 'rapport', 'export', 'import', 'inviter', 'retirer', 'valider'];
+  const field = ['signaler', 'siens', 'tache', 'controle', 'etat', 'rapport'];
+  const as = (role, regions = []) => ev((role, regions, all, field) => {
+    const now = Date.now(), day = 86400000;
+    const u = (id, name, role, regions, by, ago, more = {}) => ({ id, name, email: `${name.toLowerCase()}@exemple.be`, role, regions, by, created: now - ago * day, suspended: false, suspendable: role !== 'admin', ...more });
+    const users = [u('u-moi', 'Claire', 'admin', [], '', 90), u('u-marc', 'Marc', 'gestionnaire', ['rg-ourthe'], 'Claire', 40),
+      u('u-nadia', 'Nadia', 'equipier', ['rg-ourthe'], 'Marc', 21), u('u-tom', 'Tom', 'equipier', ['rg-plateau'], 'Claire', 12, { suspended: true })];
+    const invites = [{ id: 'i-sofia', name: 'Sofia', email: 'sofia@exemple.be', role: 'equipier', regions: ['rg-ourthe', 'rg-plateau'], by: 'Marc', created: now, expires: now + 20 * 3600000 }];
+    const link = { token: '3f9c'.repeat(16) };
+    const answers = { team_list: { users, invites }, team_invite: link, team_invite_again: link, team_rights: { gestionnaire: all, equipier: field } };
+    Sync.session = () => ({ uid: 'u-moi', user: { email: 'claire@exemple.be' } });
+    Sync.status = () => ({ state: 'ok', last: now, pending: 0 });
+    Sync.rpc = async (name) => answers[name] ?? null;
+    Sync.account = async () => ({ kind: 'invite', name: 'Sofia', by: 'Marc', email: 'sofia@exemple.be' });
+    Team.set({ role, regions, rights: role === 'equipier' ? field : all, suspended: false });
+  }, role, regions, all, field);
+  const top = () => ev(() => { document.activeElement?.blur(); const c = document.querySelector('#modal .modal-card'); if (c) c.scrollTop = 0; });
+  const start = async (row) => { await open(PHONE); await as('admin'); await settings(row); await w(500); await top(); };
+
+  if (want('tel-equipe')) {
+    await start();
+    await ev(() => document.querySelector('#modal [data-go="users"]').scrollIntoView({ block: 'center' }));
+    await shot('tel-equipe', ['#modal [data-go="users"]', '#modal [data-go="invite"]', '#modal [data-go="roles"]']);
+  }
+  if (want('tel-utilisateurs', 'tel-utilisateur')) {
+    await start('users');
+    await shot('tel-utilisateurs', ['#u-chips', '#u-region', ['#u-list .user-row', 'Marc'], ['#u-list .user-row', 'Sofia'], '#modal .user-add']);
+    await clickText('#u-list .user-row', 'Nadia');
+    await top();
+    await shot('tel-utilisateur', ['#modal #i-name', '#modal #g-role', '#modal #g-regions', '#modal [data-pick="reset"]', '#modal [data-pick="suspend"]', '#modal [data-pick="delete"]']);
+  }
+  if (want('tel-inviter', 'tel-invitation')) {
+    await start('invite');
+    await ev(() => { document.querySelector('#i-name').value = 'Sofia'; document.querySelector('#i-mail').value = 'sofia@exemple.be'; document.querySelector('#g-regions input').checked = true; });
+    await shot('tel-inviter', ['#modal #i-name', '#modal #i-mail', '#modal #g-role', '#modal #g-regions', '#modal .modal-actions .primary']);
+    await click('#modal .modal-actions .primary');
+    await w(400);
+    await ev(() => { const k = document.querySelector('#k-url'); k.value = k.value.replace(location.origin, 'https://app.vigitrail.app'); });
+    await top();
+    await shot('tel-invitation', ['#k-url', '#k-copy', '#k-share']);
+  }
+  if (want('tel-droits')) {
+    await start('roles');
+    await clickText('#r-tabs button', 'Équipier');
+    await top();
+    await shot('tel-droits', ['#r-tabs', '#r-body .check-list', '#modal .modal-actions .primary']);
+  }
+  if (want('tel-bienvenue')) {
+    await open(PHONE);
+    await as('admin');
+    await ev(() => { history.replaceState(null, '', `#invitation=${'3f9c'.repeat(16)}`); Team.openInvitation(async () => {}); });
+    await w(700);
+    await top();
+    await shot('tel-bienvenue', ['#modal #n-mail', '#modal #n-pass', '#modal #n-pass2', '#modal .modal-actions .primary']);
+  }
+  if (want('tel-lecture-seule')) {
+    await open(PHONE);
+    await as('equipier', ['rg-ourthe']);
+    await ev(async () => { Sync.author = () => false; });
+    await openItem('points', 'p-arbre');
+    await snap('snap-full');
+    await shot('tel-lecture-seule', ['#panel .lock-note', ['#panel .field', 'Type']]);
+  }
 }
 
 /* ---------- Compte, À propos, thèmes ---------- */
