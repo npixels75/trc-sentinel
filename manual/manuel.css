@@ -52,6 +52,17 @@ nav.toc .pdf { display: flex; align-items: center; gap: 10px; margin-top: 26px; 
   border: 1px solid #3a3a42; color: #fff; text-decoration: none; font-weight: 600; font-size: 13.5px; }
 nav.toc .pdf b { font: 700 10px var(--mono); background: var(--accent); color: #fff; padding: 3px 6px; border-radius: 5px; }
 nav.toc .pdf:hover { border-color: var(--accent); }
+/* Retour à l'app : dans le sommaire sur grand écran, flottant en bas sur téléphone et tablette. */
+.back { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border-radius: 999px; padding: 0 20px 0 16px; background: var(--accent2); color: #15241b; font: 700 15px var(--sans); text-decoration: none; }
+.back span { font-size: 22px; line-height: 1; transform: translateY(-1px); }
+.back:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 2px; }
+nav.toc .back { display: flex; align-items: center; margin: 0 0 20px; padding: 0 16px 0 12px; border-radius: 10px; color: #15241b; }
+nav.toc .back:hover { background: #ffc65c; color: #15241b; }
+.back-float { display: none; }
+@media screen and (max-width: 1000px) {
+  .back-float { display: inline-flex; position: fixed; z-index: 20; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom)); white-space: nowrap; box-shadow: 0 6px 20px rgba(13, 24, 17, .35); }
+  footer.end { padding-bottom: 64px; } /* le bouton ne cache pas la fin */
+}
 
 main { margin-left: var(--side); }
 .wrap { max-width: 980px; margin: 0 auto; padding: 0 56px; }
@@ -210,7 +221,7 @@ footer.end .wrap { position: relative; padding-top: 46px; padding-bottom: 46px; 
   .call { margin: 14px 0; padding: 11px 16px 11px 54px; }
   .call::before { top: 10px; left: 15px; }
   body { background: #fff; }
-  nav.toc, .noprint { display: none !important; }
+  nav.toc, .back, .noprint { display: none !important; }
   main { margin: 0; }
   .wrap { padding: 0; max-width: none; }
   .cover { height: 297mm; padding-top: 28mm; break-after: page; }

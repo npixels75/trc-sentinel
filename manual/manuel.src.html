@@ -13,9 +13,11 @@
   <a class="npx" href="https://www.npixels.be" target="_blank" rel="noopener"><!--NPX--></a>
   <div class="logo"><img src="../icons/logo.png" alt="" /><img class="wm" src="../icons/wordmark.png" alt="VigiTrail" /></div>
   <div class="sub">Guide de l'utilisateur</div>
+  <a class="back" href="../" data-back><span aria-hidden="true">‹</span> Retour à l'app</a>
   <ol id="toc"></ol>
   <a class="pdf" href="manuel-vigitrail.pdf" download><b>PDF</b> Télécharger le guide</a>
 </nav>
+<a class="back back-float" href="../" data-back><span aria-hidden="true">‹</span> Retour à l'app</a>
 <main>
 
 <header class="cover">
@@ -25,7 +27,7 @@
     <div class="kicker">Guide de l'utilisateur</div>
     <h1>Vos sentiers, <em>du terrain au bureau</em>.</h1>
     <p class="intro">Cartographier les sentiers, signaler ce qui ne va pas, suivre les travaux et les inspections, seul ou en équipe, même sans réseau.</p>
-    <ul class="facts"><li><b>19</b>chapitres</li><li><b><!--SHOTCOUNT--></b>captures annotées</li><li><b>2</b>formats : téléphone et ordinateur</li><li><b>0</b>installation</li></ul>
+    <ul class="facts"><li><b><!--CHAPTERS--></b>chapitres</li><li><b><!--SHOTCOUNT--></b>captures annotées</li><li><b>2</b>formats : téléphone et ordinateur</li><li><b>0</b>installation</li></ul>
     <div class="meta">Édition du <!--DATE--> · version <!--VERSION--> de l'app<span class="noprint"> · <a href="manuel-vigitrail.pdf" download>Version PDF</a> · <a href="../">Ouvrir VigiTrail</a></span></div>
   </div>
   <div class="hero"><img src="img/pc-accueil.jpg" alt="VigiTrail sur ordinateur : la carte des sentiers et le tableau de bord" /></div>
@@ -65,7 +67,7 @@
 <h3>Autoriser la localisation</h3>
 <p>Le téléphone demande l'autorisation la première fois que vous touchez <b>Ma position</b>. Acceptez-la, avec la <b>position exacte</b> : elle sert à vous situer, à placer un point là où vous êtes, à enregistrer un parcours et à vous prévenir à l'approche d'un problème.</p>
 
-<div class="call tip"><b>Retrouver ce guide</b>Dans l'app, touchez <span class="ui">⋯</span>, puis <span class="ui">Guide de l'utilisateur</span> : il s'ouvre dans un nouvel onglet, sans quitter ce que vous faisiez. Il faut du réseau.</div>
+<div class="call tip"><b>Retrouver ce guide</b>Dans l'app, touchez <span class="ui">⋯</span>, puis <span class="ui">Guide de l'utilisateur</span> : il s'ouvre dans un nouvel onglet, sans quitter ce que vous faisiez. <b style="display:inline;font:inherit;font-weight:700">Retour à l'app</b> vous y ramène. Il faut du réseau.</div>
 <div class="call info"><b>Les exemples de ce guide</b>Les captures montrent un réseau fictif autour de La Roche-en-Ardenne. Les noms, les tracés et les photos sont inventés.</div>
 </section>
 
@@ -1105,6 +1107,15 @@ document.querySelectorAll('section.ch').forEach((s) => {
   li.append(a);
   toc.append(li);
 });
+// Retour à l'app. Ouvert depuis l'app, le guide a son propre onglet : le fermer la retrouve telle quelle.
+// Si le navigateur refuse de le fermer, ou si le guide a été ouvert par son adresse, le lien ouvre l'app.
+const fromApp = document.referrer.startsWith(location.origin + '/') && !document.referrer.includes('/manuel/');
+document.querySelectorAll('[data-back]').forEach((a) => a.addEventListener('click', (e) => {
+  if (!fromApp || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  window.close();
+  setTimeout(() => { if (!window.closed) location.href = a.href; }, 250);
+}));
 const links = [...toc.querySelectorAll('a')];
 const spy = () => {
   let cur = links[0];

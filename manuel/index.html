@@ -61,6 +61,17 @@ nav.toc .pdf { display: flex; align-items: center; gap: 10px; margin-top: 26px; 
   border: 1px solid #3a3a42; color: #fff; text-decoration: none; font-weight: 600; font-size: 13.5px; }
 nav.toc .pdf b { font: 700 10px var(--mono); background: var(--accent); color: #fff; padding: 3px 6px; border-radius: 5px; }
 nav.toc .pdf:hover { border-color: var(--accent); }
+/* Retour à l'app : dans le sommaire sur grand écran, flottant en bas sur téléphone et tablette. */
+.back { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border-radius: 999px; padding: 0 20px 0 16px; background: var(--accent2); color: #15241b; font: 700 15px var(--sans); text-decoration: none; }
+.back span { font-size: 22px; line-height: 1; transform: translateY(-1px); }
+.back:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 2px; }
+nav.toc .back { display: flex; align-items: center; margin: 0 0 20px; padding: 0 16px 0 12px; border-radius: 10px; color: #15241b; }
+nav.toc .back:hover { background: #ffc65c; color: #15241b; }
+.back-float { display: none; }
+@media screen and (max-width: 1000px) {
+  .back-float { display: inline-flex; position: fixed; z-index: 20; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom)); white-space: nowrap; box-shadow: 0 6px 20px rgba(13, 24, 17, .35); }
+  footer.end { padding-bottom: 64px; } /* le bouton ne cache pas la fin */
+}
 
 main { margin-left: var(--side); }
 .wrap { max-width: 980px; margin: 0 auto; padding: 0 56px; }
@@ -219,7 +230,7 @@ footer.end .wrap { position: relative; padding-top: 46px; padding-bottom: 46px; 
   .call { margin: 14px 0; padding: 11px 16px 11px 54px; }
   .call::before { top: 10px; left: 15px; }
   body { background: #fff; }
-  nav.toc, .noprint { display: none !important; }
+  nav.toc, .back, .noprint { display: none !important; }
   main { margin: 0; }
   .wrap { padding: 0; max-width: none; }
   .cover { height: 297mm; padding-top: 28mm; break-after: page; }
@@ -278,9 +289,11 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
   <a class="npx" href="https://www.npixels.be" target="_blank" rel="noopener"><svg class="npx-logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 -790 5987 830" role="img" aria-label="NPIXELS" data-delay="600" data-loop="30" style="overflow:visible"><title>NPIXELS</title><g class="npx-l" transform="translate(0 0)"><path transform="scale(1 -1)" d="M693 265V750H919V0H627L290 500V0H65V750H366Z" style="fill:var(--npx-ink,#0e0e0e);stroke:var(--npx-outline,#d2483e);stroke-opacity:0;stroke-width:1.2" vector-effect="non-scaling-stroke"/></g><g class="npx-l" transform="translate(1008 0)"><path transform="scale(1 -1)" d="M494 750Q592 750 662.5 717.0Q733 684 770.0 624.5Q807 565 807 484Q807 404 770.0 344.0Q733 284 662.5 251.0Q592 218 494 218H298V0H65V750ZM298 402H479Q523 402 547.5 424.0Q572 446 572 484Q572 524 547.5 545.0Q523 566 479 566H298Z" style="fill:var(--npx-ink,#0e0e0e);stroke:var(--npx-outline,#d2483e);stroke-opacity:0;stroke-width:1.2" vector-effect="non-scaling-stroke"/></g><g class="npx-l" transform="translate(1858 0)"><path transform="scale(1 -1)" d="M65 750H298V0H65Z" style="fill:var(--npx-ink,#0e0e0e);stroke:var(--npx-outline,#d2483e);stroke-opacity:0;stroke-width:1.2" vector-effect="non-scaling-stroke"/></g><g class="npx-l" transform="translate(2245 0)"><path transform="scale(1 -1)" d="M593 390 909 0H622L447 230L270 0H-12L306 390L8 750H299L451 551L601 750H888Z" style="fill:var(--npx-ink,#0e0e0e);stroke:var(--npx-outline,#d2483e);stroke-opacity:0;stroke-width:1.2" vector-effect="non-scaling-stroke"/></g><g class="npx-l" transform="translate(3166 0)"><path transform="scale(1 -1)" d="M720 457V293H309L291 186H755V0H44L100 375L44 750H750V564H291L309 457Z" style="fill:var(--npx-ink,#0e0e0e);stroke:var(--npx-outline,#d2483e);stroke-opacity:0;stroke-width:1.2" vector-effect="non-scaling-stroke"/></g><g class="npx-l" transform="translate(3994 0)"><path transform="scale(1 -1)" d="M298 750V207H752V0H65V750Z" style="fill:var(--npx-ink,#0e0e0e);stroke:var(--npx-outline,#d2483e);stroke-opacity:0;stroke-width:1.2" vector-effect="non-scaling-stroke"/></g><g class="npx-l" transform="translate(4791 0)"><path transform="scale(1 -1)" d="M36 246H272Q276 220 297.5 200.5Q319 181 356.0 170.5Q393 160 443 160Q512 160 550.5 176.0Q589 192 589 225Q589 248 567.0 262.5Q545 277 480 282L348 293Q186 305 113.5 363.5Q41 422 41 521Q41 602 88.0 656.5Q135 711 219.0 739.0Q303 767 417 767Q527 767 612.5 736.0Q698 705 748.5 648.5Q799 592 804 517H568Q564 539 545.5 555.5Q527 572 493.0 581.0Q459 590 412 590Q350 590 313.5 575.0Q277 560 277 530Q277 508 298.5 494.0Q320 480 378 475L523 463Q631 455 697.5 429.5Q764 404 794.0 360.5Q824 317 824 251Q824 171 776.0 110.5Q728 50 641.5 16.5Q555 -17 439 -17Q320 -17 230.0 16.0Q140 49 89.0 108.5Q38 168 36 246Z" style="fill:var(--npx-ink,#0e0e0e);stroke:var(--npx-outline,#d2483e);stroke-opacity:0;stroke-width:1.2" vector-effect="non-scaling-stroke"/></g><g class="npx-sq" transform="translate(5830.0 -115.0)"><rect x="-115.0" y="-115.0" width="230" height="230" style="fill:var(--npx-dot,#e62828)"/></g></svg></a>
   <div class="logo"><img src="../icons/logo.png" alt="" /><img class="wm" src="../icons/wordmark.png" alt="VigiTrail" /></div>
   <div class="sub">Guide de l'utilisateur</div>
+  <a class="back" href="../" data-back><span aria-hidden="true">‹</span> Retour à l'app</a>
   <ol id="toc"></ol>
   <a class="pdf" href="manuel-vigitrail.pdf" download><b>PDF</b> Télécharger le guide</a>
 </nav>
+<a class="back back-float" href="../" data-back><span aria-hidden="true">‹</span> Retour à l'app</a>
 <main>
 
 <header class="cover">
@@ -290,7 +303,7 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
     <div class="kicker">Guide de l'utilisateur</div>
     <h1>Vos sentiers, <em>du terrain au bureau</em>.</h1>
     <p class="intro">Cartographier les sentiers, signaler ce qui ne va pas, suivre les travaux et les inspections, seul ou en équipe, même sans réseau.</p>
-    <ul class="facts"><li><b>19</b>chapitres</li><li><b>57</b>captures annotées</li><li><b>2</b>formats : téléphone et ordinateur</li><li><b>0</b>installation</li></ul>
+    <ul class="facts"><li><b>20</b>chapitres</li><li><b>57</b>captures annotées</li><li><b>2</b>formats : téléphone et ordinateur</li><li><b>0</b>installation</li></ul>
     <div class="meta">Édition du 27 décembre 2026 · version 0.62 de l'app<span class="noprint"> · <a href="manuel-vigitrail.pdf" download>Version PDF</a> · <a href="../">Ouvrir VigiTrail</a></span></div>
   </div>
   <div class="hero"><img src="img/pc-accueil.jpg" alt="VigiTrail sur ordinateur : la carte des sentiers et le tableau de bord" /></div>
@@ -330,7 +343,7 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
 <h3>Autoriser la localisation</h3>
 <p>Le téléphone demande l'autorisation la première fois que vous touchez <b>Ma position</b>. Acceptez-la, avec la <b>position exacte</b> : elle sert à vous situer, à placer un point là où vous êtes, à enregistrer un parcours et à vous prévenir à l'approche d'un problème.</p>
 
-<div class="call tip"><b>Retrouver ce guide</b>Dans l'app, touchez <span class="ui">⋯</span>, puis <span class="ui">Guide de l'utilisateur</span> : il s'ouvre dans un nouvel onglet, sans quitter ce que vous faisiez. Il faut du réseau.</div>
+<div class="call tip"><b>Retrouver ce guide</b>Dans l'app, touchez <span class="ui">⋯</span>, puis <span class="ui">Guide de l'utilisateur</span> : il s'ouvre dans un nouvel onglet, sans quitter ce que vous faisiez. <b style="display:inline;font:inherit;font-weight:700">Retour à l'app</b> vous y ramène. Il faut du réseau.</div>
 <div class="call info"><b>Les exemples de ce guide</b>Les captures montrent un réseau fictif autour de La Roche-en-Ardenne. Les noms, les tracés et les photos sont inventés.</div>
 </section>
 
@@ -1370,6 +1383,15 @@ document.querySelectorAll('section.ch').forEach((s) => {
   li.append(a);
   toc.append(li);
 });
+// Retour à l'app. Ouvert depuis l'app, le guide a son propre onglet : le fermer la retrouve telle quelle.
+// Si le navigateur refuse de le fermer, ou si le guide a été ouvert par son adresse, le lien ouvre l'app.
+const fromApp = document.referrer.startsWith(location.origin + '/') && !document.referrer.includes('/manuel/');
+document.querySelectorAll('[data-back]').forEach((a) => a.addEventListener('click', (e) => {
+  if (!fromApp || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  window.close();
+  setTimeout(() => { if (!window.closed) location.href = a.href; }, 250);
+}));
 const links = [...toc.querySelectorAll('a')];
 const spy = () => {
   let cur = links[0];
