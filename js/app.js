@@ -182,7 +182,7 @@
       });
       m.onclick = e => { if (e.target === m) done(null); };
       m.hidden = false;
-      act.lastElementChild?.focus();
+      act.lastElementChild?.focus({ preventScroll: true }); // une longue fenêtre s'ouvre en haut
     });
   }
   const confirmBox = (title, text, okLabel = 'Confirmer', danger = false) => modal({
@@ -371,6 +371,20 @@
   const regionLabel = id => { const r = regionById(id); if (!r) return ''; const p = regionById(r.parentId); return p ? `${p.name} › ${r.name}` : r.name; };
   const topRegions = () => [...state.regions.values()].filter(r => !regionById(r.parentId)).sort(byName);
   const sectorsOf = id => [...state.regions.values()].filter(r => r.parentId === id).sort(byName);
+  // Couleur d'une région dans les listes (.rg de css/app.css). Dans l'ordre de création : une région ajoutée ne change pas celle des autres.
+  const REGION_HUES = 6;
+  function regionHues() {
+    const order = topRegions().sort((a, b) => (a.created || 0) - (b.created || 0) || (a.id < b.id ? -1 : 1));
+    return new Map(order.map((r, i) => [r.id, i % REGION_HUES]));
+  }
+  // Une région et ses secteurs dans un même cadre. line(r, sub) écrit une ligne ; tag : 'li' dans une liste, sinon 'div'.
+  function regionGroups(line, tag = 'li') {
+    const hues = regionHues();
+    return topRegions().map(r => {
+      const rows = line(r, false) + sectorsOf(r.id).map(s => line(s, true)).join('');
+      return `<${tag} class="rg rg-${hues.get(r.id)}">${tag === 'li' ? `<ul>${rows}</ul>` : rows}</${tag}>`;
+    }).join('');
+  }
   // Ce qui est rangé dans regionId fait-il partie de la région choisie sel ('' : tout le réseau) ?
   function regionHas(sel, regionId) {
     if (!sel) return true;
@@ -1265,7 +1279,7 @@
       return id ? `<button type="button" class="rs-row ${cls}${state.region === id ? ' on' : ''}" data-region="${id}">${body}</button>` : `<div class="rs-row ${cls}">${body}</div>`;
     };
     el.innerHTML = `<div class="chart-head"><h3>Par région</h3></div>
-      <div class="rs-list">${tops.map(r => row(r.id, r.name, 'top') + sectorsOf(r.id).map(s => row(s.id, s.name, 'sub')).join('')).join('')}${row(null, 'Sans région', 'none')}</div>
+      <div class="rs-list">${regionGroups((r, sub) => row(r.id, r.name, sub ? 'sub' : 'top'), 'div')}${row(null, 'Sans région', 'none')}</div>
       <p class="hint">Heures des 12 derniers mois ; fermetures en cours. Touchez une région pour n'afficher qu'elle.</p>`;
   }
 
@@ -4474,10 +4488,11 @@
     const row = (id, name, cls = '') => `<li><button type="button" data-region="${id}" class="${cls}${state.region === id ? ' on' : ''}"><b>${esc(name)}</b><small>${count(id)}</small></button></li>`;
     const shown = modal({
       title: 'Région affichée',
-      html: `<ul class="done-list region-list">${row('', 'Tout le réseau')}${topRegions().map(r => row(r.id, r.name) + sectorsOf(r.id).map(s => row(s.id, s.name, 'sub')).join('')).join('')}</ul>
+      html: `<ul class="done-list region-list">${row('', 'Tout le réseau')}${regionGroups((r, sub) => row(r.id, r.name, sub ? 'sub' : 'top'))}</ul>
         ${state.regions.size ? '<p class="hint">Carte, vue d\'ensemble, calendrier, listes et rapport n\'affichent que la région choisie.</p>' : '<p class="hint">Créez des régions (et leurs secteurs) pour ranger les sentiers et n\'afficher qu\'une partie du réseau.</p>'}`,
       buttons: [...(canRegions() ? [{ label: 'Gérer les régions…', cls: 'ghost', value: 'manage' }] : []), { label: 'Fermer', cls: 'primary', value: null }],
     });
+    $('#modal .region-list .on')?.scrollIntoView({ block: 'nearest' });
     $('#modal .region-list').addEventListener('click', ev => {
       const b = ev.target.closest('[data-region]');
       if (!b) return;
@@ -4505,6 +4520,7 @@
   }
   async function manageRegions() {
     if (state.form?.kind !== 'trail' && !(await guard())) return;
+    let scroll = 0; // la liste s'ouvre en haut, et garde sa place après un changement
     for (;;) {
       let act = null;
       const n = id => [...state.trails.values()].filter(t => regionHas(id, trailRegion(t))).length;
@@ -4516,7 +4532,7 @@
         const toggle = own.length ? `<button type="button" class="btn small reopen" data-ract="reopen" data-id="${esc(r.id)}">Rouvrir</button>`
           : shut ? `<span class="ra-note">${ownRegionClosures(r.id).length ? 'Fermé' : 'Fermé avec la région'}</span>`
           : !shutting ? '' : `<button type="button" class="btn small ghost" data-ract="close" data-id="${esc(r.id)}">Fermer…</button>`;
-        return `<li class="${sub ? 'sub' : ''}"><span class="ra-name"><b>${esc(r.name)}</b><small>${plural(n(r.id), 'sentier')}${hasOutline(r) ? ' · contour dessiné' : ''}${state_}</small></span>
+        return `<li class="ra-line ${sub ? 'sub' : 'top'}"><span class="ra-name"><b>${esc(r.name)}</b><small>${plural(n(r.id), 'sentier')}${hasOutline(r) ? ' · contour dessiné' : ''}${state_}</small></span>
         ${sub || !sectors ? '' : `<button type="button" class="btn small ra-sector" data-ract="sector" data-id="${esc(r.id)}">＋ Secteur</button>`}
         <span class="ra-acts">${toggle}${!sectors ? '' : `
         <button type="button" class="btn small ghost" data-ract="outline" data-id="${esc(r.id)}">Contour…</button>
@@ -4527,13 +4543,15 @@
       const shown = modal({
         title: 'Régions et secteurs',
         html: `<p class="hint">Deux niveaux : la région, puis ses secteurs. Chaque sentier se range dans une région ou un secteur, depuis sa fiche.</p>
-          ${tops.length ? `<ul class="region-admin">${tops.map(r => line(r) + sectorsOf(r.id).map(s => line(s, true)).join('')).join('')}</ul>` : '<p><b>Aucune région pour l\'instant.</b></p>'}`,
+          ${tops.length ? `<ul class="region-admin">${regionGroups(line)}</ul>` : '<p><b>Aucune région pour l\'instant.</b></p>'}`,
         buttons: [...(Team.free() ? [{ label: '＋ Région', value: 'add' }] : []), { label: 'Fermer', cls: 'primary', value: null }],
       });
+      $('#modal .modal-card').scrollTop = scroll;
       $('#modal .region-admin')?.addEventListener('click', ev => {
         const b = ev.target.closest('[data-ract]');
         if (!b) return;
         act = { kind: b.dataset.ract, id: b.dataset.id };
+        scroll = $('#modal .modal-card').scrollTop;
         $('#modal .modal-actions .primary').click();
       });
       const v = await shown;

@@ -981,12 +981,27 @@ svg.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 .brandbar.region-on .brand-btn { flex: 1 1 auto; overflow: hidden; }
 .brandbar.region-on .brand-txt { flex: 1 1 auto; min-width: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.region-list button.sub { padding-left: 30px; }
 .region-list button.on { box-shadow: inset 0 0 0 2px var(--brand); }
 .region-list button.on b::after { content: ' ✓'; color: var(--brand); }
-.region-admin { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.region-admin li { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 12px; background: var(--soft); border-radius: 14px; flex-wrap: wrap; }
-.region-admin li.sub { margin-left: 22px; }
+/* Une région et ses secteurs : un cadre de couleur. Ni rouge ni vert, qui disent fermé et ouvert. */
+.rg { background: var(--rg-bg); border: 1.5px solid var(--rg-line); border-radius: 18px; padding: 6px; }
+.rg-0 { --rg: #1d5594; --rg-bg: #e6eff9; --rg-line: #bcd3ec; }
+.rg-1 { --rg: #8a4708; --rg-bg: #fbf0dd; --rg-line: #ecd2a4; }
+.rg-2 { --rg: #5d3a9b; --rg-bg: #f0eafa; --rg-line: #d6c6ee; }
+.rg-3 { --rg: #0b6270; --rg-bg: #e0f2f5; --rg-line: #abd7de; }
+.rg-4 { --rg: #93276a; --rg-bg: #fae9f3; --rg-line: #ecc3dc; }
+.rg-5 { --rg: #44546a; --rg-bg: #ebeef3; --rg-line: #c8d0db; }
+.rg, .rg > ul { display: flex; flex-direction: column; gap: 6px; list-style: none; margin: 0; }
+.rg > ul { padding: 0; }
+.rg li, .region-list > li, .region-admin > li { margin: 0; }
+.rg .top b { color: var(--rg); }
+.rg .top b::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 50%; background: var(--rg); }
+.rg.rg :is(small, .ra-note, .zero) { color: #56635a; } /* assez foncé sur chaque teinte */
+.region-list, .region-admin, .rs-list { gap: 10px; }
+.region-list .rg button.top, .rs-row.top, .region-admin .ra-line.top { background: none; }
+.region-list .rg button.sub, .rs-row.sub, .region-admin .ra-line.sub { background: var(--card); }
+.region-admin { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; }
+.region-admin .ra-line { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 12px; border-radius: 13px; flex-wrap: wrap; }
 .region-admin .ra-name { flex: 1 1 0; min-width: 50%; line-height: 1.25; }
 .region-admin .ra-sector { align-self: flex-start; }
 .region-admin .ra-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; flex: 1 1 100%; margin-left: -6px; }
@@ -998,11 +1013,10 @@ svg.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 .region-admin .ra-name small { color: var(--muted); font-size: 12px; }
 .btn.small { min-height: 36px; padding: 6px 10px; font-size: 13px; }
 .text-btn { border: 0; background: none; padding: 0; color: var(--brand); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-.rs-list { display: flex; flex-direction: column; gap: 6px; }
-.rs-row { display: block; width: 100%; text-align: left; font: inherit; color: var(--ink); background: var(--soft); border: 0; border-radius: 12px; padding: 9px 12px; }
+.rs-list { display: flex; flex-direction: column; }
+.rs-row { display: block; width: 100%; text-align: left; font: inherit; color: var(--ink); border: 0; border-radius: 12px; padding: 9px 12px; }
 button.rs-row { cursor: pointer; }
 button.rs-row.on { box-shadow: inset 0 0 0 2px var(--brand); }
-.rs-row.sub { margin-left: 18px; width: calc(100% - 18px); }
 .rs-row.none { background: none; border: 1px dashed var(--line); }
 .rs-row.none b { font-weight: 500; font-style: italic; color: var(--muted); }
 .rs-head { display: flex; align-items: baseline; gap: 8px; }
