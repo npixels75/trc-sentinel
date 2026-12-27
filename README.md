@@ -71,7 +71,7 @@ L'app est hébergée par GitHub Pages en https. C'est nécessaire pour que le GP
 - **Partagé ou privé** : un point, un sentier, un dessin ou un ouvrage peut être rendu privé par son créateur. Il reste synchronisé sur ses appareils, mais les autres membres ne le reçoivent pas. Les photos suivent leur fiche, les tournées suivent leur sentier. Projets, checklists, régions et fermetures sont toujours partagés. Un cadenas signale les fiches privées, et le rapport les laisse de côté sauf demande contraire.
 - **« Tout effacer »** vide seulement cet appareil et déconnecte. Le réseau partagé n'est pas touché.
 
-Mise en place de la base : coller `supabase/schema.sql` dans Supabase → SQL Editor, après avoir créé les comptes. Pour un compte ajouté plus tard, ou si le script a changé, le relancer avant de publier l'app. La clé présente dans `js/sync.js` est publique ; la clé secrète ne doit jamais être dans ce dépôt.
+Mise en place de la base : coller `supabase/schema.sql` dans Supabase → SQL Editor, après avoir créé les comptes. Si le script a changé, le relancer. Un compte ajouté plus tard n'est pas membre d'office : l'ajouter dans la table `members`. La base garde 180 jours d'historique : voir `supabase/RESTAURER.md` pour revenir en arrière. La clé présente dans `js/sync.js` est publique ; la clé secrète ne doit jamais être dans ce dépôt.
 
 Réveil de la base : l'offre gratuite de Supabase met en pause une base peu utilisée pendant 7 jours. `.github/workflows/reveil-base.yml` l'appelle toutes les 4 heures pour l'éviter. GitHub arrête cette tâche après 60 jours sans activité dans le dépôt : la réactiver dans l'onglet Actions.
 
