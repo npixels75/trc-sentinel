@@ -148,7 +148,7 @@
     <button id="btn-list" class="only-mobile" aria-label="Liste">
       <svg viewBox="0 0 24 24" class="i"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
     </button>
-    <button id="btn-add" data-need="signaler ouvrages sentiers dessins" class="only-mobile primary" aria-label="Ajouter" aria-expanded="false" aria-controls="dock-add">
+    <button id="btn-add" class="only-mobile primary" aria-label="Ajouter" aria-expanded="false" aria-controls="dock-add">
       <svg viewBox="0 0 24 24" class="i"><path d="M12 5v14M5 12h14"/></svg>
     </button>
     <div id="dock-add" class="dock-add">
@@ -164,6 +164,9 @@
     <button id="btn-shape" data-need="dessins">
       <svg viewBox="0 0 24 24" class="i"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><span>Dessin</span>
     </button>
+    <button id="btn-car" class="only-mobile">
+      <svg viewBox="0 0 24 24" class="i"><path d="M5.500 11l1.700-4.200A2 2 0 0 1 9 5.600h6a2 2 0 0 1 1.800 1.200L18.500 11l2 1.300V17h-17v-4.700zM5.500 11h13M5.500 17v2M18.500 17v2M7 14h1.500M15.500 14H17"/></svg><span>Mon véhicule</span>
+    </button>
     </div>
     <button id="btn-locate" aria-label="Suivre ma position" aria-pressed="false" title="Ma position">
       <svg viewBox="0 0 24 24" class="i"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
@@ -174,6 +177,7 @@
   <div id="nearbar" class="nearbar" role="alert" hidden></div>
   <div id="donebar" class="nearbar donebar" role="status" hidden></div>
   <aside id="panel" class="panel" hidden></aside>
+  <aside id="carcard" class="carcard" aria-label="Mon véhicule" tabindex="-1" hidden></aside>
 
   <div id="report" class="report" hidden></div>
   <div id="modal" class="modal" hidden></div>
@@ -193,6 +197,7 @@
   <script src="js/near.js"></script>
   <script src="js/push.js"></script>
   <script src="js/team.js"></script>
+  <script src="js/car.js"></script>
   <script src="js/about.js"></script>
   <script src="js/app.js"></script>
 </body>

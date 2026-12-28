@@ -1056,3 +1056,61 @@ button.rs-row.on { box-shadow: inset 0 0 0 2px var(--brand); }
 @keyframes wait-in { from { opacity: 0; } }
 #r-body .go-label { margin-top: 18px; }
 #r-body .hint { margin: 10px 2px 0; }
+
+/* ---------- Mon véhicule ---------- */
+:root { --car: #b3206f; } /* couleur qui ne sert à rien d'autre sur la carte */
+.car-pin {
+  position: relative; width: 46px; height: 46px; border-radius: 15px; background: var(--car); border: 3px solid #fff; color: #fff;
+  display: grid; place-items: center; box-shadow: 0 4px 12px rgba(10, 30, 18, .4);
+}
+.car-pin .i { width: 25px; height: 25px; }
+.car-pin::after { content: ''; position: absolute; bottom: -9px; left: 50%; margin-left: -6px; border: 6px solid transparent; border-top-color: #fff; border-bottom: 0; }
+.car-pin.move { outline: 3px dashed var(--car); outline-offset: 4px; cursor: move; }
+.car-line { stroke: var(--car); }
+.car-btn {
+  width: 48px; height: 48px; padding: 0; border-radius: 50%; background: var(--car); color: #fff; border: 2px solid #fff;
+  display: grid; place-items: center; box-shadow: var(--shadow-sm);
+}
+.carcard {
+  position: fixed; z-index: 945; left: calc(var(--side-w) + 2 * var(--gap)); bottom: calc(92px + var(--safe-b)); width: 380px;
+  max-height: calc(100vh - 200px); overflow: auto; outline: none; padding: 16px;
+  background: var(--panel-bg); border: var(--panel-border); border-radius: 26px; box-shadow: var(--shadow);
+}
+.carcard p { margin: 12px 2px 0; }
+.car-head { display: flex; align-items: center; gap: 12px; }
+.car-head > div { flex: 1; min-width: 0; }
+.car-head b { display: block; font-size: 18px; line-height: 1.2; }
+.car-head small { color: #56635a; font-size: 13px; }
+.car-head .round-btn { border-color: transparent; box-shadow: none; }
+.car-ic { flex: none; width: 44px; height: 44px; border-radius: 14px; background: var(--car); color: #fff; display: grid; place-items: center; }
+.car-dist b { font-size: 21px; }
+.car-extra { display: flex; align-items: stretch; gap: 10px; margin-top: 12px; }
+.car-extra button { border: 0; padding: 0; background: none; border-radius: 12px; text-align: left; overflow: hidden; }
+.car-extra img { display: block; width: 64px; height: 56px; object-fit: cover; }
+.car-extra .car-note { flex: 1; min-width: 0; min-height: 56px; padding: 8px 12px; background: var(--card); border: 1px solid var(--line); font-size: 14px; overflow-wrap: anywhere; }
+.car-add { display: flex; gap: 22px; margin: 6px 2px 0; }
+.car-add .text-btn { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.car-label { display: block; margin: 10px 2px 0; font-size: 14px; }
+.carcard .guide-links { margin: 8px 0 0; }
+.car-row { display: flex; gap: 8px; margin-top: 10px; }
+.car-row .btn { flex: 1 1 0; min-height: 44px; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0 6px; white-space: nowrap; }
+.car-done { width: 100%; min-height: 46px; margin-top: 10px; justify-content: center; }
+.carcard .car-life { padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; font-size: 14px; }
+.carcard .car-priv { display: flex; align-items: center; gap: 7px; color: #56635a; font-size: 12.5px; }
+.car-priv .i { width: 15px; height: 15px; }
+.car-warn { padding: 10px 12px; background: #fdf3e0; border: 1px solid #efd29a; border-radius: 14px; font-size: 14px; }
+.car-msg { padding: 10px 12px; background: var(--soft); border-radius: 14px; font-size: 14px; white-space: pre-line; overflow-wrap: anywhere; }
+.car-photo { display: block; max-width: 100%; max-height: 60vh; margin: 0 auto; border-radius: 14px; }
+@media (max-width: 800px) {
+  .carcard { left: 12px; right: 12px; bottom: calc(12px + var(--safe-b)); width: auto; max-height: calc(100vh - 150px); }
+  body.car-open .dock { display: none; }
+  body.car-open .toasts { bottom: calc(var(--car-h, 80px) + 24px + var(--safe-b)); }
+}
+@media (max-width: 800px) and (max-height: 620px) { .carcard { max-height: 62vh; } } /* petit écran : garder un bout de carte */
+/* Téléphone couché : la fiche à gauche, la carte reste visible à droite. */
+@media (max-height: 500px) {
+  .carcard { left: calc(12px + env(safe-area-inset-left, 0px)); right: auto; top: 12px; bottom: 12px; width: 340px; max-height: none; }
+  body.car-open .toasts { bottom: 16px; }
+  .car-btn { position: absolute; top: 0; right: 68px; } /* sinon sous la barre d'outils */
+}
+@media print { .carcard, .car-btn { display: none; } }

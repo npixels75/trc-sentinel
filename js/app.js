@@ -1555,7 +1555,7 @@
   /* ================= Modes (placement / tracé / édition) ================= */
   function setMode(m) {
     state.mode = m;
-    if (m) map.closePopup();
+    if (m) { map.closePopup(); Car.close(); }
     document.body.classList.toggle('has-mode', !!m);
     $('#map').classList.toggle('crosshair', m === 'place' || m === 'draw' || m === 'shape');
     if (m === 'draw' || m === 'shape') map.doubleClickZoom.disable(); else map.doubleClickZoom.enable();
@@ -2225,6 +2225,7 @@
   /* ================= Panneau ================= */
   function openPanel() {
     map.closePopup();
+    Car.close();
     $('#panel').hidden = false;
     document.body.classList.add('panel-open');
     closeSidebar();
@@ -4172,6 +4173,7 @@
     drawHeading(ll);
     L.circle(ll, { radius: pos.coords.accuracy, color: '#2563eb', weight: 1, fillOpacity: .1, interactive: false }).addTo(gpsGroup);
     L.circleMarker(ll, { radius: 7, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1, interactive: false }).addTo(gpsGroup);
+    Car.moved();
     return ll;
   }
   function withGPS(cb) {
@@ -4766,6 +4768,7 @@
     $('#btn-record').addEventListener('click', async () => { if (!state.mode && await guard()) startTrack(); });
     bindTrack();
     $('#btn-shape').addEventListener('click', startShape);
+    $('#btn-car').addEventListener('click', () => { if (!state.mode) Car.place(); });
     $('#modebar').addEventListener('click', e => {
       const pk = e.target.closest('[data-place-kind]');
       if (pk && state.mode === 'place') { state.placeKind = pk.dataset.placeKind; renderPlaceBar(); return; }
@@ -5009,7 +5012,7 @@
     for (const [store, list] of Object.entries(incoming)) {
       list.forEach(o => { if (deleted.has(`${store}:${o.id}`)) o.updated = now; });
     }
-    if (choice === 'replace') await DB.clearAll();
+    if (choice === 'replace') { await DB.clearAll(); await Car.keep(); }
     for (const [store, list] of Object.entries(incoming)) await DB.bulkPut(store, list);
     await loadData();
     renderRegionPick();
@@ -5441,10 +5444,11 @@
   const keptHere = () => ['trails', 'points', 'shapes', 'structures', 'projects', 'checklists', 'rounds', 'regions', 'closures']
     .reduce((t, k) => t + [...state[k].values()].filter(r => r._denied).length, 0);
   // Ce qui serait perdu en vidant cet appareil, en une phrase.
+  const carText = () => Car.has() ? ' La position de votre véhicule sera effacée aussi.' : '';
   async function lossText() {
     const wait = (await DB.getAll('outbox')).length, kept = keptHere();
     return (wait ? ` <b>${plural(wait, 'changement')} pas encore envoyé${wait > 1 ? 's' : ''} ${wait > 1 ? 'seront perdus' : 'sera perdu'}.</b>` : '') +
-      (kept ? ` <b>${plural(kept, 'fiche')} non partagée${kept > 1 ? 's' : ''} ${kept > 1 ? 'seront perdues' : 'sera perdue'}.</b>` : '');
+      (kept ? ` <b>${plural(kept, 'fiche')} non partagée${kept > 1 ? 's' : ''} ${kept > 1 ? 'seront perdues' : 'sera perdue'}.</b>` : '') + carText();
   }
   async function wipeAll() {
     const linked = state.linked;
@@ -5452,7 +5456,7 @@
     const ok = linked
       ? await confirmBox('Vider cet appareil ?', `${what} seront retirés de cet appareil, et vous serez déconnecté. Le réseau partagé n'est pas touché : ` +
         (Sync.status().state === 'blocked' ? 'vous le retrouverez si votre accès est rétabli.' : 'vous le retrouverez en vous reconnectant.') + await lossText(), 'Vider l\'appareil', true)
-      : await confirmBox('Tout effacer ?', `${what} seront supprimés définitivement de ce navigateur. Exportez une sauvegarde avant si besoin.`, 'Tout effacer', true);
+      : await confirmBox('Tout effacer ?', `${what} seront supprimés définitivement de ce navigateur. Exportez une sauvegarde avant si besoin.${carText()}`, 'Tout effacer', true);
     if (!ok) return;
     if (state.mode) exitMode();
     if (state.form) { state.form.dirty = false; closePanel(); }
@@ -5462,6 +5466,7 @@
     state.linked = false;
     applyAccess(null);
     await loadData();
+    await Car.load();
     renderRegionPick();
     renderAll();
     toast(linked ? 'Appareil vidé, compte déconnecté' : 'Toutes les données ont été effacées');
@@ -5576,6 +5581,7 @@
       await Sync.idle();
       await DB.clearAll();
       await loadData();
+      await Car.load();
       renderAll();
     }
     let empty = false;
@@ -5822,7 +5828,7 @@
   // Une app installée à l'ancienne adresse continue de s'ouvrir, mais ne reçoit plus de mise à jour :
   // elle l'annonce dès que la nouvelle adresse sert vraiment l'app.
   const OLD_HOST = 'npixels75.github.io', NEW_URL = 'https://app.vigitrail.app/';
-  const inUse = () => !!(state.form || state.mode || state.track || !$('#modal').hidden || !$('#report').hidden || Annot.isOpen());
+  const inUse = () => !!(state.form || state.mode || Car.isOpen() || state.track || !$('#modal').hidden || !$('#report').hidden || Annot.isOpen());
   const allSent = st => ['ok', 'offline'].includes(st.state) && !st.pending;
   function movedState(st) {
     if (st.state === 'off') return 'Vous n\'êtes pas connecté : vos fiches sont seulement sur cet appareil. Connectez-vous ici d\'abord, ou faites une sauvegarde complète (⋯ › Importer / exporter).';
@@ -5870,7 +5876,7 @@
   async function init() {
     // Sur un réseau lent, l'ancienne page peut être servie avec le nouveau script : on recharge une seule fois.
     // À chaque version, tester ici l'élément le plus récent d'index.html.
-    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || typeof Annot === 'undefined' || !DB.patch || typeof Track === 'undefined' || !$('#btn-record') || typeof About === 'undefined' || !$('#btn-about') || typeof Near === 'undefined' || !$('#nearbar') || !$('#donebar') || !$('#btn-region') || !Geo.inPolygon || !Geo.styleOnly || typeof Push === 'undefined' || !Sync.rpc || typeof Team === 'undefined' || !Sync.account || !DB.retryDenied) {
+    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || typeof Car === 'undefined' || typeof Annot === 'undefined' || !DB.patch || typeof Track === 'undefined' || !$('#btn-record') || typeof About === 'undefined' || !$('#btn-about') || typeof Near === 'undefined' || !$('#nearbar') || !$('#donebar') || !$('#btn-region') || !Geo.inPolygon || !Geo.styleOnly || typeof Push === 'undefined' || !Sync.rpc || typeof Team === 'undefined' || !Sync.account || !DB.retryDenied) {
       if (!sessionStorage.getItem('jalon.reload')) { sessionStorage.setItem('jalon.reload', '1'); location.reload(); return; }
       toast('Mise à jour incomplète : rechargez la page avec un meilleur réseau.', 'error');
       return;
@@ -5881,6 +5887,12 @@
     window.addEventListener('db-outdated', () =>
       toast('Une version plus récente est ouverte ailleurs : rechargez cette page.', 'error'));
     Team.init({ modal, formModal, confirmBox, goRow, goGroup, esc, toast, regions: topRegions, regionName: id => regionById(id)?.name || '' });
+    Car.init({
+      map, modal, formModal, confirmBox, esc, toast, guard, closeSidebar, visibleBox, stopFollow, compressImage, requestPersist, gpsError, modeClick,
+      gpsReady: gpsAvailable, gpsDot: updateGpsDot, inMode: () => !!state.mode,
+      gps: () => ({ latlng: state.gps.latlng, ts: state.gps.ts, watching: state.gps.watchId != null || state.track?.watchId != null }),
+      busy: () => !!(state.form || state.mode || !$('#modal').hidden || !$('#report').hidden || Annot.isOpen()),
+    });
     bindUI();
     window.addEventListener('online', () => {
       planProfiles();
@@ -5890,6 +5902,7 @@
       Team.set((await DB.meta('access')).value);
       paintRights();
       await loadData();
+      await Car.load();
     } catch (err) {
       toast('Stockage local indisponible : ' + err.message, 'error');
     }

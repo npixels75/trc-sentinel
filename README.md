@@ -100,6 +100,7 @@ js/relief.js    profil d'altitude d'un tracé
 js/annot.js     photo en plein écran et annotations
 js/near.js      alertes de proximité (problèmes et ouvrages à moins de 20 m)
 js/team.js      rôles, droits, utilisateurs et invitations
+js/car.js       « Mon véhicule » : position de stationnement, sur cet appareil seulement
 js/push.js      inscription aux notifications push
 js/about.js     version affichée dans « À propos » et logo NPIXELS animé
 js/app.js       carte, points, sentiers, formulaires, import / export
