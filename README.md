@@ -29,6 +29,7 @@ L'app est hébergée par GitHub Pages en https. C'est nécessaire pour que le GP
 - **Hors ligne** : une fois ouverte une première fois, l'app se lance sans réseau. Les zones de carte déjà affichées restent en cache, jusqu'à environ 3 000 tuiles.
 - **Données séparées** : celles de la version en ligne ne sont pas les mêmes que celles de `localhost`. Pour passer de l'une à l'autre, exportez la sauvegarde (.json) d'un côté et importez-la de l'autre.
 - **Mise à jour** : après un `git push` (avec un nouveau numéro de version dans `sw.js` et `js/about.js`), l'app installe la nouvelle version en entier à l'ouverture suivante, puis se recharge seule si rien n'est en cours. Si un fichier manque, l'ancienne version complète reste en service.
+- **Annoncer une maintenance** : modifier `annonce.json` (titre, début, fin, textes), sans changer le numéro de version. Le bandeau s'affiche chez tous ceux qui ouvrent l'app avec du réseau, puis disparaît seul à l'heure de fin. Il informe seulement : il ne bloque ni l'app ni la synchronisation.
 
 ## Fonctions
 
@@ -101,6 +102,8 @@ js/annot.js     photo en plein écran et annotations
 js/near.js      alertes de proximité (problèmes et ouvrages à moins de 20 m)
 js/team.js      rôles, droits, utilisateurs et invitations
 js/car.js       « Mon véhicule » : position de stationnement, sur cet appareil seulement
+js/news.js      bandeau d'annonce (maintenance prévue), lu dans annonce.json
+annonce.json    texte et heures de l'annonce ; « {} » quand il n'y en a pas
 js/push.js      inscription aux notifications push
 js/about.js     version affichée dans « À propos » et logo NPIXELS animé
 js/app.js       carte, points, sentiers, formulaires, import / export

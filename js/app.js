@@ -5709,12 +5709,16 @@
     placeSolved();
   }
   // Sous la barre du haut, le parcours et l'alerte de proximité quand ils sont affichés.
+  // L'annonce de maintenance d'abord, puis les travaux terminés.
   function placeSolved() {
-    const bar = $('#donebar');
-    if (bar.hidden) return;
     const bottom = sel => { const el = $(sel); return el && !el.hidden ? el.getBoundingClientRect().bottom : 0; };
-    const box = Math.max(isMobile() ? bottom('.brandbar') : 0, bottom('#trackbar'), bottom('#nearbar'));
-    bar.style.top = box > 0 ? `${Math.round(box + 8)}px` : '';
+    let box = Math.max(isMobile() ? bottom('.brandbar') : 0, bottom('#trackbar'), bottom('#nearbar'));
+    for (const sel of ['#newsbar', '#donebar']) {
+      const bar = $(sel);
+      if (bar.hidden) continue;
+      bar.style.top = box > 0 ? `${Math.round(box + 8)}px` : '';
+      box = Math.max(box, bottom(sel));
+    }
   }
   function bindSolved() {
     $('#donebar').addEventListener('click', async e => {
@@ -5876,7 +5880,7 @@
   async function init() {
     // Sur un réseau lent, l'ancienne page peut être servie avec le nouveau script : on recharge une seule fois.
     // À chaque version, tester ici l'élément le plus récent d'index.html.
-    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || typeof Car === 'undefined' || typeof Annot === 'undefined' || !DB.patch || typeof Track === 'undefined' || !$('#btn-record') || typeof About === 'undefined' || !$('#btn-about') || typeof Near === 'undefined' || !$('#nearbar') || !$('#donebar') || !$('#btn-region') || !Geo.inPolygon || !Geo.styleOnly || typeof Push === 'undefined' || !Sync.rpc || typeof Team === 'undefined' || !Sync.account || !DB.retryDenied) {
+    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || typeof Car === 'undefined' || typeof Annot === 'undefined' || !DB.patch || typeof Track === 'undefined' || !$('#btn-record') || typeof About === 'undefined' || typeof News === 'undefined' || !$('#newsbar') || !$('#btn-about') || typeof Near === 'undefined' || !$('#nearbar') || !$('#donebar') || !$('#btn-region') || !Geo.inPolygon || !Geo.styleOnly || typeof Push === 'undefined' || !Sync.rpc || typeof Team === 'undefined' || !Sync.account || !DB.retryDenied) {
       if (!sessionStorage.getItem('jalon.reload')) { sessionStorage.setItem('jalon.reload', '1'); location.reload(); return; }
       toast('Mise à jour incomplète : rechargez la page avec un meilleur réseau.', 'error');
       return;
@@ -5894,6 +5898,7 @@
       busy: () => !!(state.form || state.mode || !$('#modal').hidden || !$('#report').hidden || Annot.isOpen()),
     });
     bindUI();
+    News.init({ onPlace: placeSolved });
     window.addEventListener('online', () => {
       planProfiles();
       if (state.form?.kind === 'trail' && state.form.profileError) loadProfile(state.form);
