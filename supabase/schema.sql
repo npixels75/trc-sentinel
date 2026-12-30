@@ -54,7 +54,7 @@ end $$;
 drop trigger if exists keep_admin on public.members;
 create trigger keep_admin before update or delete on public.members for each row execute function private.keep_admin();
 
--- Le responsable : un administrateur, un seul, avec des pouvoirs en plus (maintenance, comptes administrateurs).
+-- Le responsable (« super-admin » dans l'app) : un administrateur, un seul, avec des pouvoirs en plus (maintenance, comptes administrateurs).
 -- Il se choisit ici, dans SQL Editor : select private.name_lead('prénom ou e-mail'); puis il peut transmettre ce rôle dans l'app.
 -- Tant que personne n'est choisi, tous les administrateurs ont ces pouvoirs, comme avant.
 alter table public.members add column if not exists lead boolean not null default false;
@@ -87,7 +87,7 @@ begin
   update public.members set lead = false where lead and user_id <> ids[1];
   update public.members set lead = true where user_id = ids[1];
   perform private.log_team('responsable', nom, 'depuis SQL Editor');
-  return nom || ' est responsable.';
+  return nom || ' est super-admin.';
 end $$;
 
 -- Droits de chaque rôle, modifiables dans l'app par un administrateur. L'administrateur a toujours tous les droits.
@@ -756,7 +756,7 @@ begin
   if not private.has_right(who, 'inviter') then return 'Vos droits ne permettent pas d''inviter.'; end if;
   if role_ is null or role_ not in ('admin', 'gestionnaire', 'equipier') then return 'Rôle inconnu.'; end if;
   if role_ = 'admin' then
-    return case when private.is_lead(who) then null when private.is_admin(who) then 'Seul le responsable peut nommer un administrateur.'
+    return case when private.is_lead(who) then null when private.is_admin(who) then 'Seul le super-admin peut nommer un administrateur.'
       else 'Seul un administrateur peut donner ce rôle.' end;
   end if;
   if coalesce(cardinality(regions_), 0) = 0 then return 'Choisissez au moins une région.'; end if;
@@ -886,7 +886,7 @@ begin
   if cur.user_id is null then raise exception 'Utilisateur introuvable.'; end if;
   if length(trim(coalesce(name_, ''))) not between 1 and 80 then raise exception 'Indiquez un prénom.'; end if;
   if user_ = auth.uid() and role_ is distinct from cur.role then raise exception 'Vous ne pouvez pas changer votre propre rôle.'; end if;
-  if private.guarded(auth.uid(), user_) then raise exception 'Seul le responsable peut modifier un compte administrateur.' using errcode = '42501'; end if;
+  if private.guarded(auth.uid(), user_) then raise exception 'Seul le super-admin peut modifier un compte administrateur.' using errcode = '42501'; end if;
   -- Un administrateur garde le droit de corriger son propre prénom.
   why := case when user_ = auth.uid() and role_ = 'admin' then null else private.check_grant(auth.uid(), role_, regs) end;
   if why is not null then raise exception '%', why; end if;
@@ -906,7 +906,7 @@ begin
   if who.user_id is null or not (private.is_admin(auth.uid()) or (private.has_right(auth.uid(), 'retirer') and private.under_me(who))) then
     raise exception 'Vos droits ne permettent pas de suspendre cette personne.' using errcode = '42501';
   end if;
-  if private.guarded(auth.uid(), user_) then raise exception 'Seul le responsable peut suspendre un administrateur.' using errcode = '42501'; end if;
+  if private.guarded(auth.uid(), user_) then raise exception 'Seul le super-admin peut suspendre un administrateur.' using errcode = '42501'; end if;
   update public.members set suspended = case when on_ then coalesce(suspended, now()) end where user_id = user_;
   if on_ then delete from public.push_subs where user_id = user_; end if;
   perform private.log_team(case when on_ then 'suspension' else 'accès rétabli' end, who.name);
@@ -923,7 +923,7 @@ begin
   select * into who from public.members where user_id = user_;
   if who.user_id is null then raise exception 'Utilisateur introuvable.'; end if;
   -- Sans cette règle, un administrateur pourrait choisir le mot de passe du responsable et prendre sa place.
-  if private.guarded(auth.uid(), user_) then raise exception 'Seul le responsable peut changer le mot de passe d''un administrateur.' using errcode = '42501'; end if;
+  if private.guarded(auth.uid(), user_) then raise exception 'Seul le super-admin peut changer le mot de passe d''un administrateur.' using errcode = '42501'; end if;
   delete from private.invites where kind = 'reset' and user_id = user_;
   insert into private.invites (kind, user_id, email, name, role, inviter, inviter_name, expires)
   values ('reset', user_, (select email from auth.users where id = user_), who.name, who.role, auth.uid(), (select name from public.members where user_id = auth.uid()), now())
@@ -943,7 +943,7 @@ begin
   if user_ = auth.uid() then raise exception 'Vous ne pouvez pas supprimer votre propre compte.'; end if;
   select * into who from public.members where user_id = user_;
   if who.user_id is null then raise exception 'Utilisateur introuvable.'; end if;
-  if private.guarded(auth.uid(), user_) then raise exception 'Seul le responsable peut supprimer un compte administrateur.' using errcode = '42501'; end if;
+  if private.guarded(auth.uid(), user_) then raise exception 'Seul le super-admin peut supprimer un compte administrateur.' using errcode = '42501'; end if;
   perform private.log_team('suppression du compte', who.name, who.role);
 end $$;
 
@@ -955,7 +955,7 @@ declare
   who public.members;
 begin
   perform 1 from public.members where user_id = auth.uid() and lead for update;
-  if not found then raise exception 'Seul le responsable peut transmettre ce rôle.' using errcode = '42501'; end if;
+  if not found then raise exception 'Seul le super-admin peut transmettre ce rôle.' using errcode = '42501'; end if;
   select * into who from public.members where user_id = user_ and user_id <> auth.uid() for update;
   if who.user_id is null or who.role <> 'admin' or who.suspended is not null then raise exception 'Choisissez un administrateur actif.'; end if;
   update public.members set lead = false where user_id = auth.uid();
@@ -1349,7 +1349,7 @@ language plpgsql volatile security definer set search_path = ''
 as $$
 begin
   if not private.is_lead(auth.uid()) then
-    raise exception 'Réservé au responsable.' using errcode = '42501';
+    raise exception 'Réservé au super-admin.' using errcode = '42501';
   end if;
   if until_ is not null and (until_ <= now() or until_ > now() + interval '24 hours') then
     raise exception 'La fin doit être dans les 24 heures.';
