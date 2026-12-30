@@ -17,7 +17,7 @@
     get: k => { try { return localStorage.getItem(k) || ''; } catch (_) { return ''; } },
     set: (k, v) => { try { localStorage.setItem(k, v); } catch (_) { /* sans mémoire : la page marche quand même */ } },
   };
-  const isTeam = () => { try { return Object.keys(localStorage).some(k => k.startsWith('jalon.')); } catch (_) { return false; } };
+  const signedIn = () => !!store.get('jalon.session'); // un compte de l'équipe est connecté sur cet appareil
   const isMobile = () => matchMedia('(max-width: 800px)').matches;
 
   /* ================= Libellés (les mêmes que dans js/app.js) ================= */
@@ -305,7 +305,7 @@
     box.focus({ preventScroll: true });
   }
   const welcomeHTML = `<h2>Bienvenue sur VigiTrail</h2><p>Les sentiers ouverts, leur difficulté et les fermetures. Gratuit, sans compte.</p>
-    <div class="pub-col"><button type="button" class="btn primary" data-do="visit">Voir les sentiers</button><button type="button" class="btn" data-do="team">Je fais partie de l'équipe</button></div>`;
+    <div class="pub-col"><button type="button" class="btn primary" data-do="visit">Voir les sentiers</button><button type="button" class="btn" data-do="team">Connexion équipe</button></div>`;
 
   async function share(t) {
     const url = `${location.origin}${location.pathname}#s=${encodeURIComponent(t.id)}`;
@@ -326,8 +326,7 @@
     });
   }
   function team() {
-    store.set(MODE, 'equipe');
-    location.href = '../?equipe';
+    location.href = signedIn() ? '../' : '../?equipe'; // « ?equipe » : l'app propose la connexion (js/entree.js, js/app.js)
   }
   box.addEventListener('click', e => {
     const act = e.target.closest('[data-do]')?.dataset.do, t = trailById(state.open);
@@ -506,7 +505,6 @@
     btn.addEventListener('click', e => { e.stopPropagation(); toggle(menu.hidden); });
     document.addEventListener('click', () => toggle(false));
     menu.addEventListener('click', e => { ({ legend, about, team })[e.target.closest('[data-act]')?.dataset.act]?.(); });
-    if (isTeam()) $('[data-act="team"]', menu).textContent = 'Ouvrir l\'app de l\'équipe';
     $('#btn-list').addEventListener('click', openList);
     $('#btn-region').addEventListener('click', pickRegion);
     $('#btn-locate').addEventListener('click', locate);
@@ -545,7 +543,7 @@
       gps: () => ({ latlng: gps.latlng, ts: gps.ts, watching: gps.watchId != null }), busy: () => !!state.open || !$('#modal').hidden,
     });
     bind();
-    const linked = !!wanted(), first = !store.get(MODE) && !isTeam() && !linked;
+    const linked = !!wanted(), first = store.get(MODE) !== 'public' && !signedIn() && !linked;
     renderList();
     if (first) showSheet(welcomeHTML);
     try {

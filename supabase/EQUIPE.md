@@ -7,6 +7,7 @@ Depuis la version 0.61, chaque compte a un rôle et des régions. Les comptes se
 | Rôle | Ce qu'il fait |
 |---|---|
 | **Administrateur** | Tout, dans tout le réseau. Crée les régions, nomme les gestionnaires et règle les droits des rôles. |
+| **Responsable** | Un seul administrateur, avec en plus la maintenance et les comptes administrateurs. |
 | **Gestionnaire** | Gère les fiches de ses régions et peut y inviter des équipiers. |
 | **Équipier** | Signale, fait avancer les tâches et contrôle les ouvrages dans ses régions. |
 
@@ -47,6 +48,22 @@ Il n'y a aucun secret à ajouter : Supabase fournit la clé du projet à la fonc
 ### 5. Laisser les inscriptions fermées
 
 Dans **Authentication › Sign In / Providers**, « Allow new users to sign up » reste désactivé. Les invitations fonctionnent quand même.
+
+## Choisir le responsable
+
+Le responsable est un administrateur, un seul. Lui seul peut :
+
+- lancer et arrêter la maintenance ;
+- nommer, modifier, suspendre ou supprimer un administrateur, et créer son lien de mot de passe ;
+- transmettre ce rôle à un autre administrateur (⋯ › **Réglages › Utilisateurs**, toucher la personne).
+
+Tant que personne n'est choisi, tous les administrateurs ont ces pouvoirs. Le premier se choisit dans Supabase › **SQL Editor**, après le script, avec le prénom ou l'e-mail du compte :
+
+```sql
+select private.name_lead('prénom ou e-mail');
+```
+
+Si le responsable n'a plus accès à son compte, la même commande donne le rôle à un autre administrateur. Celui-ci peut alors créer un lien de mot de passe pour lui, puis lui rendre le rôle.
 
 ## Inviter une personne
 

@@ -54,6 +54,42 @@ end $$;
 drop trigger if exists keep_admin on public.members;
 create trigger keep_admin before update or delete on public.members for each row execute function private.keep_admin();
 
+-- Le responsable : un administrateur, un seul, avec des pouvoirs en plus (maintenance, comptes administrateurs).
+-- Il se choisit ici, dans SQL Editor : select private.name_lead('prénom ou e-mail'); puis il peut transmettre ce rôle dans l'app.
+-- Tant que personne n'est choisi, tous les administrateurs ont ces pouvoirs, comme avant.
+alter table public.members add column if not exists lead boolean not null default false;
+create unique index if not exists members_one_lead on public.members (lead) where lead;
+alter table public.members drop constraint if exists members_lead_check;
+alter table public.members add constraint members_lead_check check (not lead or (role = 'admin' and suspended is null));
+
+create or replace function private.is_lead(who uuid) returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select exists (select 1 from public.members m where m.user_id = who and m.role = 'admin' and m.suspended is null
+    and (m.lead or not exists (select 1 from public.members x where x.lead)))
+$$;
+-- Le compte « target » est-il protégé de « who » ? Un compte administrateur n'est géré que par le responsable.
+create or replace function private.guarded(who uuid, target uuid) returns boolean
+language sql stable security definer set search_path = ''
+as $$ select who is distinct from target and exists (select 1 from public.members where user_id = target and role = 'admin') and not private.is_lead(who) $$;
+
+create or replace function private.name_lead(who text) returns text
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  ids uuid[];
+  nom text;
+begin
+  select array_agg(m.user_id), min(m.name) into ids, nom from public.members m join auth.users u on u.id = m.user_id
+  where m.role = 'admin' and m.suspended is null and (lower(m.name) = lower(trim(who)) or lower(u.email) = lower(trim(who)));
+  if ids is null then raise exception 'Aucun administrateur actif avec ce prénom ou cet e-mail.'; end if;
+  if cardinality(ids) > 1 then raise exception 'Plusieurs administrateurs ont ce prénom : indiquez l''e-mail.'; end if;
+  update public.members set lead = false where lead and user_id <> ids[1];
+  update public.members set lead = true where user_id = ids[1];
+  perform private.log_team('responsable', nom, 'depuis SQL Editor');
+  return nom || ' est responsable.';
+end $$;
+
 -- Droits de chaque rôle, modifiables dans l'app par un administrateur. L'administrateur a toujours tous les droits.
 create table if not exists private.roles (
   role   text primary key check (role in ('gestionnaire', 'equipier', 'visiteur')),
@@ -662,7 +698,7 @@ create or replace function public.my_access() returns jsonb
 language sql stable security definer set search_path = ''
 as $$
   select case when m.suspended is not null then jsonb_build_object('suspended', true)
-    else jsonb_build_object('role', m.role, 'name', m.name, 'regions', to_jsonb(m.regions),
+    else jsonb_build_object('role', m.role, 'name', m.name, 'regions', to_jsonb(m.regions), 'lead', private.is_lead(m.user_id), 'named', m.lead,
       'rights', case when m.role = 'admin' then '[]'::jsonb else coalesce((select to_jsonb(r.rights) from private.roles r where r.role = m.role), '[]') end)
       || coalesce((select jsonb_build_object('pause', jsonb_build_object('until', p.until, 'message', p.message, 'by', p.by_name, 'mine', p.by is not distinct from m.user_id))
                    from private.pause p where p.until > now()), '{}') end
@@ -720,7 +756,8 @@ begin
   if not private.has_right(who, 'inviter') then return 'Vos droits ne permettent pas d''inviter.'; end if;
   if role_ is null or role_ not in ('admin', 'gestionnaire', 'equipier') then return 'Rôle inconnu.'; end if;
   if role_ = 'admin' then
-    return case when private.is_admin(who) then null else 'Seul un administrateur peut donner ce rôle.' end;
+    return case when private.is_lead(who) then null when private.is_admin(who) then 'Seul le responsable peut nommer un administrateur.'
+      else 'Seul un administrateur peut donner ce rôle.' end;
   end if;
   if coalesce(cardinality(regions_), 0) = 0 then return 'Choisissez au moins une région.'; end if;
   if exists (select 1 from unnest(regions_) x where private.top_region(x) is distinct from x) then return 'Cette région n''existe plus.'; end if;
@@ -826,8 +863,8 @@ begin
   end if;
   return jsonb_build_object(
     'users', (select coalesce(jsonb_agg(jsonb_build_object('id', m.user_id, 'name', m.name, 'email', u.email, 'role', m.role, 'regions', to_jsonb(m.regions),
-        'suspended', m.suspended is not null, 'by', m.added_by_name, 'created', (extract(epoch from m.created) * 1000)::bigint,
-        'suspendable', m.user_id <> me.user_id and (adm or (private.has_right(me.user_id, 'retirer') and private.under_me(m)))) order by m.name), '[]')
+        'suspended', m.suspended is not null, 'lead', m.lead, 'guarded', private.guarded(me.user_id, m.user_id), 'by', m.added_by_name, 'created', (extract(epoch from m.created) * 1000)::bigint,
+        'suspendable', m.user_id <> me.user_id and not private.guarded(me.user_id, m.user_id) and (adm or (private.has_right(me.user_id, 'retirer') and private.under_me(m)))) order by m.name), '[]')
       from public.members m join auth.users u on u.id = m.user_id
       where adm or (m.role = 'equipier' and m.regions && me.regions)),
     'invites', (select coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'name', i.name, 'email', i.email, 'role', i.role, 'regions', to_jsonb(i.regions),
@@ -849,7 +886,9 @@ begin
   if cur.user_id is null then raise exception 'Utilisateur introuvable.'; end if;
   if length(trim(coalesce(name_, ''))) not between 1 and 80 then raise exception 'Indiquez un prénom.'; end if;
   if user_ = auth.uid() and role_ is distinct from cur.role then raise exception 'Vous ne pouvez pas changer votre propre rôle.'; end if;
-  why := private.check_grant(auth.uid(), role_, regs);
+  if private.guarded(auth.uid(), user_) then raise exception 'Seul le responsable peut modifier un compte administrateur.' using errcode = '42501'; end if;
+  -- Un administrateur garde le droit de corriger son propre prénom.
+  why := case when user_ = auth.uid() and role_ = 'admin' then null else private.check_grant(auth.uid(), role_, regs) end;
   if why is not null then raise exception '%', why; end if;
   update public.members set name = trim(name_), role = role_, regions = regs where user_id = user_;
   if role_ is distinct from cur.role or regs is distinct from cur.regions then perform private.log_team('rôle ou régions', trim(name_), cur.role || ' -> ' || role_); end if;
@@ -867,6 +906,7 @@ begin
   if who.user_id is null or not (private.is_admin(auth.uid()) or (private.has_right(auth.uid(), 'retirer') and private.under_me(who))) then
     raise exception 'Vos droits ne permettent pas de suspendre cette personne.' using errcode = '42501';
   end if;
+  if private.guarded(auth.uid(), user_) then raise exception 'Seul le responsable peut suspendre un administrateur.' using errcode = '42501'; end if;
   update public.members set suspended = case when on_ then coalesce(suspended, now()) end where user_id = user_;
   if on_ then delete from public.push_subs where user_id = user_; end if;
   perform private.log_team(case when on_ then 'suspension' else 'accès rétabli' end, who.name);
@@ -882,6 +922,8 @@ begin
   if not private.is_admin(auth.uid()) then raise exception 'Réservé aux administrateurs.' using errcode = '42501'; end if;
   select * into who from public.members where user_id = user_;
   if who.user_id is null then raise exception 'Utilisateur introuvable.'; end if;
+  -- Sans cette règle, un administrateur pourrait choisir le mot de passe du responsable et prendre sa place.
+  if private.guarded(auth.uid(), user_) then raise exception 'Seul le responsable peut changer le mot de passe d''un administrateur.' using errcode = '42501'; end if;
   delete from private.invites where kind = 'reset' and user_id = user_;
   insert into private.invites (kind, user_id, email, name, role, inviter, inviter_name, expires)
   values ('reset', user_, (select email from auth.users where id = user_), who.name, who.role, auth.uid(), (select name from public.members where user_id = auth.uid()), now())
@@ -901,7 +943,24 @@ begin
   if user_ = auth.uid() then raise exception 'Vous ne pouvez pas supprimer votre propre compte.'; end if;
   select * into who from public.members where user_id = user_;
   if who.user_id is null then raise exception 'Utilisateur introuvable.'; end if;
+  if private.guarded(auth.uid(), user_) then raise exception 'Seul le responsable peut supprimer un compte administrateur.' using errcode = '42501'; end if;
   perform private.log_team('suppression du compte', who.name, who.role);
+end $$;
+
+-- Transmettre le rôle de responsable à un autre administrateur : seulement par le responsable lui-même.
+create or replace function public.team_give_lead(user_ uuid) returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  who public.members;
+begin
+  perform 1 from public.members where user_id = auth.uid() and lead for update;
+  if not found then raise exception 'Seul le responsable peut transmettre ce rôle.' using errcode = '42501'; end if;
+  select * into who from public.members where user_id = user_ and user_id <> auth.uid() for update;
+  if who.user_id is null or who.role <> 'admin' or who.suspended is not null then raise exception 'Choisissez un administrateur actif.'; end if;
+  update public.members set lead = false where user_id = auth.uid();
+  update public.members set lead = true where user_id = user_;
+  perform private.log_team('responsable', who.name);
 end $$;
 
 create or replace function public.team_rights() returns jsonb
@@ -934,7 +993,7 @@ as $$
   select i.id is not null and i.expires > now() and case i.kind
     when 'invite' then private.check_grant(i.inviter, i.role, i.regions) is null
       and not exists (select 1 from auth.users u join public.members m on m.user_id = u.id where lower(u.email) = i.email) -- jamais un compte déjà membre
-    else private.is_admin(i.inviter) and exists (select 1 from public.members m where m.user_id = i.user_id) end
+    else private.is_admin(i.inviter) and not private.guarded(i.inviter, i.user_id) and exists (select 1 from public.members m where m.user_id = i.user_id) end
 $$;
 create or replace function public.invite_peek(hash_ text) returns jsonb
 language sql stable security definer set search_path = ''
@@ -982,10 +1041,10 @@ revoke all on all functions in schema private from public, anon, authenticated;
 grant execute on function private.is_member(), private.photo_hidden(text) to authenticated;
 revoke all on function public.my_access(), public.team_invite(text, text, text, text[]), public.team_invite_again(uuid), public.team_invite_cancel(uuid),
   public.team_list(), public.team_update(uuid, text, text, text[]), public.team_suspend(uuid, boolean), public.team_reset(uuid),
-  public.team_delete_check(uuid), public.team_rights(), public.team_set_rights(text[], text[]) from public, anon;
+  public.team_delete_check(uuid), public.team_give_lead(uuid), public.team_rights(), public.team_set_rights(text[], text[]) from public, anon;
 grant execute on function public.my_access(), public.team_invite(text, text, text, text[]), public.team_invite_again(uuid), public.team_invite_cancel(uuid),
   public.team_list(), public.team_update(uuid, text, text, text[]), public.team_suspend(uuid, boolean), public.team_reset(uuid),
-  public.team_delete_check(uuid), public.team_rights(), public.team_set_rights(text[], text[]) to authenticated;
+  public.team_delete_check(uuid), public.team_give_lead(uuid), public.team_rights(), public.team_set_rights(text[], text[]) to authenticated;
 revoke all on function public.invite_peek(text), public.invite_claim(text), public.invite_release(uuid), public.invite_done(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.invite_peek(text), public.invite_claim(text), public.invite_release(uuid), public.invite_done(uuid, uuid) to service_role;
 
@@ -1282,15 +1341,15 @@ grant execute on function public.public_map(text) to anon, authenticated;
 select private.refresh_public_map();
 
 -- ---------- Pause des envois ----------
--- Pendant une maintenance, un administrateur met les envois en pause jusqu'à une heure donnée (Réglages › Maintenance).
+-- Pendant une maintenance, le responsable met les envois en pause jusqu'à une heure donnée (Réglages › Maintenance).
 -- Les autres continuent de lire et de travailler : leurs changements restent sur leur appareil et partent ensuite.
--- L'administrateur qui a lancé la pause n'est pas arrêté : il peut faire ses essais. Rien à faire à la fin : l'heure suffit.
+-- La personne qui a lancé la pause n'est pas arrêtée : elle peut faire ses essais. Rien à faire à la fin : l'heure suffit.
 create or replace function public.set_pause(until_ timestamptz default null, message_ text default null) returns void
 language plpgsql volatile security definer set search_path = ''
 as $$
 begin
-  if not private.is_admin(auth.uid()) then
-    raise exception 'Réservé aux administrateurs' using errcode = '42501';
+  if not private.is_lead(auth.uid()) then
+    raise exception 'Réservé au responsable.' using errcode = '42501';
   end if;
   if until_ is not null and (until_ <= now() or until_ > now() + interval '24 hours') then
     raise exception 'La fin doit être dans les 24 heures.';
@@ -1315,7 +1374,7 @@ grant execute on function public.ping() to anon, authenticated;
 
 commit;
 
--- Contrôle : affiche les membres et leur rôle, « true » si l'historique est en service, et « true » si la carte publique est prête.
-select name, role, created, exists (select 1 from pg_trigger where tgname = 'keep_history' and tgenabled = 'O') as historique_actif,
+-- Contrôle : affiche les membres et leur rôle, qui est responsable, « true » si l'historique est en service, et « true » si la carte publique est prête.
+select name, role, lead as responsable, created, exists (select 1 from pg_trigger where tgname = 'keep_history' and tgenabled = 'O') as historique_actif,
   (select not dirty from private.public_map) as carte_publique_prete
 from public.members order by created;

@@ -75,6 +75,9 @@ const Team = (() => {
   let last = null; // dernière liste reçue, pour le résumé des réglages
   const manages = () => !!access && !access.suspended && (access.role === 'admin' || (access.role === 'gestionnaire' && (can('inviter') || can('retirer'))));
   const isAdmin = () => access?.role === 'admin';
+  // Le responsable : un seul administrateur, qui gère aussi la maintenance et les comptes administrateurs (private.is_lead).
+  // Vrai pour tous les administrateurs tant que personne n'est choisi, ou si la base n'est pas encore à jour.
+  const isLead = () => isAdmin() && access.lead !== false;
 
   const day = ts => new Date(ts).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', ...(new Date(ts).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
   function until(ts) {
@@ -143,7 +146,7 @@ const Team = (() => {
       const people = [...l.users.map(u => ({ ...u, kind: 'u' })), ...l.invites.map(i => ({ ...i, kind: 'i' }))].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
       const row = u => {
         const wait = u.kind === 'i';
-        const badge = u.suspended ? ['ferme', 'Suspendu'] : wait ? (u.expires > Date.now() ? ['en_cours', 'En attente'] : ['late', 'Lien expiré']) : [BADGE[u.role], ROLES[u.role]];
+        const badge = u.suspended ? ['ferme', 'Suspendu'] : wait ? (u.expires > Date.now() ? ['en_cours', 'En attente'] : ['late', 'Lien expiré']) : [BADGE[u.role], u.lead ? 'Responsable' : ROLES[u.role]];
         const info = wait ? `Invitation de ${u.by || '—'}${u.expires > Date.now() ? `, lien valable jusqu'à ${until(u.expires)}` : ''}` : origin(u);
         return `<button type="button" class="go-row user-row" data-pick="${u.kind}:${ui.esc(u.id)}"><span class="av${wait ? ' wait' : u.suspended ? ' off' : ''}" aria-hidden="true">${ui.esc(u.name[0].toUpperCase())}</span>
           <span><b>${ui.esc(u.name)}</b><small>${ui.esc(where(u))}<br>${ui.esc(info)}</small></span><em class="badge ${badge[0]}">${badge[1]}</em></button>`;
@@ -179,13 +182,15 @@ const Team = (() => {
   }
 
   /* ---------- Rôle et régions, dans une fenêtre ---------- */
-  function rolesFor() { return isAdmin() ? ['admin', 'gestionnaire', 'equipier'] : ['equipier']; }
+  function rolesFor(u) { return isLead() || u.role === 'admin' ? ['admin', 'gestionnaire', 'equipier'] : isAdmin() ? ['gestionnaire', 'equipier'] : ['equipier']; }
+  const ownRole = u => (u.lead ? 'Vous êtes responsable : transmettez d\'abord ce rôle à un autre administrateur.'
+    : `Personne ne change son propre rôle : ${isLead() ? 'un autre administrateur' : 'le responsable'} peut le faire.`);
   function grantHTML(u, fixed) {
     const regs = ui.regions().filter(r => isAdmin() || regions().includes(r.id));
-    const roles = rolesFor();
+    const roles = rolesFor(u);
     return `<div class="field"><span class="label">Rôle</span><div class="seg" id="g-role">${roles.map(k =>
         `<button type="button" data-v="${k}" class="${u.role === k ? 'on' : ''}" aria-pressed="${u.role === k}" ${fixed ? 'disabled' : ''}>${ROLES[k]}</button>`).join('')}</div>
-        ${fixed ? '<span class="hint">Personne ne change son propre rôle : un autre administrateur peut le faire.</span>' : ''}</div>
+        ${fixed ? `<span class="hint">${ui.esc(ownRole(u))}</span>` : ''}</div>
       <div class="field" id="g-regions" ${u.role === 'admin' ? 'hidden' : ''}><span class="label">Région(s)</span>${regs.length
         ? `<div class="check-list">${regs.map(r => `<label class="check"><input type="checkbox" value="${ui.esc(r.id)}" ${u.regions.includes(r.id) ? 'checked' : ''}><span>${ui.esc(r.name)}</span></label>`).join('')}</div>`
         : '<span class="hint">Aucune région : créez-en une dans ⋯ › Régions et secteurs.</span>'}
@@ -273,11 +278,17 @@ const Team = (() => {
 
   async function showUser(u) {
     const self = u.id === Sync.session()?.uid;
+    if (u.guarded) { // compte administrateur, vu par un autre administrateur que le responsable
+      await choose(u.name, `<p class="hint">${ui.esc(u.email)}<br>${ui.esc(origin(u))}${u.suspended ? '<br><b class="late-txt">Accès suspendu</b>' : ''}</p>
+        <p>${u.lead ? 'Administrateur et responsable' : ROLES[u.role]} · ${ui.esc(where(u))}</p><p class="hint">Seul le responsable peut modifier un compte administrateur.</p>`);
+      return;
+    }
     const acts = `<div class="go-group user-acts">
+      ${access.named && !self && u.role === 'admin' && !u.suspended ? pickRow('lead', 'Nommer responsable…', 'À votre place : maintenance et comptes administrateurs') : ''}
       ${isAdmin() && !self ? pickRow('reset', 'Mot de passe oublié', 'Crée un lien pour en choisir un nouveau') : ''}
       ${u.suspendable ? pickRow('suspend', u.suspended ? 'Rétablir l\'accès' : 'Suspendre l\'accès', u.suspended ? 'La personne retrouve son rôle et ses régions' : 'Coupe l\'accès tout de suite. Ses fiches restent') : ''}
       ${isAdmin() && !self ? pickRow('delete', 'Supprimer le compte…', '', 'danger') : ''}</div>`;
-    const head = `<p class="hint">${ui.esc(u.email)}<br>${ui.esc(origin(u))}${u.suspended ? '<br><b class="late-txt">Accès suspendu</b>' : ''}</p>`;
+    const head = `<p class="hint">${ui.esc(u.email)}<br>${ui.esc(origin(u))}${u.lead ? '<br><b>Responsable</b> : maintenance et comptes administrateurs' : ''}${u.suspended ? '<br><b class="late-txt">Accès suspendu</b>' : ''}</p>`;
     let pick = null;
     if (!isAdmin()) pick = await choose(u.name, `${head}<p>${ROLES[u.role]} · ${ui.esc(where(u))}</p>${u.suspendable ? acts : '<p class="hint">Cette personne travaille aussi dans une région qui n\'est pas la vôtre : seul un administrateur peut suspendre son accès.</p>'}`);
     else {
@@ -304,6 +315,10 @@ const Team = (() => {
       const l = await ask(() => Sync.rpc('team_reset', { user_: u.id }));
       if (l) await showLink(u.name, l, true);
     }
+    if (pick === 'lead') {
+      if (!(await ui.confirmBox('Transmettre le rôle de responsable ?', `${nom} pourra lancer la maintenance et gérer les comptes administrateurs, <b>y compris le vôtre</b>. Vous restez administrateur, sans ces pouvoirs. ${nom} seul pourra vous les rendre dans l'app.`, 'Transmettre', true))) return;
+      if (await ask(() => Sync.rpc('team_give_lead', { user_: u.id })) !== undefined) { ui.toast(`${u.name} est maintenant responsable.`); await Sync.now(); }
+    }
     if (pick === 'suspend') {
       if (!u.suspended && !(await ui.confirmBox('Suspendre l\'accès ?', `${nom} ne pourra plus rien lire ni envoyer. Ce qui est déjà sur ses appareils y reste. Vous pourrez rétablir l'accès à tout moment.`, 'Suspendre', true))) return;
       if (await ask(() => Sync.rpc('team_suspend', { user_: u.id, on_: !u.suspended })) !== undefined) ui.toast(u.suspended ? 'Accès rétabli' : 'Accès suspendu');
@@ -329,7 +344,7 @@ const Team = (() => {
           return `<label class="check" ${off ? 'aria-disabled="true"' : ''}><input type="checkbox" value="${k}" ${set[tab].has(k) ? 'checked' : ''} ${off ? 'disabled' : ''}><span>${label}${off ? '<small>Le gestionnaire n\'a pas ce droit</small>' : sub ? `<small>${sub}</small>` : ''}</span></label>`;
         }).join('')}</div>`;
       }).join('')}
-      <p class="hint">Toujours réservé aux administrateurs : créer une région, nommer un gestionnaire, modifier ces droits, supprimer un compte.</p>`;
+      <p class="hint">Toujours réservé aux administrateurs : créer une région, nommer un gestionnaire, modifier ces droits, supprimer un compte. Réservé au responsable : la maintenance et les comptes administrateurs.</p>`;
     const shown = ui.formModal({ title: 'Droits des rôles', okLabel: 'Enregistrer', html: `<div id="r-body">${body()}</div>`, read: () => true });
     const box = document.getElementById('r-body');
     box.closest('.modal-card').scrollTop = 0;
@@ -385,12 +400,12 @@ const Team = (() => {
   }
 
   return {
-    ROLES, can, edit, remove, regions, isAdmin, manages, settingsRows, showUsers, showInvite, showRoles, openInvitation,
+    ROLES, can, edit, remove, regions, isAdmin, isLead, manages, settingsRows, showUsers, showInvite, showRoles, openInvitation,
     free, access: () => access,
     // Montrer un sentier au public : gestionnaires et administrateurs (même règle dans private.check_change).
     canPublish: () => ['admin', 'gestionnaire'].includes(access?.role) && can('sentiers'),
     // Rôle et régions, en une ligne, pour la fenêtre du compte.
-    describe: () => (!access || access.suspended ? '' : `${ROLES[access.role]} · ${where({ role: access.role, regions: regions() })}`),
+    describe: () => (!access || access.suspended ? '' : `${access.named ? 'Administrateur et responsable' : ROLES[access.role]} · ${where({ role: access.role, regions: regions() })}`),
     set(value) { access = value || null; if (!manages()) last = null; },
     init(tools) { ui = tools; },
   };

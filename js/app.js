@@ -4724,8 +4724,7 @@
         'regions': manageRegions,
         'files': showFiles,
         'settings': showSettings,
-        // Une personne sans compte arrivée ici par erreur retrouve ensuite la carte publique à chaque ouverture.
-        'public': () => { if (!Sync.session() && !state.linked && !state.trails.size) localStorage.setItem('vigitrail.mode', 'public'); },
+        'public': () => { if (!Sync.session()) localStorage.setItem('vigitrail.mode', 'public'); }, // sans repasser par l'accueil
         'manual': () => {}, // lien ordinaire : le guide s'ouvre dans un nouvel onglet
       })[b.dataset.act]?.();
     });
@@ -4812,7 +4811,7 @@
       goGroup('Données et app',
         goRow('storage', 'Stockage et sauvegarde', `Dernière sauvegarde : ${last ? fmtDate(last) : 'jamais'}`) +
         (state.linked && Team.canPublish() ? goRow('public', 'Carte publique', publicSummary()) : '') +
-        (Team.isAdmin() ? goRow('pause', 'Maintenance', Sync.pause() ? `Envois en pause jusqu'à ${pauseHour(Sync.pause())}` : 'Mettre les envois en pause') : '') +
+        (Team.isLead() ? goRow('pause', 'Maintenance', Sync.pause() ? `Envois en pause jusqu'à ${pauseHour(Sync.pause())}` : 'Mettre les envois en pause') : '') +
         goRow('about', 'À propos', `Version ${About.VERSION}`)) +
       `<div class="go-group go-danger">${state.linked ? goRow('wipe', 'Vider cet appareil…', 'Vous déconnecte. Le réseau partagé n\'est pas touché', 'danger') : goRow('wipe', 'Tout effacer…', '', 'danger')}</div>`,
       { moved: back(showMoved), account: showAccount, users: back(Team.showUsers), invite: back(Team.showInvite), roles: back(Team.showRoles), near: back(showNearSettings), push: back(showPushSettings), storage: back(showStorage), public: back(showPublic), pause: back(showPause), about: back(showAbout), wipe: wipeAll });
@@ -5519,6 +5518,7 @@
     renderRegionPick();
     renderAll();
     toast(linked ? 'Appareil vidé, compte déconnecté' : 'Toutes les données ont été effacées');
+    toPublic();
   }
 
   /* ================= Compte et synchronisation ================= */
@@ -5586,10 +5586,18 @@
       ],
     });
     if (choice === 'run') syncNow();
-    if (choice === 'out' && await confirmBox('Se déconnecter ?', `Les données restent sur cet appareil${st.pending ? `, avec ${plural(st.pending, 'changement')} pas encore envoyé${st.pending > 1 ? 's' : ''}` : ''}. Elles ne seront plus synchronisées.`, 'Se déconnecter')) {
+    if (choice === 'out' && await confirmBox('Se déconnecter ?', `Les données restent sur cet appareil${st.pending ? `, avec ${plural(st.pending, 'changement')} pas encore envoyé${st.pending > 1 ? 's' : ''}` : ''}. Elles ne seront plus synchronisées. La carte publique s'ouvre ensuite.`, 'Se déconnecter')) {
       await signOut();
       toast('Déconnecté');
+      toPublic();
     }
+  }
+
+  // Sans compte connecté, on est sur la carte publique, sauf si un travail est en cours ici.
+  function toPublic() {
+    if (Sync.session() || inUse()) return;
+    // Hors ligne, seulement si le service worker peut donner la page : sinon le navigateur montrerait une erreur.
+    if (navigator.onLine || navigator.serviceWorker?.controller) location.replace('carte/');
   }
 
   async function showLogin(email = '', later = false) {
@@ -5846,11 +5854,15 @@
     $('#btn-sync').addEventListener('click', showAccount);
     $('#btn-sync-now').addEventListener('click', syncNow);
     await Sync.start({ onChange: remoteChange, onStatus: renderSync, onHeld: n => toast(`Trop de suppressions en une heure : ${plural(n, 'fiche')} ${n > 1 ? 'gardées et remises' : 'gardée et remise'} en place. Réessayez plus tard.`, 'error'), onDenied: showDenied, onAccess: applyAccess, onPause: News.pause });
-    // Première ouverture : on propose la connexion une seule fois.
     window.addEventListener('hashchange', onInvite);
     if (await onInvite()) return;
-    if (!Sync.session() && !localStorage.getItem('jalon.loginAsked')) {
-      showLogin('', true).then(() => localStorage.setItem('jalon.loginAsked', '1'));
+    // « Connexion équipe » : si la personne renonce et que rien n'est enregistré ici, retour à la carte publique.
+    const asked = new URLSearchParams(location.search).has('equipe');
+    if (!Sync.session() && (asked || !localStorage.getItem('jalon.loginAsked'))) {
+      showLogin('', true).then(() => {
+        localStorage.setItem('jalon.loginAsked', '1');
+        if (asked && !['trails', 'points', 'shapes', 'structures', 'projects', 'checklists', 'rounds', 'regions', 'closures'].some(k => state[k].size)) toPublic();
+      });
     }
   }
 
