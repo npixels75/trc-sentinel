@@ -346,5 +346,5 @@ const Car = (() => {
     setInterval(tick, 60000);
   }
 
-  return { init, load, keep, place, close, moved, has: () => !!car, isOpen: () => !!view || fixId != null };
+  return { init, load, keep, place, open: () => show('found'), close, moved, has: () => !!car, isOpen: () => !!view || fixId != null };
 })();

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <!-- Mêmes règles que index.html : seuls les scripts du site et de Leaflet s'exécutent, et la page ne parle qu'à ces adresses. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://unpkg.com/leaflet@1.9.4/dist/; style-src 'self' 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/dist/; img-src 'self' data: blob: https://*.tile.opentopomap.org https://tile.openstreetmap.org https://unpkg.com/leaflet@1.9.4/dist/; connect-src 'self' https://iubswyobqmoacmessbzd.supabase.co https://unpkg.com/leaflet@1.9.4/dist/; font-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f4d36">
+  <meta name="description" content="Les sentiers ouverts, leur difficulté et les fermetures. Gratuit, sans compte.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="VigiTrail">
+  <title>VigiTrail — sentiers publics</title>
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="64x64" href="../icons/favicon-64.png">
+  <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="../css/app.css">
+  <link rel="stylesheet" href="carte.css">
+</head>
+<body class="map-soft">
+  <div id="map"></div>
+  <!-- Hachures des zones fermées (référencées par css/app.css) -->
+  <svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><defs>
+    <pattern id="vt-hatch" patternUnits="userSpaceOnUse" width="9" height="9" patternTransform="rotate(45)">
+      <rect width="9" height="9" fill="#6b7280" fill-opacity=".1"/><rect width="3" height="9" fill="#6b7280" fill-opacity=".55"/></pattern>
+    <pattern id="vt-hatch-red" patternUnits="userSpaceOnUse" width="9" height="9" patternTransform="rotate(45)">
+      <rect width="9" height="9" fill="#dc2626" fill-opacity=".08"/><rect width="3" height="9" fill="#dc2626" fill-opacity=".5"/></pattern>
+  </defs></svg>
+
+  <header class="brandbar">
+    <img class="logo" src="../icons/logo.png" alt="" width="44" height="44">
+    <span class="brand-txt"><b><img class="wordmark" src="../icons/wordmark.png" alt="VigiTrail" width="607" height="72"></b><small>Sentiers publics</small></span>
+  </header>
+  <button id="btn-menu" class="round-btn menu-btn" aria-label="Menu" aria-haspopup="true" aria-expanded="false">
+    <svg viewBox="0 0 24 24" class="i"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>
+  </button>
+  <div id="menu" class="menu" hidden>
+    <button type="button" data-act="legend">Lire la carte</button>
+    <button type="button" data-act="about">À propos et données</button>
+    <button type="button" data-act="team">Je fais partie de l'équipe</button>
+  </div>
+
+  <div class="pub-top">
+    <button type="button" id="btn-region" class="pub-region" aria-haspopup="dialog" hidden><b></b>
+      <svg viewBox="0 0 24 24" class="i" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
+    <div id="offbar" class="pub-off" role="status" hidden></div>
+  </div>
+
+  <aside id="sidebar" class="sidebar pub-list" aria-label="Sentiers, fermetures et parkings"></aside>
+  <aside id="sheet" class="pub-sheet" aria-live="polite" tabindex="-1" hidden></aside>
+  <aside id="carcard" class="carcard" aria-label="Mon véhicule" tabindex="-1" hidden></aside>
+
+  <nav class="dock" aria-label="Actions">
+    <button type="button" id="btn-list" class="primary only-mobile">
+      <svg viewBox="0 0 24 24" class="i"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Liste</span></button>
+    <button type="button" id="btn-car">
+      <svg viewBox="0 0 24 24" class="i"><path d="M5.500 11l1.700-4.200A2 2 0 0 1 9 5.600h6a2 2 0 0 1 1.800 1.200L18.500 11l2 1.300V17h-17v-4.700zM5.500 11h13M5.500 17v2M18.500 17v2M7 14h1.500M15.500 14H17"/></svg><span>Mon véhicule</span></button>
+    <button type="button" id="btn-locate" aria-label="Suivre ma position" aria-pressed="false" title="Ma position">
+      <svg viewBox="0 0 24 24" class="i"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+  </nav>
+
+  <div id="modal" class="modal" hidden></div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="../js/ui.js"></script>
+  <script src="../js/clean.js"></script>
+  <script src="../js/db.js"></script>
+  <script src="../js/geo.js"></script>
+  <script src="../js/relief.js"></script>
+  <script src="../js/near.js"></script>
+  <script src="../js/car.js"></script>
+  <script src="carte.js"></script>
+</body>
+</html>

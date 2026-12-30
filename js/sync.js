@@ -26,7 +26,9 @@ const Sync = (() => {
   let onHeld = () => {};
   let onDenied = () => {};
   let onAccess = () => {};
+  let onPause = () => {};
   let access = null;    // rôle, régions et droits du compte (voir js/team.js)
+  let pause = null;     // maintenance en cours : { until, message, by, mine }
   let membersAt = 0;    // dernière lecture des noms
   const NAMES_EVERY = 10 * 60000;
   const channel = 'BroadcastChannel' in window ? new BroadcastChannel('vigitrail') : null;
@@ -124,7 +126,11 @@ const Sync = (() => {
     }
   }
   async function loadAccess() {
-    const next = await fetchAccess();
+    let next = await fetchAccess();
+    // La pause est mise à part : elle ne change pas les droits.
+    pause = next?.pause || null;
+    if (next) { next = { ...next }; delete next.pause; }
+    onPause(pause);
     const changed = JSON.stringify(next) !== JSON.stringify(access);
     access = next;
     await DB.setMeta('access', { value: access });
@@ -339,18 +345,21 @@ const Sync = (() => {
       if (no) { await count(); setStatus({ state: 'blocked', message: no }); return; }
       if (Date.now() - membersAt > NAMES_EVERY) await loadMembers(); // nouveaux inscrits, prénoms changés
       await pull(quiet);
-      if (await pushRecords()) await pull(quiet);
+      const hold = !!pause && !pause.mine; // maintenance : on reçoit, on n'envoie pas
+      if (!hold && await pushRecords()) await pull(quiet);
       if (quiet) await DB.setMeta('sync', { quiet: false });
       await fetchPhotos();
       const last = Date.now();
       await DB.setMeta('sync', { last });
       await count();
+      if (hold) { setStatus({ state: 'paused', last, message: '' }); return; }
       setStatus({ state: status.refused ? 'error' : 'ok', last, message: oldBase ? 'note vocale refusée : la base partagée doit être mise à jour (script Supabase)' : status.refused ? `${status.refused > 1 ? `${status.refused} fiches refusées` : '1 fiche refusée'} par le serveur` : '' });
     } catch (err) {
       await count().catch(() => {});
       if (!session()) setStatus({ state: 'off' });
       else if (err instanceof AuthError) setStatus({ state: 'auth', message: 'Session expirée : reconnectez-vous.' });
       else if (err instanceof NetError) setStatus({ state: 'offline', message: '' });
+      else if (err.code === 503 && /^Maintenance/.test(err.message)) setStatus({ state: 'paused', message: '' }); // commencée pendant l'échange
       else {
         console.error(err);
         const old = err instanceof HttpError && err.code === 404;
@@ -408,6 +417,7 @@ const Sync = (() => {
     // Vrai si les données de l'appareil viennent d'un autre compte que celui connecté.
     otherAccount: async () => { const { uid } = await DB.meta('sync'); return !!uid && uid !== session()?.uid; },
     status: () => ({ ...status }),
+    pause: () => (pause && Date.parse(pause.until) > Date.now() ? pause : null),
     linked: async () => !!(await DB.meta('sync')).linked,
     // Rattache l'appareil au réseau partagé : toutes ses fiches seront envoyées.
     async link() {
@@ -420,6 +430,7 @@ const Sync = (() => {
       onHeld = handlers.onHeld || onHeld;
       onDenied = handlers.onDenied || onDenied;
       onAccess = handlers.onAccess || onAccess;
+      onPause = handlers.onPause || onPause;
       access = (await DB.meta('access')).value || null;
       members = (await DB.meta('members')).list || {};
       const { last = 0, uid = null } = await DB.meta('sync');

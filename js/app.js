@@ -2,6 +2,7 @@
    Toutes les données restent dans le navigateur (IndexedDB). */
 (() => {
   'use strict';
+  if (window.vtLeaving) return; // la page part vers la carte publique (js/entree.js)
 
   /* ================= Icônes (traits) ================= */
   const svg = d => `<svg viewBox="0 0 24 24" class="i">${d}</svg>`;
@@ -147,7 +148,7 @@
 
   /* ================= Utilitaires ================= */
   const $ = (s, r = document) => r.querySelector(s);
-  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const { esc, toast, modal, confirmBox, formModal, compressImage, guideLinks } = UI; // communs avec la carte publique (js/ui.js)
   const uid = () => (window.crypto && crypto.randomUUID)
     ? crypto.randomUUID()
     : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6);
@@ -157,38 +158,6 @@
   const isMobile = () => window.matchMedia('(max-width: 800px)').matches;
   const plural = (n, s, p) => `${n} ${n > 1 ? (p || s + 's') : s}`;
   const fmtPos = (lat, lng) => `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-
-  function toast(msg, kind = '') {
-    const el = document.createElement('div');
-    el.className = 'toast ' + kind;
-    el.textContent = msg;
-    $('#toasts').appendChild(el);
-    setTimeout(() => el.remove(), kind === 'error' ? 5000 : 3000);
-  }
-
-  function modal({ title, html, buttons, hideTitle }) { // hideTitle : titre lu par les lecteurs d'écran, pas affiché
-    return new Promise(resolve => {
-      const m = $('#modal');
-      m.innerHTML = `<div class="modal-card" role="dialog" aria-modal="true"><h3${hideTitle ? ' class="sr-only"' : ''}>${esc(title)}</h3>
-        <div class="modal-body">${html || ''}</div><div class="modal-actions"></div></div>`;
-      const act = m.querySelector('.modal-actions');
-      const done = v => { m.hidden = true; m.innerHTML = ''; resolve(v); };
-      buttons.forEach(b => {
-        const el = document.createElement('button');
-        el.className = 'btn ' + (b.cls || '');
-        el.textContent = b.label;
-        el.onclick = () => done(b.value);
-        act.appendChild(el);
-      });
-      m.onclick = e => { if (e.target === m) done(null); };
-      m.hidden = false;
-      act.lastElementChild?.focus({ preventScroll: true }); // une longue fenêtre s'ouvre en haut
-    });
-  }
-  const confirmBox = (title, text, okLabel = 'Confirmer', danger = false) => modal({
-    title, html: `<p>${text}</p>`,
-    buttons: [{ label: 'Annuler', cls: 'ghost', value: false }, { label: okLabel, cls: danger ? 'danger' : 'primary', value: true }],
-  });
 
   function download(filename, data, mime) {
     const blob = data instanceof Blob ? data : new Blob([data], { type: mime });
@@ -212,25 +181,6 @@
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     return new Blob([bytes], { type: mime });
-  }
-
-  // Réduit la photo (1600 px max, JPEG) pour économiser le stockage.
-  function compressImage(file, max = 1600, quality = 0.82) {
-    return new Promise((resolve, reject) => {
-      const url = URL.createObjectURL(file);
-      const img = new Image();
-      img.onload = () => {
-        URL.revokeObjectURL(url);
-        const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
-        const w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
-        const canvas = document.createElement('canvas');
-        canvas.width = w; canvas.height = h;
-        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-        canvas.toBlob(b => b ? resolve(b) : reject(new Error('Conversion impossible')), 'image/jpeg', quality);
-      };
-      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error(`Format d'image non pris en charge (${file.name})`)); };
-      img.src = url;
-    });
   }
 
   let persistAsked = false;
@@ -653,26 +603,6 @@
     renderArrows();
   }
 
-  // Emplacements des flèches le long d'une ligne [[x, y], …] en pixels, espacées régulièrement.
-  function arrowSpots(pts, gap) {
-    const at = [0];
-    for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-    const len = at[at.length - 1], n = Math.max(1, Math.floor(len / gap)), out = [];
-    if (len < 24) return out;
-    const point = (d, i) => { const r = (d - at[i - 1]) / ((at[i] - at[i - 1]) || 1); return [0, 1].map(k => pts[i - 1][k] + (pts[i][k] - pts[i - 1][k]) * r); };
-    for (let k = 0, i = 1, j = 1; k < n; k++) {
-      // Direction mesurée sur quelques pixels, pour ne pas suivre chaque petit zigzag du GPS.
-      const d = len * (k + .5) / n, a = Math.max(0, d - 8), b = Math.min(len, d + 8);
-      while (at[i] < a) i++;
-      for (j = i; at[j] < b && j < at.length - 1;) j++;
-      let m = i;
-      while (at[m] < d) m++;
-      const p = point(a, i), q = point(b, j), c = point(d, m);
-      out.push({ x: c[0], y: c[1], a: Math.atan2(q[1] - p[1], q[0] - p[0]) });
-    }
-    return out;
-  }
-
   // Flèches des sentiers à sens unique ; pour le sentier ouvert, toujours le sens, le départ et l'arrivée.
   function renderArrows() {
     arrowGroup.clearLayers();
@@ -690,7 +620,7 @@
     list.forEach(t => {
       const pts = t.coords.map(c => { const p = map.project(c, z); return [p.x, p.y]; });
       const color = trailLook(t).color;
-      arrowSpots(pts, 90).forEach(s => {
+      Geo.arrowSpots(pts, 90).forEach(s => {
         if (inView(s.x, s.y)) add([s.x, s.y], `<svg viewBox="-10 -10 20 20" style="transform: rotate(${Math.round(s.a * 180 / Math.PI)}deg)" aria-hidden="true"><path d="M8 0-6 7-2.5 0-6-7Z" fill="${color}"/></svg>`, 20, 'way-arrow');
       });
       if (t !== f?.data) return;
@@ -989,21 +919,6 @@
   const checksTodo = () => [...state.checklists.values()].filter(c => inRegion.checklist(c)).reduce((n, c) =>
     n + checkTargets(c).filter(t => checkStatus(c, t).todo && (t === 'all' || inRegion.trail(state.trails.get(t)))).length, 0);
 
-  // Fenêtre avec champs : les valeurs sont lues au clic sur le bouton principal, avant la fermeture.
-  async function formModal({ title, html, okLabel, read, cancel = 'Annuler' }) {
-    const m = $('#modal');
-    let out = null;
-    const onClick = e => {
-      if (e.target.closest('.modal-actions .primary')) out = read(m);
-    };
-    m.addEventListener('click', onClick, true);
-    const ok = await modal({
-      title, html, buttons: [{ label: cancel, cls: 'ghost', value: false }, { label: okLabel, cls: 'primary', value: true }],
-    });
-    m.removeEventListener('click', onClick, true);
-    return ok ? out : null;
-  }
-
   /* ================= Rendu : points ================= */
   function pointIcon(p, sel) {
     const t = TYPES[p.type] || TYPES.poi;
@@ -1212,7 +1127,7 @@
         const open = [...state.points.values()].filter(p => p.trailId === t.id && isWork(p.type) && p.status !== 'termine').length;
         const closed = trailClosure(t);
         const meta = [...(isLiaison(t) ? ['Liaison'] : []), d.label, TECH_LEVELS[t.tech] && t.tech, Geo.fmtLen(trailLen(t)), ...(t.direction === 'unique' ? ['Sens unique'] : []),
-          practicesOf(t).map(k => PRACTICES[k]).join(', '), !state.region && regionLabel(t.regionId)];
+          practicesOf(t).map(k => PRACTICES[k]).join(', '), !state.region && regionLabel(t.regionId), t.public && !t.private && 'Public'];
         if (open) meta.push(`${open} à faire`);
         return `<button class="item${t.id === selId ? ' sel' : ''}" data-kind="trail" data-id="${esc(t.id)}">
           <span class="swatch" style="--c:${closed ? CLOSED_COLOR : trailLook(t).color}">${ICON.route}</span>
@@ -3409,6 +3324,7 @@
         <div class="field"><label for="f-name">Nom</label>
           <input type="text" id="f-name" data-field="name" value="${esc(t.name)}" placeholder="Ex. : Boucle du lac"></div>
         ${visibilityHTML(f)}
+        ${publicHTML(f)}
         <div class="field"><span class="label">Type</span>${seg('type', TRAIL_TYPES, t.type || 'sentier')}
           ${isLiaison(t) ? '<span class="hint">Tracé en orange et en pointillés sur la carte, quelle que soit la difficulté.</span>' : ''}</div>
         <div class="field"><span class="label">Difficulté (couleur sur la carte)</span>${seg('difficulty', DIFFICULTIES, t.difficulty)}</div>
@@ -3452,6 +3368,20 @@
       </div>`;
   }
 
+  // Interrupteur « Visible sur la carte publique ». Éteint au départ ; la base décide de ce qui est montré (build_public_map).
+  function publicHTML(f) {
+    const t = f.data, can = Team.canPublish();
+    if (!state.linked || !(can || t.public)) return '';
+    const seen = f.id && state.trails.get(f.id)?.public && !t.private;
+    return `<div class="field"><label class="switch-row${t.private ? ' off' : ''}"><span><b>Visible sur la carte publique</b>
+        <small>Nom, tracé, difficulté, distance, dénivelé, pratiques, état, fermetures, et problèmes en cours (catégorie seulement)</small></span>
+        <input type="checkbox" class="switch" role="switch" data-public ${t.public && !t.private ? 'checked' : ''} ${can && !t.private ? '' : 'disabled'}></label>
+      <span class="hint">${t.private ? 'Un sentier privé ne peut pas être montré au public.'
+        : !can ? 'Seul un gestionnaire ou un administrateur peut changer ce réglage.'
+          : 'À activer quand le passage est autorisé par le propriétaire. Les notes, les photos et les noms de l\'équipe restent cachés.'}</span>
+      ${seen ? `<a class="text-btn pub-link" href="carte/#s=${encodeURIComponent(f.id)}" target="_blank" rel="noopener">Voir la carte publique ↗</a>` : ''}</div>`;
+  }
+
   // Choix de la région ou du secteur d'un sentier.
   function regionFieldHTML(current) {
     const tops = topRegions().filter(r => !awayRegion(r.id) || r.id === topRegion(current));
@@ -3477,6 +3407,8 @@
     const f = state.form;
     const t = f.data;
     if (!t.id && !t.regionId && !Team.free() && Team.regions().length) { toast('Choisissez la région de ce sentier.', 'error'); return null; }
+    if (t.private && t.public) t.public = false;
+    if (t.public && !regionById(t.regionId)) { toast('Choisissez la région de ce sentier pour le montrer au public.', 'error'); return null; }
     if (refused('trails', t)) return null;
     const now = Date.now();
     t.practices = practicesOf(t);
@@ -3668,14 +3600,6 @@
   }
 
   // « Me guider » : itinéraire en voiture vers un parking. La position n'est transmise qu'au moment de l'appui.
-  // Plans (Apple) n'a pas d'app sur Android : le bouton n'y est pas proposé.
-  const GUIDES = [
-    { label: 'Google Maps', url: ll => `https://www.google.com/maps/dir/?api=1&destination=${ll}&travelmode=driving` },
-    { label: 'Waze', url: ll => `https://waze.com/ul?ll=${ll}&navigate=yes` },
-    { label: 'Plans', url: ll => `https://maps.apple.com/?daddr=${ll}&dirflg=d`, skip: () => /Android/i.test(navigator.userAgent) },
-  ];
-  const guideLinks = s => GUIDES.filter(g => !g.skip?.()).map(g =>
-    `<a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(g.url(`${Number(s.lat).toFixed(6)},${Number(s.lng).toFixed(6)}`))}">${g.label}</a>`).join('');
   const guideHTML = s => s.kind !== 'parking' ? '' : `
         <div class="guide-box"><b>Me guider</b>
           <div class="guide-links">${guideLinks(s)}</div>
@@ -4071,6 +3995,7 @@
       f.dirty = true;
     }
     if (e.target.dataset.roundItem && f?.kind === 'round') toggleRoundItem(Number(e.target.dataset.roundItem), e.target.checked);
+    if ('public' in e.target.dataset && f?.kind === 'trail') { f.data.public = e.target.checked; f.dirty = true; }
     const pr = e.target.dataset.practice;
     if (pr && f?.kind === 'trail') {
       const set = new Set(practicesOf(f.data));
@@ -4799,6 +4724,8 @@
         'regions': manageRegions,
         'files': showFiles,
         'settings': showSettings,
+        // Une personne sans compte arrivée ici par erreur retrouve ensuite la carte publique à chaque ouverture.
+        'public': () => { if (!Sync.session() && !state.linked && !state.trails.size) localStorage.setItem('vigitrail.mode', 'public'); },
         'manual': () => {}, // lien ordinaire : le guide s'ouvre dans un nouvel onglet
       })[b.dataset.act]?.();
     });
@@ -4884,13 +4811,135 @@
         goRow('push', 'Notifications', pushState())) +
       goGroup('Données et app',
         goRow('storage', 'Stockage et sauvegarde', `Dernière sauvegarde : ${last ? fmtDate(last) : 'jamais'}`) +
+        (state.linked && Team.canPublish() ? goRow('public', 'Carte publique', publicSummary()) : '') +
+        (Team.isAdmin() ? goRow('pause', 'Maintenance', Sync.pause() ? `Envois en pause jusqu'à ${pauseHour(Sync.pause())}` : 'Mettre les envois en pause') : '') +
         goRow('about', 'À propos', `Version ${About.VERSION}`)) +
       `<div class="go-group go-danger">${state.linked ? goRow('wipe', 'Vider cet appareil…', 'Vous déconnecte. Le réseau partagé n\'est pas touché', 'danger') : goRow('wipe', 'Tout effacer…', '', 'danger')}</div>`,
-      { moved: back(showMoved), account: showAccount, users: back(Team.showUsers), invite: back(Team.showInvite), roles: back(Team.showRoles), near: back(showNearSettings), push: back(showPushSettings), storage: back(showStorage), about: back(showAbout), wipe: wipeAll });
+      { moved: back(showMoved), account: showAccount, users: back(Team.showUsers), invite: back(Team.showInvite), roles: back(Team.showRoles), near: back(showNearSettings), push: back(showPushSettings), storage: back(showStorage), public: back(showPublic), pause: back(showPause), about: back(showAbout), wipe: wipeAll });
     $('#theme-row').addEventListener('click', e => {
       const th = e.target.closest('[data-theme]');
       if (th) applyTheme(th.dataset.theme);
     });
+  }
+
+  /* ---------- Carte publique : tous les sentiers d'un coup ---------- */
+  // Sentiers que ce membre peut montrer ou cacher. Un sentier privé ou sans région n'est jamais public.
+  const publishable = () => [...state.trails.values()].filter(t => !t.private && trailRegion(t) && ownTrail(t) && !refusal('trails', t));
+  function publicSummary() {
+    const list = publishable(), n = list.filter(t => t.public).length;
+    return !list.length ? 'Aucun sentier à montrer' : n ? `${plural(n, 'sentier visible', 'sentiers visibles')} sur ${list.length}` : 'Aucun sentier visible';
+  }
+  async function showPublic() {
+    const list = publishable().sort(byName);
+    const lost = [...state.trails.values()].filter(t => !t.private && !trailRegion(t) && !refusal('trails', t)).sort(byName);
+    const on = new Set(list.filter(t => t.public).map(t => t.id)); // choix en cours : rien ne change avant « Enregistrer »
+    const groups = topRegions().map(r => ({ r, list: list.filter(t => topRegion(t.regionId) === r.id) })).filter(g => g.list.length);
+    const sector = t => (t.regionId === topRegion(t.regionId) ? '' : regionById(t.regionId).name);
+    const m = $('#modal');
+    const paint = () => {
+      const count = l => l.filter(t => on.has(t.id)).length;
+      m.querySelector('#pub-count').textContent = `${plural(count(list), 'sentier visible', 'sentiers visibles')} sur ${list.length}`;
+      groups.forEach(({ r, list: l }) => {
+        const box = m.querySelector(`[data-region="${CSS.escape(r.id)}"]`), n = count(l);
+        box.querySelector('summary small').textContent = n === l.length ? `${plural(n, 'sentier')}, ${n > 1 ? 'tous visibles' : 'visible'}` : n ? `${n} sur ${l.length} visible${n > 1 ? 's' : ''}` : `${plural(l.length, 'sentier')}, ${l.length > 1 ? 'tous masqués' : 'masqué'}`;
+        box.querySelector('[data-all]').checked = n === l.length;
+        box.querySelectorAll('[data-trail]').forEach(i => { i.checked = on.has(i.dataset.trail); });
+      });
+    };
+    const onClick = e => {
+      const all = e.target.closest('[data-every]');
+      if (!all) return;
+      list.forEach(t => on[all.dataset.every === 'on' ? 'add' : 'delete'](t.id));
+      paint();
+    };
+    const onChange = e => {
+      const i = e.target;
+      if ('trail' in i.dataset) on[i.checked ? 'add' : 'delete'](i.dataset.trail);
+      else if ('all' in i.dataset) groups.find(g => g.r.id === i.dataset.all).list.forEach(t => on[i.checked ? 'add' : 'delete'](t.id));
+      paint();
+    };
+    const row = (attr, id, name, sub, cls = '') => `<label class="switch-row ${cls}"><span><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><input type="checkbox" class="switch" role="switch" ${attr}="${esc(id)}"></label>`;
+    const shown = modal({
+      title: 'Carte publique',
+      html: `<p>Les sentiers activés sont visibles par tout le monde, sans compte. À activer quand le passage est autorisé par le propriétaire.</p>
+        <div class="pub-every"><b id="pub-count" aria-live="polite"></b><button type="button" class="btn small" data-every="on">Tout activer</button><button type="button" class="btn small" data-every="off">Tout masquer</button></div>
+        ${groups.map(({ r, list: l }) => `<details class="pub-region" data-region="${esc(r.id)}"><summary><span><b>${esc(r.name)}</b><small></small></span></summary>
+          ${row('data-all', r.id, 'Toute la région', '', 'all')}${l.map(t => row('data-trail', t.id, t.name, sector(t))).join('')}</details>`).join('') || '<p class="hint">Aucun sentier partagé à montrer.</p>'}
+        ${lost.length ? `<p class="hint">Sans région, donc jamais visible${lost.length > 1 ? 's' : ''} : ${lost.map(t => `« ${esc(t.name)} »`).join(', ')}. Choisissez d'abord une région dans la fiche.</p>` : ''}
+        <p class="hint">Un nouveau sentier reste masqué tant qu'il n'est pas activé, ici ou dans sa fiche.</p>`,
+      buttons: [{ label: 'Annuler', cls: 'ghost', value: false }, { label: 'Enregistrer', cls: 'primary', value: true }],
+    });
+    const body = m.querySelector('.modal-body');
+    m.querySelector('.modal-card').scrollTop = 0;
+    body.addEventListener('click', onClick);
+    body.addEventListener('change', onChange);
+    paint();
+    if (!(await shown)) return;
+    // Les fiches ont pu changer pendant le choix (synchronisation) : on repart de leur version actuelle.
+    const now = Date.now();
+    const changed = list.map(t => state.trails.get(t.id)).filter(t => t && !t.private && trailRegion(t) && !!t.public !== on.has(t.id) && !refusal('trails', t))
+      .map(t => ({ ...t, public: on.has(t.id), updated: now }));
+    if (!changed.length) return;
+    try {
+      await DB.bulkPut('trails', changed);
+    } catch (err) {
+      toast('Échec de l\'enregistrement : ' + err.message, 'error');
+      return;
+    }
+    changed.forEach(t => state.trails.set(t.id, t));
+    const f = state.form; // fiche ouverte derrière la fenêtre : elle suit, sans perdre ce qui y est écrit
+    if (f?.kind === 'trail' && changed.some(t => t.id === f.id)) {
+      f.data.public = on.has(f.id);
+      const box = $('#panel [data-public]');
+      if (box) box.checked = f.data.public;
+    }
+    renderAll();
+    const shownNow = changed.filter(t => t.public).length, hidden = changed.length - shownNow;
+    toast([shownNow && plural(shownNow, 'sentier rendu visible', 'sentiers rendus visibles'), hidden && plural(hidden, 'sentier masqué', 'sentiers masqués')].filter(Boolean).join(', ')
+      + (navigator.onLine ? '.' : '. Envoi au retour du réseau.'));
+  }
+
+  /* ---------- Maintenance ---------- */
+  // Pause des envois jusqu'à une heure donnée, pour tout le réseau. La base refuse les envois ; elle repart seule à l'heure de fin.
+  const clock = ts => { const d = new Date(ts); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  const pauseHour = p => hhmm(clock(Date.parse(p.until)));
+  async function setPause(until, message) {
+    try {
+      await Sync.rpc('set_pause', { until_: until, message_: message });
+      await Sync.now();
+      toast(until ? `Envois en pause jusqu'à ${pauseHour({ until })}.` : 'Maintenance terminée : les envois reprennent.');
+    } catch (err) {
+      toast(/Réseau indisponible/.test(err.message) ? 'Pas de réseau : la maintenance demande Internet.'
+        : err.code === 404 ? 'La base partagée doit être mise à jour (script Supabase).' : err.message, 'error');
+    }
+  }
+  async function showPause() {
+    const p = Sync.pause();
+    if (p) {
+      const stop = await modal({
+        title: 'Maintenance en cours',
+        html: `<p>Les envois sont en pause jusqu'à <b>${esc(pauseHour(p))}</b>${p.by ? `, par ${p.mine ? 'vous' : esc(p.by)}` : ''}.</p>${p.message ? `<p>« ${esc(p.message)} »</p>` : ''}
+          <p class="hint">Tout reprend tout seul à cette heure. Vous pouvez aussi terminer maintenant.</p>`,
+        buttons: [{ label: 'Fermer', cls: 'ghost', value: false }, { label: 'Terminer maintenant', cls: 'primary', value: true }],
+      });
+      if (stop) await setPause(null, null);
+      return;
+    }
+    const out = await formModal({
+      title: 'Maintenance', okLabel: 'Mettre en pause',
+      html: `<p>Personne ne peut plus envoyer de changement jusqu'à l'heure de fin, sauf vous. Chacun garde son travail sur son appareil : il part tout seul ensuite. La carte publique reste visible.</p>
+        <div class="modal-fields">
+          <div class="field"><label for="p-end">Fin de la maintenance</label><input type="time" id="p-end" value="${clock(Date.now() + 2 * 3600e3)}"></div>
+          <div class="field"><label for="p-msg">Message (facultatif)</label><input type="text" id="p-msg" maxlength="200" placeholder="Ex. : mise à jour de VigiTrail"></div>
+        </div>`,
+      read: m => ({ end: m.querySelector('#p-end').value, message: m.querySelector('#p-msg').value.trim() }),
+    });
+    if (!out) return;
+    if (!out.end) { toast('Choisissez l\'heure de fin.', 'error'); return; }
+    const end = new Date();
+    end.setHours(...out.end.split(':').map(Number), 0, 0);
+    if (end <= new Date()) end.setDate(end.getDate() + 1); // une heure déjà passée : c'est demain
+    await setPause(end.toISOString(), out.message);
   }
 
   /* ================= Thème ================= */
@@ -5483,6 +5532,7 @@
       offline: ['Hors ligne', wait || 'rien à envoyer', when].filter(Boolean).join(' · '),
       auth: st.message,
       blocked: st.message,
+      paused: ['Maintenance : envois en pause', wait, when].filter(Boolean).join(' · '),
       error: ['Échec de la synchronisation', st.message, wait].filter(Boolean).join(' · '),
     })[st.state];
   }
@@ -5517,6 +5567,7 @@
     const st = Sync.status();
     if (st.state === 'ok' || st.state === 'busy') toast('Tout est synchronisé');
     else if (st.state === 'blocked') toast(st.message, 'error');
+    else if (st.state === 'paused') toast(`Maintenance en cours${st.pending ? ` : ${plural(st.pending, 'changement')} en attente, envoi à la fin.` : ' : vos changements partiront à la fin.'}`);
     else if (st.state === 'offline') toast(st.pending ? `Pas de réseau : ${plural(st.pending, 'changement')} en attente, envoi au retour du réseau.` : 'Pas de réseau. Réessayez plus tard.', 'error');
     else if (st.state !== 'off') toast('Synchronisation incomplète : ' + (st.message || 'réessayez plus tard.'), 'error');
   }
@@ -5794,7 +5845,7 @@
     state.linked = await Sync.linked();
     $('#btn-sync').addEventListener('click', showAccount);
     $('#btn-sync-now').addEventListener('click', syncNow);
-    await Sync.start({ onChange: remoteChange, onStatus: renderSync, onHeld: n => toast(`Trop de suppressions en une heure : ${plural(n, 'fiche')} ${n > 1 ? 'gardées et remises' : 'gardée et remise'} en place. Réessayez plus tard.`, 'error'), onDenied: showDenied, onAccess: applyAccess });
+    await Sync.start({ onChange: remoteChange, onStatus: renderSync, onHeld: n => toast(`Trop de suppressions en une heure : ${plural(n, 'fiche')} ${n > 1 ? 'gardées et remises' : 'gardée et remise'} en place. Réessayez plus tard.`, 'error'), onDenied: showDenied, onAccess: applyAccess, onPause: News.pause });
     // Première ouverture : on propose la connexion une seule fois.
     window.addEventListener('hashchange', onInvite);
     if (await onInvite()) return;
@@ -5880,7 +5931,7 @@
   async function init() {
     // Sur un réseau lent, l'ancienne page peut être servie avec le nouveau script : on recharge une seule fois.
     // À chaque version, tester ici l'élément le plus récent d'index.html.
-    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || typeof Car === 'undefined' || typeof Annot === 'undefined' || !DB.patch || typeof Track === 'undefined' || !$('#btn-record') || typeof About === 'undefined' || typeof News === 'undefined' || !$('#newsbar') || !$('#btn-about') || typeof Near === 'undefined' || !$('#nearbar') || !$('#donebar') || !$('#btn-region') || !Geo.inPolygon || !Geo.styleOnly || typeof Push === 'undefined' || !Sync.rpc || typeof Team === 'undefined' || !Sync.account || !DB.retryDenied) {
+    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || typeof Car === 'undefined' || typeof Annot === 'undefined' || !DB.patch || typeof Track === 'undefined' || !$('#btn-record') || typeof About === 'undefined' || typeof UI === 'undefined' || !Geo.arrowSpots || typeof News === 'undefined' || !News.pause || !Sync.pause || !$('#newsbar') || !$('#btn-about') || typeof Near === 'undefined' || !$('#nearbar') || !$('#donebar') || !$('#btn-region') || !Geo.inPolygon || !Geo.styleOnly || typeof Push === 'undefined' || !Sync.rpc || typeof Team === 'undefined' || !Sync.account || !DB.retryDenied) {
       if (!sessionStorage.getItem('jalon.reload')) { sessionStorage.setItem('jalon.reload', '1'); location.reload(); return; }
       toast('Mise à jour incomplète : rechargez la page avec un meilleur réseau.', 'error');
       return;

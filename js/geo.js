@@ -218,5 +218,25 @@ const Geo = (() => {
     return out.join('\n');
   }
 
-  return { dist, length, area, fmtArea, fmtLen, distToLine, nearestOnLine, inPolygon, centroid, simplify, parseGPX, parseKML, buildGPX, round6, styleOnly };
+  // Emplacements des flèches le long d'une ligne [[x, y], …] en pixels, espacées régulièrement.
+  function arrowSpots(pts, gap) {
+    const at = [0];
+    for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const len = at[at.length - 1], n = Math.max(1, Math.floor(len / gap)), out = [];
+    if (len < 24) return out;
+    const point = (d, i) => { const r = (d - at[i - 1]) / ((at[i] - at[i - 1]) || 1); return [0, 1].map(k => pts[i - 1][k] + (pts[i][k] - pts[i - 1][k]) * r); };
+    for (let k = 0, i = 1, j = 1; k < n; k++) {
+      // Direction mesurée sur quelques pixels, pour ne pas suivre chaque petit zigzag du GPS.
+      const d = len * (k + .5) / n, a = Math.max(0, d - 8), b = Math.min(len, d + 8);
+      while (at[i] < a) i++;
+      for (j = i; at[j] < b && j < at.length - 1;) j++;
+      let m = i;
+      while (at[m] < d) m++;
+      const p = point(a, i), q = point(b, j), c = point(d, m);
+      out.push({ x: c[0], y: c[1], a: Math.atan2(q[1] - p[1], q[0] - p[0]) });
+    }
+    return out;
+  }
+
+  return { arrowSpots, dist, length, area, fmtArea, fmtLen, distToLine, nearestOnLine, inPolygon, centroid, simplify, parseGPX, parseKML, buildGPX, round6, styleOnly };
 })();

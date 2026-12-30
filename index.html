@@ -11,6 +11,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="VigiTrail">
   <title>VigiTrail — gestion de sentiers</title>
+  <script src="js/entree.js"></script>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="64x64" href="icons/favicon-64.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -51,6 +52,7 @@
     <button data-act="regions" data-need="secteurs fermetures">Régions et secteurs</button>
     <button data-act="files" data-need="import export">Importer / exporter</button>
     <button data-act="settings">Réglages</button>
+    <a class="menu-link" data-act="public" href="carte/">Carte publique</a>
     <a class="menu-link" data-act="manual" href="manuel/" target="_blank" rel="noopener">Guide de l'utilisateur <span aria-hidden="true">↗</span></a>
   </div>
   <input type="file" id="file-import" accept=".json,.gpx,.kml,application/json,application/gpx+xml,application/vnd.google-earth.kml+xml" hidden>
@@ -191,6 +193,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
           integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="js/ui.js"></script>
   <script src="js/clean.js"></script>
   <script src="js/db.js"></script>
   <script src="js/sync.js"></script>

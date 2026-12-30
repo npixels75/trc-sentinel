@@ -38,6 +38,7 @@ const Clean = (() => {
       only(o, isCode, ['type', 'activity', 'direction', 'tech', 'phys', 'regionId']);
       list(o, isCode, ['practices']);
       text(o, ['notes']);
+      if (o.public !== undefined && typeof o.public !== 'boolean') delete o.public;
       const p = o.profile;
       if (p !== undefined && !(isObj(p) && isCode(p.k) && Array.isArray(p.e) && p.e.every(Number.isFinite) && ['lo', 'hi', 'up', 'down'].every(k => p[k] === undefined || Number.isFinite(p[k])))) delete o.profile; // recalculé
       return true;

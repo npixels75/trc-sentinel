@@ -387,6 +387,8 @@ const Team = (() => {
   return {
     ROLES, can, edit, remove, regions, isAdmin, manages, settingsRows, showUsers, showInvite, showRoles, openInvitation,
     free, access: () => access,
+    // Montrer un sentier au public : gestionnaires et administrateurs (même règle dans private.check_change).
+    canPublish: () => ['admin', 'gestionnaire'].includes(access?.role) && can('sentiers'),
     // Rôle et régions, en une ligne, pour la fenêtre du compte.
     describe: () => (!access || access.suspended ? '' : `${ROLES[access.role]} · ${where({ role: access.role, regions: regions() })}`),
     set(value) { access = value || null; if (!manages()) last = null; },

@@ -253,6 +253,7 @@ begin
     returning r.deleted
   )
   select count(*) filter (where not b.deleted), count(*) filter (where b.deleted) from back b;
+  perform private.refresh_public_map();
   alter table public.records enable trigger queue_push;
 end $$;
 
@@ -269,8 +270,20 @@ begin
   update public.records r set data = h.data, deleted = h.deleted,
     updated = greatest((extract(epoch from clock_timestamp()) * 1000)::bigint, r.updated + 1)
   where r.store = store_ and r.id = id_;
+  perform private.refresh_public_map();
   return 'Version du ' || to_char(h.at at time zone 'Europe/Brussels', 'DD/MM/YYYY HH24:MI:SS') || ' annulée';
 end $$;
+
+-- Pause des envois en cours, une seule à la fois (voir set_pause plus bas).
+create table if not exists private.pause (
+  one     boolean primary key default true check (one),
+  until   timestamptz not null,
+  message text not null default '',
+  by      uuid references auth.users (id) on delete cascade,
+  by_name text
+);
+alter table private.pause enable row level security;
+revoke all on private.pause from public, anon, authenticated;
 
 -- ---------- Régions et droits sur une fiche ----------
 -- Tracé de chaque sentier, prêt pour un calcul de distance rapide. k corrige la largeur d'un degré de longitude.
@@ -486,6 +499,10 @@ begin
   if full_edit then
     ok := private.in_scope(private.regions_of(st, rid, inc, w.user_id), w.regions, author);
     full_edit := ok;
+    -- Montrer un sentier au public : gestionnaires et administrateurs seulement, quels que soient les droits donnés aux autres.
+    if st = 'trails' and w.role <> 'gestionnaire' then
+      data := (inc - 'public') || case when cur.data ? 'public' then jsonb_build_object('public', cur.data -> 'public') else '{}'::jsonb end;
+    end if;
     return;
   end if;
   if fresh or cur.deleted or cardinality(keys) = 0 then return; end if;
@@ -519,9 +536,16 @@ declare
   minor     boolean;
   used_main  integer;
   used_minor integer;
+  paused     timestamptz;
 begin
   if not private.is_member() then
     raise exception 'Accès réservé aux membres' using errcode = '42501';
+  end if;
+  -- Pause des envois (maintenance) : réponse 503. L'app garde les changements et les renvoie après l'heure de fin.
+  select p.until into paused from private.pause p where p.until > now() and p.by is distinct from auth.uid();
+  if found then
+    raise exception using errcode = 'PT503',
+      message = 'Maintenance en cours jusqu''à ' || to_char(paused at time zone 'Europe/Brussels', 'HH24"h"MI') || ' : vos changements partiront ensuite';
   end if;
   perform pg_advisory_xact_lock(727274);
   select * into w from public.members m where m.user_id = auth.uid();
@@ -577,6 +601,7 @@ begin
     end if;
     return next;
   end loop;
+  perform private.refresh_public_map();
 end $$;
 
 -- Réception de tout ce qui a changé après la révision donnée.
@@ -638,7 +663,9 @@ language sql stable security definer set search_path = ''
 as $$
   select case when m.suspended is not null then jsonb_build_object('suspended', true)
     else jsonb_build_object('role', m.role, 'name', m.name, 'regions', to_jsonb(m.regions),
-      'rights', case when m.role = 'admin' then '[]'::jsonb else coalesce((select to_jsonb(r.rights) from private.roles r where r.role = m.role), '[]') end) end
+      'rights', case when m.role = 'admin' then '[]'::jsonb else coalesce((select to_jsonb(r.rights) from private.roles r where r.role = m.role), '[]') end)
+      || coalesce((select jsonb_build_object('pause', jsonb_build_object('until', p.until, 'message', p.message, 'by', p.by_name, 'mine', p.by is not distinct from m.user_id))
+                   from private.pause p where p.until > now()), '{}') end
   from public.members m where m.user_id = auth.uid()
 $$;
 
@@ -1093,9 +1120,193 @@ grant select, delete on public.push_subs to service_role;
 grant usage on schema public to service_role;
 grant select on public.members, public.records to service_role;
 
+-- ---------- Carte publique ----------
+-- Ce que tout le monde peut voir sans compte (page « carte/ »). Un sentier n'y est que si un gestionnaire ou un
+-- administrateur l'a rendu visible (data.public), s'il n'est ni privé ni supprimé, et s'il est rangé dans une région.
+-- Le contenu est préparé d'avance, une fois par envoi : une visite ne lit qu'une seule ligne.
+-- La liste ci-dessous est écrite champ par champ. Ne jamais y mettre une fiche entière : notes, photos, titres,
+-- contacts, noms de l'équipe et fiches privées n'y figurent pas.
+create table if not exists private.public_map (
+  one   boolean primary key default true check (one),
+  data  jsonb,
+  v     text,                              -- empreinte du contenu : l'app ne retélécharge que s'il a changé
+  dirty boolean not null default true,     -- une fiche a changé depuis la dernière préparation
+  at    timestamptz not null default now()
+);
+insert into private.public_map (one) values (true) on conflict do nothing;
+alter table private.public_map enable row level security;
+revoke all on private.public_map from public, anon, authenticated;
+
+-- Un tracé en [latitude, longitude], sans rien d'autre (une altitude ou une heure d'un ancien import serait retirée).
+create or replace function private.plain_path(c jsonb) returns jsonb
+language sql immutable set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_array(x.p -> 0, x.p -> 1) order by x.n), '[]')
+  from jsonb_array_elements(case when jsonb_typeof(c) = 'array' then c else '[]' end) with ordinality x (p, n)
+  where jsonb_typeof(x.p -> 0) = 'number' and jsonb_typeof(x.p -> 1) = 'number'
+$$;
+-- Un code court de l'app, ou rien : jamais un texte libre.
+create or replace function private.plain_code(v text) returns text
+language sql immutable set search_path = ''
+as $$ select case when v ~ '^[A-Za-z0-9_]{1,20}$' then v end $$;
+-- Une liste d'identifiants, vide si la valeur n'en est pas une.
+create or replace function private.ids(v jsonb) returns text[]
+language sql immutable set search_path = ''
+as $$ select coalesce(array_agg(x), '{}') from jsonb_array_elements_text(case when jsonb_typeof(v) = 'array' then v else '[]' end) x $$;
+
+create or replace function private.build_public_map() returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+  with t as materialized (
+    select r.id, r.data, r.data ->> 'regionId' as region, private.top_region(r.data ->> 'regionId') as top, private.plain_path(r.data -> 'coords') as line
+    from public.records r
+    where r.store = 'trails' and not r.deleted and not r.private and r.data -> 'public' = 'true'::jsonb and coalesce(r.data ->> 'private', '') <> 'true'
+  ), trail as materialized (
+    select t.*, b.* from t cross join lateral (
+      select min((c -> 0)::double precision) as s, max((c -> 0)::double precision) as n, min((c -> 1)::double precision) as w, max((c -> 1)::double precision) as e
+      from jsonb_array_elements(t.line) c) b
+    where t.top is not null and jsonb_array_length(t.line) >= 2
+  ), region as materialized (
+    select r.id, r.data from public.records r
+    where r.store = 'regions' and not r.deleted and r.id in (select region from trail union select top from trail)
+  ), closure as materialized (
+    select c.data, z.line as zone,
+      (select coalesce(jsonb_agg(trail.id order by trail.id), '[]') from trail where trail.id = any (private.ids(c.data -> 'trailIds'))) as trails,
+      (select coalesce(jsonb_agg(region.id order by region.id), '[]') from region where region.id = any (private.ids(c.data -> 'regionIds'))) as regions
+    from public.records c
+    left join lateral (
+      select private.plain_path(s.data -> 'coords') as line from public.records s
+      where s.store = 'shapes' and s.id = c.data ->> 'zoneId' and not s.deleted and not s.private and s.data ->> 'kind' = 'zone'
+        -- la zone touche la zone d'un sentier public
+        and exists (select 1 from trail, lateral (
+          select min((p -> 0)::double precision) as s, max((p -> 0)::double precision) as n, min((p -> 1)::double precision) as w, max((p -> 1)::double precision) as e
+          from jsonb_array_elements(private.plain_path(s.data -> 'coords')) p) b
+          where b.s <= trail.n and b.n >= trail.s and b.w <= trail.e and b.e >= trail.w)
+    ) z on true
+    where c.store = 'closures' and not c.deleted and not c.private and c.data ->> 'from' ~ '^\d{4}-\d\d-\d\d$'
+      -- les fermetures terminées ne sont plus montrées
+      and coalesce(nullif(c.data ->> 'to', ''), c.data ->> 'from') >= ((now() at time zone 'Europe/Brussels')::date - 1)::text
+  )
+  select jsonb_build_object(
+    'trails', (select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+        'id', id, 'name', left(data ->> 'name', 120), 'coords', line, 'regionId', region,
+        'difficulty', private.plain_code(data ->> 'difficulty'), 'type', private.plain_code(data ->> 'type'),
+        'status', private.plain_code(data ->> 'status'), 'direction', private.plain_code(data ->> 'direction'),
+        'tech', private.plain_code(data ->> 'tech'), 'phys', private.plain_code(data ->> 'phys'),
+        'practices', (select jsonb_agg(x) from unnest(private.ids(data -> 'practices')) x where private.plain_code(x) is not null),
+        'profile', case when jsonb_typeof(data -> 'profile' -> 'e') = 'array' then jsonb_build_object('k', data -> 'profile' -> 'k', 'e', data -> 'profile' -> 'e',
+          'lo', data -> 'profile' -> 'lo', 'hi', data -> 'profile' -> 'hi', 'up', data -> 'profile' -> 'up', 'down', data -> 'profile' -> 'down') end
+      )) order by id), '[]') from trail),
+    'regions', (select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+        'id', id, 'name', left(data ->> 'name', 120), 'parentId', nullif(data ->> 'parentId', ''),
+        -- le contour n'est donné que pour un lieu fermé en entier
+        'outline', case when exists (select 1 from closure where closure.regions ? region.id or closure.regions ? (region.data ->> 'parentId')) then private.plain_path(data -> 'outline') end
+      )) order by id), '[]') from region),
+    'closures', (select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+        'from', data ->> 'from', 'to', case when data ->> 'to' ~ '^\d{4}-\d\d-\d\d$' then data ->> 'to' end,
+        'fromTime', case when data ->> 'fromTime' ~ '^\d\d:\d\d$' then data ->> 'fromTime' end,
+        'toTime', case when data ->> 'toTime' ~ '^\d\d:\d\d$' then data ->> 'toTime' end,
+        'reason', private.plain_code(data ->> 'reason'), 'trails', trails, 'regions', regions, 'zone', zone
+      )) order by data ->> 'from', trails::text, regions::text, zone::text), '[]') from closure
+      where jsonb_array_length(trails) > 0 or jsonb_array_length(regions) > 0 or zone is not null),
+    -- Problèmes encore ouverts sur un sentier public : la catégorie et l'endroit, rien d'autre.
+    'problems', (select coalesce(jsonb_agg(jsonb_build_object('trailId', p.data ->> 'trailId', 'lat', p.data -> 'lat', 'lng', p.data -> 'lng',
+        'category', case when p.data ->> 'category' in ('Arbre tombé', 'Érosion', 'Eau / drainage', 'Boue', 'Balisage / panneau', 'Passerelle / structure', 'Végétation', 'Déchets')
+          then p.data ->> 'category' else 'Autre' end) order by p.id), '[]')
+      from public.records p
+      where p.store = 'points' and not p.deleted and not p.private and p.data ->> 'type' = 'probleme' and coalesce(p.data ->> 'status', '') <> 'termine'
+        and p.data ->> 'trailId' in (select id from trail) and jsonb_typeof(p.data -> 'lat') = 'number' and jsonb_typeof(p.data -> 'lng') = 'number'),
+    -- Parkings liés à un sentier public, ou à moins de 2 km de l'un d'eux.
+    'parkings', (select coalesce(jsonb_agg(jsonb_build_object('name', left(coalesce(k.data ->> 'name', ''), 120), 'lat', k.data -> 'lat', 'lng', k.data -> 'lng') order by k.id), '[]')
+      from public.records k
+      where k.store = 'structures' and not k.deleted and not k.private and k.data ->> 'kind' = 'parking'
+        and case when jsonb_typeof(k.data -> 'lat') = 'number' and jsonb_typeof(k.data -> 'lng') = 'number' then
+          k.data ->> 'trailId' in (select id from trail)
+          or exists (select 1 from private.trail_geo g where g.id in (select id from trail)
+            and (point((k.data -> 'lng')::double precision * g.k, (k.data -> 'lat')::double precision) <-> g.line) * 111194.93 < 2000)
+        else false end)
+  )
+$$;
+
+-- Une fiche a changé : la carte publique est à refaire. Elle l'est à la fin de l'envoi, une seule fois.
+create or replace function private.mark_public_map() returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  update private.public_map set dirty = true where not dirty;
+  return null;
+end $$;
+drop trigger if exists mark_public_map on public.records;
+create trigger mark_public_map after insert or update on public.records
+for each row when (new.store in ('trails', 'closures', 'regions', 'structures', 'points', 'shapes')) execute function private.mark_public_map();
+drop trigger if exists mark_public_map_del on public.records;
+create trigger mark_public_map_del after delete on public.records
+for each row execute function private.mark_public_map();
+
+create or replace function private.refresh_public_map() returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  d jsonb;
+begin
+  if not exists (select 1 from private.public_map where dirty) then return; end if;
+  d := private.build_public_map();
+  update private.public_map set data = d, v = md5(d::text), dirty = false, at = now();
+exception when others then -- jamais d'envoi de l'équipe bloqué par la carte publique : elle reste marquée à refaire
+  raise warning 'Carte publique non préparée : %', sqlerrm;
+end $$;
+
+-- Lue sans compte par la page publique. known : empreinte déjà connue, pour ne renvoyer le contenu que s'il a changé.
+-- Si la dernière préparation n'est plus à jour (changement fait dans SQL Editor), le contenu est refait à la volée :
+-- un sentier retiré du public n'y reste jamais.
+create or replace function public.public_map(known text default null) returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  h text;
+  d jsonb;
+begin
+  select v into h from private.public_map where not dirty;
+  if h is null then
+    d := private.build_public_map();
+    h := md5(d::text);
+  end if;
+  if known = h then return jsonb_build_object('v', h, 'same', true); end if;
+  if d is null then select data into d from private.public_map; end if;
+  return jsonb_build_object('v', h, 'map', d);
+end $$;
+revoke all on function private.plain_path(jsonb), private.plain_code(text), private.ids(jsonb), private.build_public_map(),
+  private.mark_public_map(), private.refresh_public_map() from public, anon, authenticated;
+revoke all on function public.public_map(text) from public;
+grant execute on function public.public_map(text) to anon, authenticated;
+select private.refresh_public_map();
+
+-- ---------- Pause des envois ----------
+-- Pendant une maintenance, un administrateur met les envois en pause jusqu'à une heure donnée (Réglages › Maintenance).
+-- Les autres continuent de lire et de travailler : leurs changements restent sur leur appareil et partent ensuite.
+-- L'administrateur qui a lancé la pause n'est pas arrêté : il peut faire ses essais. Rien à faire à la fin : l'heure suffit.
+create or replace function public.set_pause(until_ timestamptz default null, message_ text default null) returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+begin
+  if not private.is_admin(auth.uid()) then
+    raise exception 'Réservé aux administrateurs' using errcode = '42501';
+  end if;
+  if until_ is not null and (until_ <= now() or until_ > now() + interval '24 hours') then
+    raise exception 'La fin doit être dans les 24 heures.';
+  end if;
+  delete from private.pause;
+  if until_ is not null then
+    insert into private.pause (until, message, by, by_name)
+    values (until_, left(coalesce(message_, ''), 200), auth.uid(), (select name from public.members where user_id = auth.uid()));
+  end if;
+end $$;
+revoke all on function public.set_pause(timestamptz, text) from public, anon;
+grant execute on function public.set_pause(timestamptz, text) to authenticated;
+
 -- ---------- Réveil ----------
 -- Appelée chaque jour par GitHub (.github/workflows/reveil-base.yml) pour éviter la mise en pause.
--- Seule fonction ouverte sans compte : elle répond « true » et ne touche à aucune donnée.
+-- Ouverte sans compte, comme public_map : elle répond « true » et ne touche à aucune donnée.
 create or replace function public.ping() returns boolean
 language sql stable set search_path = ''
 as $$ select true $$;
@@ -1104,6 +1315,7 @@ grant execute on function public.ping() to anon, authenticated;
 
 commit;
 
--- Contrôle : affiche les membres et leur rôle, et « true » si l'historique est en service.
-select name, role, created, exists (select 1 from pg_trigger where tgname = 'keep_history' and tgenabled = 'O') as historique_actif
+-- Contrôle : affiche les membres et leur rôle, « true » si l'historique est en service, et « true » si la carte publique est prête.
+select name, role, created, exists (select 1 from pg_trigger where tgname = 'keep_history' and tgenabled = 'O') as historique_actif,
+  (select not dirty from private.public_map) as carte_publique_prete
 from public.members order by created;

@@ -1037,6 +1037,7 @@ button.rs-row.on { box-shadow: inset 0 0 0 2px var(--brand); }
 /* ---------- Équipe et droits ---------- */
 .no-need { display: none !important; }
 .sync-btn.blocked::after { background: var(--danger); }
+.sync-btn.paused::after { background: #d97706; }
 .lock-note { margin: 0; padding: 10px 12px; border-radius: 14px; background: var(--soft); color: var(--muted); font-size: 13px; line-height: 1.4; }
 .lock-note.warn { background: #fff0d4; color: #7a4505; }
 .panel :is(input, select, textarea):disabled { opacity: 1; color: var(--ink); -webkit-text-fill-color: var(--ink); background: var(--soft); border-color: transparent; }
@@ -1118,3 +1119,35 @@ button.rs-row.on { box-shadow: inset 0 0 0 2px var(--brand); }
   .car-btn { position: absolute; top: 0; right: 68px; } /* sinon sous la barre d'outils */
 }
 @media print { .carcard, .car-btn { display: none; } }
+
+/* ---------- Carte publique : interrupteur de la fiche d'un sentier ---------- */
+.field > .switch-row { display: flex; align-items: center; gap: 14px; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; cursor: pointer; color: var(--ink); font-size: 15px; }
+.switch-row > span { flex: 1; min-width: 0; }
+.switch-row b { display: block; font-weight: 650; }
+.switch-row small { display: block; margin-top: 2px; color: #56635a; font-size: 12.8px; font-weight: 400; line-height: 1.35; }
+.switch-row.off { cursor: default; }
+.switch { appearance: none; -webkit-appearance: none; flex: none; width: 50px; height: 30px; margin: 0; border-radius: 99px; background: #aab7aa; position: relative; cursor: inherit; transition: background .15s; }
+.switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform .15s; }
+.switch:focus { background: #aab7aa; box-shadow: none; } /* sinon le style des champs de texte le blanchit */
+.switch:checked { background: var(--brand); }
+.switch:checked::after { transform: translateX(20px); }
+.switch:disabled { opacity: .5; }
+.switch:focus-visible { outline: 3px solid var(--brand-2); outline-offset: 2px; }
+.pub-link { align-self: flex-start; min-height: 40px; display: inline-flex; align-items: center; }
+/* Réglages › Carte publique : la liste des sentiers par région */
+.pub-every { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 10px; }
+.pub-every b { flex: 1 1 100%; font-weight: 650; }
+.pub-every .btn { flex: 1; min-height: 44px; }
+.pub-region { margin-top: 8px; background: var(--soft); border-radius: 16px; overflow: hidden; }
+.pub-region summary { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 9px 14px; cursor: pointer; list-style: none; }
+.pub-region summary::-webkit-details-marker { display: none; }
+.pub-region summary::after { content: '›'; font-size: 20px; color: var(--muted); transition: transform .15s; }
+.pub-region[open] summary::after { transform: rotate(90deg); }
+.pub-region summary span { flex: 1; min-width: 0; }
+.pub-region summary b { display: block; font-weight: 650; }
+.pub-region summary small { display: block; color: #56635a; font-size: 12.8px; }
+.pub-region summary:focus-visible { outline: 3px solid var(--brand-2); outline-offset: -3px; border-radius: 16px; }
+.pub-region .switch-row { display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 8px 14px; border-top: 1px solid var(--line); cursor: pointer; overflow-wrap: anywhere; }
+.pub-region .switch-row b { font-weight: 500; }
+.pub-region .switch-row.all b { font-weight: 650; }
+@media (prefers-reduced-motion: reduce) { .pub-region summary::after { transition: none; } }
