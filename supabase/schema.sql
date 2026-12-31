@@ -310,7 +310,7 @@ begin
   return 'Version du ' || to_char(h.at at time zone 'Europe/Brussels', 'DD/MM/YYYY HH24:MI:SS') || ' annulée';
 end $$;
 
--- Pause des envois en cours, une seule à la fois (voir set_pause plus bas).
+-- Pause des envois en cours ou prévue, une seule à la fois (voir set_pause plus bas).
 create table if not exists private.pause (
   one     boolean primary key default true check (one),
   until   timestamptz not null,
@@ -318,6 +318,8 @@ create table if not exists private.pause (
   by      uuid references auth.users (id) on delete cascade,
   by_name text
 );
+-- Une pause peut être prévue à l'avance : elle ne compte qu'à partir de cette heure.
+alter table private.pause add column if not exists starts timestamptz not null default now();
 alter table private.pause enable row level security;
 revoke all on private.pause from public, anon, authenticated;
 
@@ -578,10 +580,10 @@ begin
     raise exception 'Accès réservé aux membres' using errcode = '42501';
   end if;
   -- Pause des envois (maintenance) : réponse 503. L'app garde les changements et les renvoie après l'heure de fin.
-  select p.until into paused from private.pause p where p.until > now() and p.by is distinct from auth.uid();
+  select p.until into paused from private.pause p where p.starts <= now() and p.until > now() and p.by is distinct from auth.uid();
   if found then
     raise exception using errcode = 'PT503',
-      message = 'Maintenance en cours jusqu''à ' || to_char(paused at time zone 'Europe/Brussels', 'HH24"h"MI') || ' : vos changements partiront ensuite';
+      message = 'Maintenance en cours jusqu''au ' || to_char(paused at time zone 'Europe/Brussels', 'DD/MM "à" HH24"h"MI') || ' : vos changements partiront ensuite';
   end if;
   perform pg_advisory_xact_lock(727274);
   select * into w from public.members m where m.user_id = auth.uid();
@@ -700,7 +702,9 @@ as $$
   select case when m.suspended is not null then jsonb_build_object('suspended', true)
     else jsonb_build_object('role', m.role, 'name', m.name, 'regions', to_jsonb(m.regions), 'lead', private.is_lead(m.user_id), 'named', m.lead,
       'rights', case when m.role = 'admin' then '[]'::jsonb else coalesce((select to_jsonb(r.rights) from private.roles r where r.role = m.role), '[]') end)
-      || coalesce((select jsonb_build_object('pause', jsonb_build_object('until', p.until, 'message', p.message, 'by', p.by_name, 'mine', p.by is not distinct from m.user_id))
+      -- « planned » tant que la pause n'a pas commencé : une app d'avant la 0.69 arrêterait ses envois en lisant « pause ».
+      || coalesce((select jsonb_build_object(case when p.starts <= now() then 'pause' else 'planned' end,
+                     jsonb_build_object('start', p.starts, 'until', p.until, 'message', p.message, 'by', p.by_name, 'mine', p.by is not distinct from m.user_id))
                    from private.pause p where p.until > now()), '{}') end
   from public.members m where m.user_id = auth.uid()
 $$;
@@ -1341,27 +1345,37 @@ grant execute on function public.public_map(text) to anon, authenticated;
 select private.refresh_public_map();
 
 -- ---------- Pause des envois ----------
--- Pendant une maintenance, le responsable met les envois en pause jusqu'à une heure donnée (Réglages › Maintenance).
+-- Pendant une maintenance, le responsable met les envois en pause jusqu'à une date et une heure données (Réglages › Maintenance).
+-- Sans début, la pause commence tout de suite. Avec un début, elle commence seule à ce moment-là.
 -- Les autres continuent de lire et de travailler : leurs changements restent sur leur appareil et partent ensuite.
 -- La personne qui a lancé la pause n'est pas arrêtée : elle peut faire ses essais. Rien à faire à la fin : l'heure suffit.
-create or replace function public.set_pause(until_ timestamptz default null, message_ text default null) returns void
+drop function if exists public.set_pause(timestamptz, text); -- avant la 0.69 : sans date de début
+create or replace function public.set_pause(until_ timestamptz default null, message_ text default null, start_ timestamptz default null) returns void
 language plpgsql volatile security definer set search_path = ''
 as $$
+declare
+  begins timestamptz := greatest(coalesce(start_, now()), now());
 begin
   if not private.is_lead(auth.uid()) then
     raise exception 'Réservé au super-admin.' using errcode = '42501';
   end if;
-  if until_ is not null and (until_ <= now() or until_ > now() + interval '24 hours') then
-    raise exception 'La fin doit être dans les 24 heures.';
+  if begins > now() + interval '60 days' then
+    raise exception 'Le début doit être dans les 60 jours.';
+  end if;
+  if until_ <= begins then
+    raise exception 'La fin doit être après le début et dans le futur.';
+  end if;
+  if until_ > begins + interval '7 days' then
+    raise exception 'Une maintenance dure 7 jours au plus.';
   end if;
   delete from private.pause;
   if until_ is not null then
-    insert into private.pause (until, message, by, by_name)
-    values (until_, left(coalesce(message_, ''), 200), auth.uid(), (select name from public.members where user_id = auth.uid()));
+    insert into private.pause (starts, until, message, by, by_name)
+    values (begins, until_, left(coalesce(message_, ''), 200), auth.uid(), (select name from public.members where user_id = auth.uid()));
   end if;
 end $$;
-revoke all on function public.set_pause(timestamptz, text) from public, anon;
-grant execute on function public.set_pause(timestamptz, text) to authenticated;
+revoke all on function public.set_pause(timestamptz, text, timestamptz) from public, anon;
+grant execute on function public.set_pause(timestamptz, text, timestamptz) to authenticated;
 
 -- ---------- Réveil ----------
 -- Appelée chaque jour par GitHub (.github/workflows/reveil-base.yml) pour éviter la mise en pause.

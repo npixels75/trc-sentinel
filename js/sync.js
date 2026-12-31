@@ -28,7 +28,8 @@ const Sync = (() => {
   let onAccess = () => {};
   let onPause = () => {};
   let access = null;    // rôle, régions et droits du compte (voir js/team.js)
-  let pause = null;     // maintenance en cours : { until, message, by, mine }
+  let pause = null;     // maintenance en cours ou prévue : { start, until, message, by, mine }
+  const pauseNow = () => (pause && !(Date.parse(pause.start) > Date.now()) && Date.parse(pause.until) > Date.now() ? pause : null);
   let membersAt = 0;    // dernière lecture des noms
   const NAMES_EVERY = 10 * 60000;
   const channel = 'BroadcastChannel' in window ? new BroadcastChannel('vigitrail') : null;
@@ -128,8 +129,8 @@ const Sync = (() => {
   async function loadAccess() {
     let next = await fetchAccess();
     // La pause est mise à part : elle ne change pas les droits.
-    pause = next?.pause || null;
-    if (next) { next = { ...next }; delete next.pause; }
+    pause = next?.pause || next?.planned || null;
+    if (next) { next = { ...next }; delete next.pause; delete next.planned; }
     onPause(pause);
     const changed = JSON.stringify(next) !== JSON.stringify(access);
     access = next;
@@ -345,7 +346,7 @@ const Sync = (() => {
       if (no) { await count(); setStatus({ state: 'blocked', message: no }); return; }
       if (Date.now() - membersAt > NAMES_EVERY) await loadMembers(); // nouveaux inscrits, prénoms changés
       await pull(quiet);
-      const hold = !!pause && !pause.mine; // maintenance : on reçoit, on n'envoie pas
+      const hold = !!pauseNow() && !pause.mine; // maintenance : on reçoit, on n'envoie pas
       if (!hold && await pushRecords()) await pull(quiet);
       if (quiet) await DB.setMeta('sync', { quiet: false });
       await fetchPhotos();
@@ -417,7 +418,8 @@ const Sync = (() => {
     // Vrai si les données de l'appareil viennent d'un autre compte que celui connecté.
     otherAccount: async () => { const { uid } = await DB.meta('sync'); return !!uid && uid !== session()?.uid; },
     status: () => ({ ...status }),
-    pause: () => (pause && Date.parse(pause.until) > Date.now() ? pause : null),
+    pause: pauseNow,
+    planned: () => (pause && Date.parse(pause.start) > Date.now() ? pause : null),
     linked: async () => !!(await DB.meta('sync')).linked,
     // Rattache l'appareil au réseau partagé : toutes ses fiches seront envoyées.
     async link() {

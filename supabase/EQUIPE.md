@@ -53,7 +53,7 @@ Dans **Authentication › Sign In / Providers**, « Allow new users to sign up �
 
 Le super-admin est un administrateur, un seul. Lui seul peut :
 
-- lancer et arrêter la maintenance ;
+- lancer, prévoir et arrêter la maintenance ;
 - nommer, modifier, suspendre ou supprimer un administrateur, et créer son lien de mot de passe ;
 - transmettre ce rôle à un autre administrateur (⋯ › **Réglages › Utilisateurs**, toucher la personne).
 

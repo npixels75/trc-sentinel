@@ -4811,7 +4811,7 @@
       goGroup('Données et app',
         goRow('storage', 'Stockage et sauvegarde', `Dernière sauvegarde : ${last ? fmtDate(last) : 'jamais'}`) +
         (state.linked && Team.canPublish() ? goRow('public', 'Carte publique', publicSummary()) : '') +
-        (Team.isLead() ? goRow('pause', 'Maintenance', Sync.pause() ? `Envois en pause jusqu'à ${pauseHour(Sync.pause())}` : 'Mettre les envois en pause') : '') +
+        (Team.isLead() ? goRow('pause', 'Maintenance', pauseRow()) : '') +
         goRow('about', 'À propos', `Version ${About.VERSION}`)) +
       `<div class="go-group go-danger">${state.linked ? goRow('wipe', 'Vider cet appareil…', 'Vous déconnecte. Le réseau partagé n\'est pas touché', 'danger') : goRow('wipe', 'Tout effacer…', '', 'danger')}</div>`,
       { moved: back(showMoved), account: showAccount, users: back(Team.showUsers), invite: back(Team.showInvite), roles: back(Team.showRoles), near: back(showNearSettings), push: back(showPushSettings), storage: back(showStorage), public: back(showPublic), pause: back(showPause), about: back(showAbout), wipe: wipeAll });
@@ -4899,46 +4899,84 @@
   }
 
   /* ---------- Maintenance ---------- */
-  // Pause des envois jusqu'à une heure donnée, pour tout le réseau. La base refuse les envois ; elle repart seule à l'heure de fin.
-  const clock = ts => { const d = new Date(ts); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-  const pauseHour = p => hhmm(clock(Date.parse(p.until)));
-  async function setPause(until, message) {
+  // Pause des envois pour tout le réseau, tout de suite ou à une date prévue. La base refuse les envois ; tout repart seul à la fin.
+  const pauseSpan = p => News.span(Date.parse(p.start), Date.parse(p.until));
+  const pauseRow = () => {
+    const p = Sync.pause(), next = Sync.planned();
+    return p ? `Envois en pause ${News.until(Date.parse(p.until))}` : next ? `Prévue ${pauseSpan(next)}` : 'Mettre les envois en pause, maintenant ou plus tard';
+  };
+  async function setPause(args, done) {
     try {
-      await Sync.rpc('set_pause', { until_: until, message_: message });
+      await Sync.rpc('set_pause', args);
       await Sync.now();
-      toast(until ? `Envois en pause jusqu'à ${pauseHour({ until })}.` : 'Maintenance terminée : les envois reprennent.');
+      toast(done);
     } catch (err) {
       toast(/Réseau indisponible/.test(err.message) ? 'Pas de réseau : la maintenance demande Internet.'
         : err.code === 404 ? 'La base partagée doit être mise à jour (script Supabase).' : err.message, 'error');
     }
   }
+  const endPause = done => setPause({ until_: null, message_: null }, done);
+  // Dates et heures du formulaire : { args } pour la base, ou { error } à corriger.
+  function readPause(v, now = Date.now()) {
+    if (!v.from !== !v.fromTime) return { error: 'Début : indiquez la date et l\'heure, ou laissez les deux vides.' };
+    if (!v.to || !v.toTime) return { error: 'Choisissez la date et l\'heure de fin.' };
+    const start = v.from ? new Date(`${v.from}T${v.fromTime}`).getTime() : 0, end = new Date(`${v.to}T${v.toTime}`).getTime();
+    const begins = Math.max(start, now);
+    if (end <= begins) return { error: start > now ? 'La fin doit suivre le début.' : 'Cette heure de fin est déjà passée.' };
+    if (begins > now + 60 * 864e5) return { error: 'Le début doit être dans les 60 jours.' };
+    if (end > begins + 7 * 864e5) return { error: 'Une maintenance dure 7 jours au plus.' };
+    const until = new Date(end).toISOString(), later = start > now;
+    return { args: { until_: until, message_: v.message, ...(later && { start_: new Date(start).toISOString() }) }, done: later ? `Maintenance prévue ${News.span(start, end)}.` : `Envois en pause ${News.until(end)}.` };
+  }
+  async function editPause(p) {
+    const day = ts => new Date(ts).toLocaleDateString('sv-SE'), time = ts => new Date(ts).toTimeString().slice(0, 5); // AAAA-MM-JJ et HH:MM, heure locale
+    const end = p ? Date.parse(p.until) : Date.now() + 2 * 3600e3;
+    let v = { from: p ? day(Date.parse(p.start)) : '', fromTime: p ? time(Date.parse(p.start)) : '', to: day(end), toTime: time(end), message: p?.message || '' };
+    for (let wrong = ''; ;) {
+      const shown = formModal({
+        title: 'Maintenance', okLabel: 'Valider',
+        html: `<p>Pendant la maintenance, personne ne peut envoyer de changement, sauf vous. Chacun garde son travail sur son appareil : il part tout seul ensuite. La carte publique reste visible.</p>
+          <div class="modal-fields">
+            <div class="field"><div class="two-cols"><div><label for="p-from">Début, le</label><input type="date" id="p-from" value="${esc(v.from)}" min="${day(Date.now())}"></div>
+              <div><label for="p-fromt">à</label><input type="time" id="p-fromt" value="${esc(v.fromTime)}"></div></div>
+              <span class="hint">Laissez vide pour commencer tout de suite. Sinon, un bandeau prévient l'équipe dès maintenant.</span></div>
+            <div class="field"><div class="two-cols"><div><label for="p-to">Fin, le</label><input type="date" id="p-to" value="${esc(v.to)}" min="${day(Date.now())}"></div>
+              <div><label for="p-tot">à</label><input type="time" id="p-tot" value="${esc(v.toTime)}"></div></div></div>
+            <div class="field"><label for="p-msg">Message (facultatif)</label><input type="text" id="p-msg" maxlength="200" value="${esc(v.message)}" placeholder="Ex. : mise à jour de VigiTrail"></div>
+          </div>${wrong && `<p class="late-txt" role="alert">${esc(wrong)}</p>`}`,
+        read: m => { const get = id => m.querySelector(id).value; return { from: get('#p-from'), fromTime: get('#p-fromt'), to: get('#p-to'), toTime: get('#p-tot'), message: get('#p-msg').trim() }; },
+      });
+      const from = $('#p-from'), to = $('#p-to');
+      from.addEventListener('change', () => { if (to.value < from.value) to.value = from.value; });
+      const out = await shown;
+      if (!out) return;
+      v = out;
+      const r = readPause(v);
+      if (!r.error) { await setPause(r.args, r.done); return; }
+      wrong = r.error; // la fenêtre se rouvre avec ce qui a été saisi
+    }
+  }
   async function showPause() {
-    const p = Sync.pause();
+    const p = Sync.pause(), next = Sync.planned();
+    const by = x => x.by ? `, par ${x.mine ? 'vous' : esc(x.by)}` : '', says = x => x.message ? `<p>« ${esc(x.message)} »</p>` : '';
     if (p) {
       const stop = await modal({
         title: 'Maintenance en cours',
-        html: `<p>Les envois sont en pause jusqu'à <b>${esc(pauseHour(p))}</b>${p.by ? `, par ${p.mine ? 'vous' : esc(p.by)}` : ''}.</p>${p.message ? `<p>« ${esc(p.message)} »</p>` : ''}
-          <p class="hint">Tout reprend tout seul à cette heure. Vous pouvez aussi terminer maintenant.</p>`,
+        html: `<p>Les envois sont en pause <b>${esc(News.until(Date.parse(p.until)))}</b>${by(p)}.</p>${says(p)}
+          <p class="hint">Tout reprend tout seul à ce moment-là. Vous pouvez aussi terminer maintenant.</p>`,
         buttons: [{ label: 'Fermer', cls: 'ghost', value: false }, { label: 'Terminer maintenant', cls: 'primary', value: true }],
       });
-      if (stop) await setPause(null, null);
-      return;
-    }
-    const out = await formModal({
-      title: 'Maintenance', okLabel: 'Mettre en pause',
-      html: `<p>Personne ne peut plus envoyer de changement jusqu'à l'heure de fin, sauf vous. Chacun garde son travail sur son appareil : il part tout seul ensuite. La carte publique reste visible.</p>
-        <div class="modal-fields">
-          <div class="field"><label for="p-end">Fin de la maintenance</label><input type="time" id="p-end" value="${clock(Date.now() + 2 * 3600e3)}"></div>
-          <div class="field"><label for="p-msg">Message (facultatif)</label><input type="text" id="p-msg" maxlength="200" placeholder="Ex. : mise à jour de VigiTrail"></div>
-        </div>`,
-      read: m => ({ end: m.querySelector('#p-end').value, message: m.querySelector('#p-msg').value.trim() }),
-    });
-    if (!out) return;
-    if (!out.end) { toast('Choisissez l\'heure de fin.', 'error'); return; }
-    const end = new Date();
-    end.setHours(...out.end.split(':').map(Number), 0, 0);
-    if (end <= new Date()) end.setDate(end.getDate() + 1); // une heure déjà passée : c'est demain
-    await setPause(end.toISOString(), out.message);
+      if (stop) await endPause('Maintenance terminée : les envois reprennent.');
+    } else if (next) {
+      const what = await modal({
+        title: 'Maintenance prévue',
+        html: `<p>Prévue <b>${esc(pauseSpan(next))}</b>${by(next)}.</p>${says(next)}
+          <p class="hint">Elle commence et se termine toute seule. Un bandeau prévient déjà l'équipe.</p>`,
+        buttons: [{ label: 'Fermer', cls: 'ghost', value: '' }, { label: 'Supprimer', cls: 'danger', value: 'drop' }, { label: 'Modifier', cls: 'primary', value: 'edit' }],
+      });
+      if (what === 'drop') await endPause('Maintenance supprimée.');
+      if (what === 'edit') await editPause(next);
+    } else await editPause();
   }
 
   /* ================= Thème ================= */
