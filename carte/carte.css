@@ -112,6 +112,27 @@ small.pub-to { color: #56635a; }
 .pub-b.sig-late { background: #fff0d4; border-color: #fff0d4; color: #6f3e04; }
 .pub-b.sig-yes { background: #e0eafc; border-color: #e0eafc; color: #1a4791; }
 .pub-b.sig-done { background: var(--mint); border-color: var(--mint); color: var(--brand); }
+/* Chasse aux trésors (les coffres de la carte : css/app.css) */
+.pub-hunt { background: #f5b82e; color: #432800; padding-left: 13px; }
+.pub-hunt .i:first-child { flex: none; width: 22px; height: 22px; }
+.pub-hunt .i:last-child { flex: none; }
+.tr.sel { outline: 4px solid rgba(245, 184, 46, .6); }
+.pub-legend .tr { width: 28px; height: 28px; border-radius: 9px; }
+.ch-ic { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 15px; background: #f5b82e; color: #432800; }
+.ch-ic .i { width: 28px; height: 28px; }
+.ch-ic.ok { background: #dfe6dc; color: #5b685f; }
+.ch-rules { margin: 12px 0 0; padding: 0; list-style: none; }
+.ch-rules li { display: flex; gap: 10px; padding: 6px 0; line-height: 1.38; }
+.ch-rules i { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--brand); color: #fff; font: 700 13px/24px system-ui, sans-serif; text-align: center; }
+.pub-sheet .ch-big { display: flex; align-items: center; justify-content: center; gap: 11px; width: 100%; min-height: 66px; margin-top: 14px; font-size: 19px; }
+.ch-big .i { width: 28px; height: 28px; }
+.ch-h { margin: 16px 0 6px; font-size: 14px; color: #56635a; }
+.pub-g.ch-top { margin-top: 14px; }
+.pub-sheet .field input.ch-code { height: 62px; border: 2px solid var(--brand); border-radius: 16px; font: 750 27px/1 ui-monospace, Menlo, monospace; letter-spacing: .28em; text-align: center; text-transform: uppercase; }
+.ch-win { margin-top: 14px; border: 2px dashed #d99a14; border-radius: 20px; padding: 16px; background: #fff3d1; text-align: center; }
+.ch-win small { display: block; color: #6b4a07; font-size: 13.5px; line-height: 1.4; }
+.ch-win b { display: block; margin: 2px 0 4px; color: #432800; font-size: 22px; line-height: 1.2; }
+.ch-win .ch-lot { font: 800 40px/1.15 ui-monospace, Menlo, monospace; letter-spacing: .04em; }
 @media (max-width: 800px), (pointer: coarse) {
   .pub-report:not([hidden]) { display: flex; }
   body.car-open .pub-report { display: none; }

@@ -97,7 +97,7 @@ create table if not exists private.roles (
 );
 alter table private.roles enable row level security;
 insert into private.roles (role, rights) values
-  ('gestionnaire', '{signaler,siens,tache,controle,etat,sentiers,ouvrages,fermetures,projets,dessins,suppr,secteurs,valider,rapport,export,import,inviter,retirer}'),
+  ('gestionnaire', '{signaler,siens,tache,controle,etat,sentiers,ouvrages,fermetures,projets,dessins,suppr,secteurs,valider,chasse,rapport,export,import,inviter,retirer}'),
   ('equipier', '{signaler,siens,tache,controle,etat,rapport}'),
   ('visiteur', '{signaler}')
 on conflict (role) do nothing;
@@ -979,7 +979,7 @@ create or replace function public.team_set_rights(gestionnaire text[], equipier 
 language plpgsql volatile security definer set search_path = ''
 as $$
 declare
-  known text[] := '{signaler,siens,tache,controle,etat,sentiers,ouvrages,fermetures,projets,dessins,suppr,secteurs,valider,rapport,export,import,inviter,retirer}';
+  known text[] := '{signaler,siens,tache,controle,etat,sentiers,ouvrages,fermetures,projets,dessins,suppr,secteurs,valider,chasse,rapport,export,import,inviter,retirer}';
 begin
   if not private.is_admin(auth.uid()) then raise exception 'Réservé aux administrateurs.' using errcode = '42501'; end if;
   if gestionnaire is null or equipier is null or not gestionnaire <@ known or not equipier <@ known or equipier && '{inviter,retirer}'::text[] then raise exception 'Droit inconnu.'; end if;
@@ -1222,6 +1222,57 @@ insert into private.report_gate (one) values (true) on conflict do nothing;
 alter table private.report_gate enable row level security;
 revoke all on private.reports, private.report_gate from public, anon, authenticated;
 
+-- ---------- Chasse aux trésors : tables ----------
+-- Hors des fiches (records) : les positions et les codes ne doivent jamais arriver sur un téléphone avant l'heure.
+-- La page publique ne lit que public_hunts, l'équipe que hunts_list (fonctions plus bas).
+do $$ begin
+  -- Première installation : les gestionnaires reçoivent le droit, même si leurs droits ont déjà été réglés dans l'app.
+  if to_regclass('private.hunts') is null then
+    update private.roles set rights = rights || '{chasse}'::text[] where role = 'gestionnaire' and not 'chasse' = any (rights);
+  end if;
+end $$;
+create table if not exists private.hunts (
+  id        text primary key check (id ~ '^[A-Za-z0-9_-]{8,60}$'),
+  name      text not null,
+  region    text not null,                    -- région ou secteur de la chasse
+  mode      text not null default 'objet' check (mode in ('objet', 'code')), -- objet : on marque sa trouvaille. code : on scanne le QR code de l'étiquette, ou on tape son code
+  start     timestamptz not null,
+  stop      timestamptz not null check (stop > start),
+  tell      timestamptz not null,             -- annoncée au public à partir de ce moment
+  per_phone integer check (per_phone between 1 and 200), -- vide : sans limite
+  place     text not null default '',         -- où retirer le lot (formule avec code)
+  shown     boolean not null default false,   -- interrupteur « Montrer la chasse au public »
+  created   timestamptz not null default now(),
+  by        uuid references auth.users (id) on delete set null
+);
+create table if not exists private.treasures (
+  id       text primary key check (id ~ '^[A-Za-z0-9_-]{8,60}$'),
+  hunt     text not null references private.hunts (id) on delete cascade,
+  n        integer not null,
+  lat      double precision,                  -- vide : cadeau préparé, pas encore placé sur le terrain
+  lng      double precision,
+  hint     text not null default '',          -- indice, public
+  note     text not null default '',          -- note de l'équipe, jamais publique
+  code     text not null,                     -- jamais public
+  lot      text not null,                     -- donné à la personne qui a trouvé, avec la formule à code
+  found_at timestamptz,
+  phone    text,                              -- empreinte du numéro tiré au hasard par le téléphone ; vide si l'équipe l'a marqué
+  given    boolean not null default false,    -- lot remis
+  unique (hunt, n), unique (hunt, code), unique (hunt, lot)
+);
+alter table private.treasures alter column lat drop not null, alter column lng drop not null;
+create table if not exists private.treasure_tries ( -- codes faux
+  treasure text not null references private.treasures (id) on delete cascade,
+  phone    text not null,
+  at       timestamptz not null default now()
+);
+create index if not exists treasure_tries_at on private.treasure_tries (treasure, at);
+create index if not exists treasure_tries_phone on private.treasure_tries (phone, at);
+alter table private.hunts enable row level security;
+alter table private.treasures enable row level security;
+alter table private.treasure_tries enable row level security;
+revoke all on private.hunts, private.treasures, private.treasure_tries from public, anon, authenticated;
+
 -- ---------- Carte publique ----------
 -- Ce que tout le monde peut voir sans compte (page « carte/ »). Un sentier n'y est que si un gestionnaire ou un
 -- administrateur l'a rendu visible (data.public), s'il n'est ni privé ni supprimé, et s'il est rangé dans une région.
@@ -1291,6 +1342,7 @@ as $$
   )
   select jsonb_build_object(
     'reports', (select open from private.report_gate), -- la page montre le bouton « Marquer un problème ici »
+    'hunt', exists (select 1 from private.hunts where shown and stop > now() - interval '1 day'), -- la page demande alors les chasses (public_hunts)
     'trails', (select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
         'id', id, 'name', left(data ->> 'name', 120), 'coords', line, 'regionId', region,
         'difficulty', private.plain_code(data ->> 'difficulty'), 'type', private.plain_code(data ->> 'type'),
@@ -1591,9 +1643,292 @@ grant execute on function public.send_report(jsonb), public.report_status(text) 
 revoke all on function public.reports_waiting(), public.report_photo(text), public.report_decide(text[], text, text, text), public.set_reports_open(boolean) from public, anon;
 grant execute on function public.reports_waiting(), public.report_photo(text), public.report_decide(text[], text, text, text), public.set_reports_open(boolean) to authenticated;
 
+-- ---------- Chasse aux trésors : fonctions ----------
+-- Code d'étiquette : 5 signes, sans ceux qui se confondent (0 O, 1 I L).
+create or replace function private.hunt_code() returns text
+language sql volatile set search_path = ''
+as $$
+  select string_agg(substr('ABCDEFGHJKMNPQRSTUVWXYZ23456789', 1 + get_byte(x.b, i) % 31, 1), '')
+  from (select sha256(convert_to(gen_random_uuid()::text || gen_random_uuid()::text, 'UTF8')) as b) x, generate_series(0, 4) i
+$$;
+-- Numéro de lot jamais utilisé dans cette chasse.
+create or replace function private.hunt_lot(hunt_ text) returns text
+language sql volatile security definer set search_path = ''
+as $$
+  select 'L-' || x.v from generate_series(100, 999) x (v)
+  where not exists (select 1 from private.treasures t where t.hunt = hunt_ and t.lot = 'L-' || x.v) order by random() limit 1
+$$;
+create or replace function private.plain_text(v text, size integer) returns text
+language sql immutable set search_path = ''
+as $$ select left(trim(regexp_replace(coalesce(v, ''), '[[:cntrl:]]+', ' ', 'g')), size) $$;
+create or replace function private.ms(t timestamptz) returns bigint
+language sql immutable set search_path = ''
+as $$ select floor(extract(epoch from t) * 1000)::bigint $$;
+
+-- Cette personne organise-t-elle une chasse dans cette région ? Les administrateurs : partout.
+create or replace function private.may_hunt(who uuid, region_ text) returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select private.has_right(who, 'chasse') and (private.is_admin(who) or exists (
+    select 1 from public.members m where m.user_id = who and private.top_region(region_) = any (m.regions)))
+$$;
+
+-- Le lien entre un trésor et un téléphone est effacé 30 jours après la chasse, les codes faux après un jour.
+create or replace function private.clean_hunts() returns void
+language sql volatile security definer set search_path = ''
+as $$
+  update private.treasures t set phone = null from private.hunts h where h.id = t.hunt and t.phone is not null and h.stop < now() - interval '30 days';
+  delete from private.treasure_tries x where x.at < now() - interval '1 day';
+$$;
+
+-- Lue sans compte par la page publique. Les trésors n'y sont que pendant la chasse ; ni code, ni lot, ni note, jamais.
+-- Une chasse terminée reste annoncée jusqu'à la fin de la journée, trois heures au moins.
+-- known : empreinte déjà connue, pour ne renvoyer la liste que si elle a changé. now : heure de la base, celle qui compte.
+create or replace function public.public_hunts(known text default null) returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  d jsonb;
+begin
+  select coalesce(jsonb_agg(jsonb_build_object('id', h.id, 'name', h.name, 'region', h.region, 'mode', h.mode,
+      'start', private.ms(h.start), 'stop', private.ms(h.stop), 'perPhone', h.per_phone, 'place', h.place,
+      'where', (select private.plain_text(r.data ->> 'name', 120) from public.records r where r.store = 'regions' and r.id = h.region and not r.deleted),
+      'state', case when now() < h.start then 'soon' when now() <= h.stop then 'on' else 'over' end,
+      'total', (select count(*) from private.treasures t where t.hunt = h.id and t.lat is not null),
+      'found', (select count(*) from private.treasures t where t.hunt = h.id and t.lat is not null and t.found_at is not null),
+      'treasures', case when now() between h.start and h.stop then (
+        select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'n', t.n, 'lat', t.lat, 'lng', t.lng, 'hint', t.hint, 'found', t.found_at is not null) order by t.n), '[]')
+        from private.treasures t where t.hunt = h.id and t.lat is not null) else '[]'::jsonb end) order by h.start, h.id), '[]') into d
+  from private.hunts h
+  where h.shown and h.tell <= now()
+    and now() < greatest(h.stop + interval '3 hours', (date_trunc('day', h.stop at time zone 'Europe/Brussels') + interval '1 day') at time zone 'Europe/Brussels');
+  return jsonb_build_object('v', md5(d::text), 'now', private.ms(now())) || case when known = md5(d::text) then '{"same": true}'::jsonb else jsonb_build_object('list', d) end;
+end $$;
+
+-- « Je l'ai trouvé », sans compte. Réponse : { ok, lot } ou { error }. Le premier envoi reçu gagne.
+-- bad : contenu inutilisable. gone : trésor retiré, pas encore placé, ou chasse masquée. pause : maintenance. early, over : hors de la chasse.
+-- taken : déjà trouvé. code : code faux (left : essais restants). wait : trop de codes faux. limit : nombre de trésors par personne atteint.
+-- Trouvé sans réseau : accepté jusqu'à 30 minutes après la fin, si la personne l'a marqué avant la fin.
+create or replace function public.find_treasure(find jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  key_  text := find ->> 'phone';
+  t     private.treasures;
+  h     private.hunts;
+  made  timestamptz := now();
+  wrong integer;
+begin
+  if coalesce(find ->> 'treasure', '') !~ '^[A-Za-z0-9_-]{8,60}$' or coalesce(key_, '') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+    return jsonb_build_object('error', 'bad');
+  end if;
+  if private.paused() then return jsonb_build_object('error', 'pause'); end if;
+  key_ := encode(sha256(convert_to(key_, 'UTF8')), 'hex');
+  perform pg_advisory_xact_lock(hashtextextended('hunt' || key_, 0)); -- deux envois du même téléphone passent l'un après l'autre
+  select * into t from private.treasures x where x.id = find ->> 'treasure';
+  select * into h from private.hunts x where x.id = t.hunt and x.shown;
+  if h.id is null or t.lat is null then return jsonb_build_object('error', 'gone'); end if;
+  -- Déjà reçu : la réponse s'était perdue en route.
+  if t.phone = key_ then return jsonb_build_object('ok', true, 'lot', case when h.mode = 'code' then t.lot end); end if;
+  if now() < h.start then return jsonb_build_object('error', 'early'); end if;
+  if now() > h.stop then
+    if jsonb_typeof(find -> 'made') = 'number' and (find ->> 'made')::double precision between extract(epoch from h.start) * 1000 and extract(epoch from h.stop) * 1000 then
+      made := to_timestamp((find ->> 'made')::double precision / 1000);
+    end if;
+    if made > h.stop or now() > h.stop + interval '30 minutes' then return jsonb_build_object('error', 'over'); end if;
+  end if;
+  if t.found_at is not null then return jsonb_build_object('error', 'taken'); end if;
+  if h.per_phone is not null and (select count(*) from private.treasures x where x.hunt = h.id and x.phone = key_) >= h.per_phone then return jsonb_build_object('error', 'limit'); end if;
+  if h.mode = 'code' then
+    select count(*) into wrong from private.treasure_tries x where x.phone = key_ and x.at > now() - interval '10 minutes';
+    if wrong >= 5 or (select count(*) from private.treasure_tries x where x.treasure = t.id and x.at > now() - interval '10 minutes') >= 2000 then
+      return jsonb_build_object('error', 'wait');
+    end if;
+    if upper(regexp_replace(coalesce(find ->> 'code', ''), '[^A-Za-z0-9]', '', 'g')) <> t.code then
+      perform private.clean_hunts();
+      insert into private.treasure_tries (treasure, phone) values (t.id, key_);
+      return jsonb_build_object('error', 'code', 'left', 4 - wrong);
+    end if;
+  end if;
+  update private.treasures x set found_at = made, phone = key_, given = false where x.id = t.id and x.found_at is null;
+  if not found then return jsonb_build_object('error', 'taken'); end if; -- quelqu'un d'autre, au même instant
+  return jsonb_build_object('ok', true, 'lot', case when h.mode = 'code' then t.lot end);
+end $$;
+
+-- « Remettre en jeu » : la personne qui l'a marqué n'en veut pas et le remet à trouver. Formule sans code, avant la fin, tant que l'équipe n'a rien confirmé.
+create or replace function public.undo_find(treasure_ text, phone_ text) returns boolean
+language plpgsql volatile security definer set search_path = ''
+as $$
+begin
+  if private.paused() then return false; end if;
+  update private.treasures t set found_at = null, phone = null from private.hunts h
+  where h.id = t.hunt and h.mode = 'objet' and now() <= h.stop and t.id = treasure_ and not t.given and t.phone = encode(sha256(convert_to(phone_, 'UTF8')), 'hex');
+  return found;
+end $$;
+
+-- ---------- Chasse aux trésors : équipe ----------
+create or replace function private.hunt_gate(region_ text) returns void
+language plpgsql stable security definer set search_path = ''
+as $$
+begin
+  if private.paused() then raise exception 'Maintenance en cours : réessayez après.'; end if;
+  if not private.may_hunt(auth.uid(), region_) then raise exception 'Vos droits ne permettent pas d''organiser une chasse dans cette région.' using errcode = '42501'; end if;
+end $$;
+-- La page publique ne demande les chasses que si la carte lui dit qu'il y en a une.
+create or replace function private.hunt_changed() returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+begin
+  update private.public_map set dirty = true where not dirty;
+  perform private.refresh_public_map();
+end $$;
+
+-- Chasses de ses régions, avec leurs trésors. Vide (null) si la personne n'a pas ce droit.
+create or replace function public.hunts_list() returns jsonb
+language plpgsql volatile security definer set search_path = ''
+as $$
+begin
+  if not private.has_right(auth.uid(), 'chasse') then return null; end if;
+  perform private.clean_hunts();
+  return jsonb_build_object('now', private.ms(now()), 'list', (
+    select coalesce(jsonb_agg(jsonb_build_object('id', h.id, 'name', h.name, 'region', h.region, 'mode', h.mode, 'start', private.ms(h.start), 'stop', private.ms(h.stop),
+      'tell', private.ms(h.tell), 'perPhone', h.per_phone, 'place', h.place, 'shown', h.shown, 'treasures', (
+        select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'n', t.n, 'lat', t.lat, 'lng', t.lng, 'hint', t.hint, 'note', t.note, 'code', t.code, 'lot', t.lot,
+          'found', private.ms(t.found_at), 'same', left(t.phone, 6), 'given', t.given) order by t.n), '[]')
+        from private.treasures t where t.hunt = h.id)) order by h.start desc, h.id), '[]')
+    from (select * from private.hunts x where private.may_hunt(auth.uid(), x.region) order by x.start desc limit 40) h));
+end $$;
+
+create or replace function public.hunt_save(h jsonb) returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  old   private.hunts;
+  begins timestamptz; ends timestamptz; tells timestamptz;
+  title text := private.plain_text(h ->> 'name', 60);
+  mode_ text := coalesce(h ->> 'mode', 'objet');
+  on_   boolean := coalesce((h ->> 'shown')::boolean, false);
+  max_  integer := (h ->> 'perPhone')::integer;
+  other text;
+begin
+  perform private.hunt_gate(h ->> 'region');
+  perform pg_advisory_xact_lock(hashtextextended('hunts', 0)); -- deux chasses au même endroit ne s'allument pas en même temps
+  select * into old from private.hunts x where x.id = h ->> 'id';
+  if old.id is not null then perform private.hunt_gate(old.region); end if;
+  if private.top_region(h ->> 'region') is null then raise exception 'Cette région n''existe plus.'; end if;
+  if title = '' then raise exception 'Donnez un nom à la chasse.'; end if;
+  if mode_ not in ('objet', 'code') then raise exception 'Formule inconnue.'; end if;
+  if max_ not between 1 and 200 then raise exception 'Le nombre de trésors par personne va de 1 à 200.'; end if;
+  begins := to_timestamp((h ->> 'start')::double precision / 1000); ends := to_timestamp((h ->> 'stop')::double precision / 1000);
+  if begins is null or ends is null or ends <= begins then raise exception 'La fin doit être après le début.'; end if;
+  if ends > begins + interval '31 days' then raise exception 'Une chasse dure 31 jours au plus.'; end if;
+  tells := least(coalesce(to_timestamp((h ->> 'tell')::double precision / 1000), begins), begins);
+  if old.mode <> mode_ and exists (select 1 from private.treasures t where t.hunt = old.id and t.found_at is not null) then
+    raise exception 'La formule ne change plus : un trésor a déjà été trouvé.';
+  end if;
+  if on_ then
+    select x.name into other from private.hunts x
+    where x.shown and x.id <> h ->> 'id' and x.start < ends and x.stop > begins
+      and (x.region = h ->> 'region' or ((x.region = private.top_region(x.region) or h ->> 'region' = private.top_region(h ->> 'region'))
+        and private.top_region(x.region) = private.top_region(h ->> 'region'))) limit 1;
+    if other is not null then raise exception 'La chasse « % » a lieu au même endroit et au même moment.', other; end if;
+  end if;
+  insert into private.hunts as x (id, name, region, mode, start, stop, tell, per_phone, place, shown, by)
+  values (h ->> 'id', title, h ->> 'region', mode_, begins, ends, tells, max_, private.plain_text(h ->> 'place', 80), on_, auth.uid())
+  on conflict (id) do update set name = excluded.name, region = excluded.region, mode = excluded.mode, start = excluded.start, stop = excluded.stop,
+    tell = excluded.tell, per_phone = excluded.per_phone, place = excluded.place, shown = excluded.shown;
+  perform private.hunt_changed();
+end $$;
+
+create or replace function public.hunt_remove(id_ text) returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  region_ text;
+begin
+  select x.region into region_ from private.hunts x where x.id = id_;
+  if region_ is null then return; end if; -- déjà supprimée
+  perform private.hunt_gate(region_);
+  delete from private.hunts x where x.id = id_;
+  perform private.hunt_changed();
+end $$;
+
+-- Pose ou modifie un trésor. L'identifiant vient de l'app : un envoi répété ne crée pas de doublon.
+-- Sans position : un cadeau préparé à l'avance. Un trésor déjà placé garde alors sa place.
+create or replace function public.treasure_save(t jsonb) returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  hunt_   text := t ->> 'hunt';
+  region_ text;
+  la      double precision;
+  lo      double precision;
+  code_   text;
+begin
+  perform pg_advisory_xact_lock(hashtextextended('treasures' || coalesce(hunt_, ''), 0)); -- les numéros se suivent
+  select x.region into region_ from private.hunts x where x.id = hunt_;
+  if region_ is null then raise exception 'Cette chasse n''existe plus.'; end if;
+  perform private.hunt_gate(region_);
+  if exists (select 1 from private.treasures x where x.id = t ->> 'id' and x.hunt <> hunt_) then raise exception 'Ce trésor est dans une autre chasse.'; end if;
+  if coalesce(jsonb_typeof(t -> 'lat'), 'null') <> 'null' or coalesce(jsonb_typeof(t -> 'lng'), 'null') <> 'null' then
+    if jsonb_typeof(t -> 'lat') is distinct from 'number' or jsonb_typeof(t -> 'lng') is distinct from 'number' then raise exception 'Position inconnue.'; end if;
+    la := round((t ->> 'lat')::numeric, 6); lo := round((t ->> 'lng')::numeric, 6);
+    if abs(la) > 90 or abs(lo) > 180 then raise exception 'Position inconnue.'; end if;
+  end if;
+  update private.treasures x set lat = coalesce(la, x.lat), lng = coalesce(lo, x.lng), hint = private.plain_text(t ->> 'hint', 160), note = private.plain_text(t ->> 'note', 200) where x.id = t ->> 'id';
+  if found then return; end if;
+  if (select count(*) from private.treasures x where x.hunt = hunt_) >= 200 then raise exception 'Une chasse a 200 trésors au plus.'; end if;
+  loop
+    code_ := private.hunt_code();
+    exit when not exists (select 1 from private.treasures x where x.hunt = hunt_ and x.code = code_);
+  end loop;
+  insert into private.treasures (id, hunt, n, lat, lng, hint, note, code, lot)
+  values (t ->> 'id', hunt_, (select coalesce(max(x.n), 0) + 1 from private.treasures x where x.hunt = hunt_), la, lo,
+    private.plain_text(t ->> 'hint', 160), private.plain_text(t ->> 'note', 200), code_, private.hunt_lot(hunt_));
+end $$;
+
+create or replace function public.treasure_remove(id_ text) returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  region_ text;
+begin
+  select h.region into region_ from private.treasures t join private.hunts h on h.id = t.hunt where t.id = id_;
+  if region_ is null then return; end if;
+  perform private.hunt_gate(region_);
+  delete from private.treasures t where t.id = id_;
+end $$;
+
+-- free : remis à trouver, avec un nouveau numéro de lot. found : trouvé, marqué par l'équipe. given : lot remis. kept : lot pas encore remis.
+create or replace function public.treasure_mark(id_ text, state_ text) returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  region_ text;
+begin
+  select h.region into region_ from private.treasures t join private.hunts h on h.id = t.hunt where t.id = id_;
+  if region_ is null then raise exception 'Ce trésor n''existe plus.'; end if;
+  perform private.hunt_gate(region_);
+  if state_ = 'free' then
+    update private.treasures t set found_at = null, phone = null, given = false, lot = private.hunt_lot(t.hunt) where t.id = id_ and t.found_at is not null;
+  elsif state_ = 'found' then
+    update private.treasures t set found_at = now(), phone = null, given = false where t.id = id_ and t.found_at is null;
+  elsif state_ in ('given', 'kept') then
+    update private.treasures t set given = state_ = 'given' where t.id = id_ and t.found_at is not null;
+  else raise exception 'État inconnu.';
+  end if;
+end $$;
+
+revoke all on function private.hunt_code(), private.hunt_lot(text), private.plain_text(text, integer), private.ms(timestamptz), private.may_hunt(uuid, text),
+  private.clean_hunts(), private.hunt_gate(text), private.hunt_changed() from public, anon, authenticated;
+revoke all on function public.public_hunts(text), public.find_treasure(jsonb), public.undo_find(text, text) from public;
+grant execute on function public.public_hunts(text), public.find_treasure(jsonb), public.undo_find(text, text) to anon, authenticated;
+revoke all on function public.hunts_list(), public.hunt_save(jsonb), public.hunt_remove(text), public.treasure_save(jsonb), public.treasure_remove(text), public.treasure_mark(text, text) from public, anon;
+grant execute on function public.hunts_list(), public.hunt_save(jsonb), public.hunt_remove(text), public.treasure_save(jsonb), public.treasure_remove(text), public.treasure_mark(text, text) to authenticated;
+
 -- ---------- Réveil ----------
 -- Appelée chaque jour par GitHub (.github/workflows/reveil-base.yml) pour éviter la mise en pause.
--- Ouverte sans compte, comme public_map, send_report et report_status : elle répond « true » et ne touche à aucune donnée.
+-- Ouverte sans compte, comme public_map, send_report, report_status et les trois fonctions de la chasse aux trésors : elle répond « true » et ne touche à aucune donnée.
 create or replace function public.ping() returns boolean
 language sql stable set search_path = ''
 as $$ select true $$;
@@ -1603,7 +1938,10 @@ grant execute on function public.ping() to anon, authenticated;
 commit;
 
 -- Contrôle : affiche les membres et leur rôle, qui est responsable, « true » si l'historique est en service,
--- « true » si la carte publique est prête, et « true » si les signalements du public sont prêts.
+-- « true » si la carte publique est prête, si les signalements du public sont prêts, si la chasse aux trésors est prête,
+-- et si les cadeaux peuvent être préparés à l'avance.
 select name, role, lead as responsable, created, exists (select 1 from pg_trigger where tgname = 'keep_history' and tgenabled = 'O') as historique_actif,
-  (select not dirty from private.public_map) as carte_publique_prete, to_regproc('public.send_report') is not null as signalements_prets
+  (select not dirty from private.public_map) as carte_publique_prete, to_regproc('public.send_report') is not null as signalements_prets,
+  to_regproc('public.find_treasure') is not null as chasse_prete,
+  exists (select 1 from pg_attribute where attrelid = 'private.treasures'::regclass and attname = 'lat' and not attnotnull) as cadeaux_prets
 from public.members order by created;

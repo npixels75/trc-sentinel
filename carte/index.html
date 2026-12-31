@@ -37,6 +37,7 @@
     <svg viewBox="0 0 24 24" class="i"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>
   </button>
   <div id="menu" class="menu" hidden>
+    <button type="button" data-act="hunt" hidden>Chasse aux trésors</button>
     <button type="button" data-act="mine" hidden>Mes signalements</button>
     <button type="button" data-act="legend">Lire la carte</button>
     <button type="button" data-act="about">À propos et données</button>
@@ -46,6 +47,9 @@
   <div class="pub-top">
     <button type="button" id="btn-region" class="pub-region" aria-haspopup="dialog" hidden><b></b>
       <svg viewBox="0 0 24 24" class="i" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
+    <button type="button" id="btn-hunt" class="pub-region pub-hunt" hidden>
+      <svg viewBox="0 0 24 24" class="i" aria-hidden="true"><path d="M4 11V9.500a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4V11M3.500 11h17v8h-17zM10 11v3.200h4V11"/></svg><b></b>
+      <svg viewBox="0 0 24 24" class="i" aria-hidden="true"><path d="M10 7l5 5-5 5"/></svg></button>
     <button type="button" id="btn-mine" class="pub-region pub-mine" hidden><b></b>
       <svg viewBox="0 0 24 24" class="i" aria-hidden="true"><path d="M10 7l5 5-5 5"/></svg></button>
     <div id="offbar" class="pub-off" role="status" hidden></div>
@@ -79,6 +83,8 @@
   <script src="../js/near.js"></script>
   <script src="../js/car.js"></script>
   <script src="signaler.js"></script>
+  <script src="../js/qr.js"></script>
+  <script src="chasse.js"></script>
   <script src="carte.js"></script>
 </body>
 </html>

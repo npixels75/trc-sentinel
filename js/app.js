@@ -207,7 +207,7 @@
     placeKind: 'point',
     placePreset: null,
     cal: { y: new Date().getFullYear(), m: new Date().getMonth(), sel: null, color: localStorage.getItem('jalon.calColor') === 'category' ? 'category' : 'priority' },
-    mode: null,      // null | 'place' | 'draw' | 'edit' | 'shape'
+    mode: null,      // null | 'place' | 'draw' | 'edit' | 'shape' | 'spot'
     draw: null,
     shape: null,
     edit: null,
@@ -248,7 +248,7 @@
   const profileGroup = L.layerGroup().addTo(map);
   const trackGroup = L.layerGroup().addTo(map);
 
-  L.control.layers(BASES, { 'Sentiers': trailGroup, 'Points': pointGroup, 'Ouvrages': structGroup, 'Dessins': shapeGroup }, { position: 'topright' }).addTo(map);
+  const layersControl = L.control.layers(BASES, { 'Sentiers': trailGroup, 'Points': pointGroup, 'Ouvrages': structGroup, 'Dessins': shapeGroup }, { position: 'topright' }).addTo(map);
   L.control.zoom({ position: 'topright', zoomInTitle: 'Zoomer', zoomOutTitle: 'Dézoomer' }).addTo(map);
   L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
   map.on('moveend', () => {
@@ -1472,7 +1472,7 @@
     state.mode = m;
     if (m) { map.closePopup(); Car.close(); }
     document.body.classList.toggle('has-mode', !!m);
-    $('#map').classList.toggle('crosshair', m === 'place' || m === 'draw' || m === 'shape');
+    $('#map').classList.toggle('crosshair', ['place', 'draw', 'shape', 'spot'].includes(m));
     if (m === 'draw' || m === 'shape') map.doubleClickZoom.disable(); else map.doubleClickZoom.enable();
   }
 
@@ -1547,6 +1547,43 @@
     const preset = state.placePreset;
     state.placePreset = null;
     if (kind === 'structure') openStructureForm(null, latlng); else openPointForm(null, latlng, preset);
+  }
+
+  // --- Un endroit choisi sur la carte (chasse aux trésors) : la position, ou null si la personne annule ---
+  let spotDone = null;
+  async function pickSpot(html) {
+    if (state.mode || !(await guard())) return null;
+    closeSidebar();
+    setMode('spot');
+    showModebar(html, [{ label: 'Ma position', fn: () => withGPS(endSpot) }, { label: 'Annuler', cls: 'ghost', fn: () => endSpot(null) }]);
+    return new Promise(resolve => { spotDone = resolve; });
+  }
+  function endSpot(latlng) {
+    if (state.mode !== 'spot') return; // position reçue après « Annuler »
+    exitMode();
+    spotDone(latlng && { lat: latlng.lat, lng: latlng.lng });
+  }
+  // Amène la carte sur une région si elle montre autre chose, ou de trop loin pour viser.
+  function showRegion(id) {
+    const coords = [...state.trails.values()].filter(t => regionHas(id, trailRegion(t))).flatMap(t => t.coords);
+    if (coords.length && (map.getZoom() < 13 || !map.getBounds().intersects(L.latLngBounds(coords)))) fitCoords(coords);
+  }
+  // Centre la carte sur un endroit, d'assez près pour viser.
+  const aimAt = p => map.setView([p.lat, p.lng], Math.max(map.getZoom(), 17), { animate: false });
+  // Autour d'un trésor : sentier le plus proche, sentier public le plus proche, sentier ou zone fermés pendant la chasse.
+  function aroundSpot(p, from, to) {
+    const at = [p.lat, p.lng], during = [...state.closures.values()].filter(c => c.from && closureStart(c) <= to && closureEnd(c) >= from);
+    const out = { near: null, open: null, shut: null };
+    const closer = (k, t, far) => { if (!out[k] || far < out[k].far) out[k] = { name: t.name || 'Sentier sans nom', far }; };
+    state.trails.forEach(t => {
+      if (t.private) return;
+      const far = Geo.distToLine(at, t.coords);
+      closer('near', t, far);
+      if (t.public) closer('open', t, far);
+      if (t.status === 'ferme' || during.some(c => closureHasTrail(c, t))) closer('shut', t, far);
+    });
+    out.zone = during.some(c => [closureZone(c)?.coords, ...closureOutlines(c).map(r => r.outline)].some(z => z && Geo.inPolygon(at, z)));
+    return out;
   }
 
   // --- Tracé d'un sentier ---
@@ -2105,6 +2142,7 @@
     if (state.mode === 'draw') { addVertex(latlng); return true; }
     if (state.mode === 'shape') { addShapeVertex(latlng); return true; }
     if (state.mode === 'place') { placeAt(latlng); return true; }
+    if (state.mode === 'spot') { endSpot(latlng); return true; }
     return !!state.mode;
   }
 
@@ -2538,13 +2576,13 @@
     state.points.set(p.id, p);
     renderAll();
   }
-  // Montre l'endroit d'un signalement ; le bouton de la bulle y ramène.
-  async function showReported(r, label, back) {
+  // Montre l'endroit d'un signalement ou d'un trésor ; le bouton de la bulle y ramène.
+  async function showReported(r, label, back, text = 'Revenir au signalement') {
     if (!(await guard())) return;
     closeSidebar();
     focusOn([r.lat, r.lng], Math.max(map.getZoom(), 16));
     const el = document.createElement('div');
-    el.innerHTML = `<b>${esc(label)}</b><div class="guide-links"><button type="button" class="btn">Revenir au signalement</button></div>`;
+    el.innerHTML = `<b>${esc(label)}</b><div class="guide-links"><button type="button" class="btn">${text}</button></div>`;
     const pop = L.popup({ className: 'park-bubble', minWidth: 210, maxWidth: 210, autoPan: false }).setLatLng([r.lat, r.lng]).setContent(el).openOn(map);
     el.querySelector('button').onclick = () => { map.closePopup(pop); back(); };
   }
@@ -4743,6 +4781,7 @@
         'account': showAccount,
         'report': () => askReport(state.form?.kind === 'trail' ? state.form.id || '' : ''),
         'regions': manageRegions,
+        'hunt': Hunt.show,
         'files': showFiles,
         'settings': showSettings,
         'public': () => { if (!Sync.session()) localStorage.setItem('vigitrail.mode', 'public'); }, // sans repasser par l'accueil
@@ -4767,6 +4806,7 @@
       else if (state.mode === 'edit') cancelEdit();
       else if (state.mode === 'shape') cancelShape();
       else if (state.mode === 'place') cancelPlace();
+      else if (state.mode === 'spot') endSpot(null);
       else if (state.mode) exitMode();
       else if (state.form) requestClosePanel();
     });
@@ -5381,7 +5421,7 @@
     return { src: canvas.toDataURL('image/jpeg', .88), credit: !tiles.length ? 'Fond de carte indisponible (hors ligne).' : osm ? '© OpenStreetMap' : '© OpenStreetMap, SRTM | Style © OpenTopoMap (CC-BY-SA)' };
   }
 
-  const report = { urls: [], title: '' };
+  const report = { urls: [], title: '', after: null };
   async function showReport({ trailId, regionId, org, photos, priv, range: [from, to] }) {
     const seen = r => priv || !r?.private; // sans l'option, les fiches privées restent hors du rapport
     const trailName = id => { const t = state.trails.get(id); return t && (seen(t) || id === trailId) ? t.name || '' : ''; };
@@ -5477,13 +5517,18 @@
       ${pics.length ? section('Photos', pics.join('')) : ''}
       <footer>Rapport VigiTrail créé le ${fmtDateTime(Date.now())}</footer>`;
 
+    // Le titre de la page sert de nom au fichier PDF.
+    await showPage(`Rapport ${trail ? trail.name || 'sentier' : region ? regionLabel(region).replace(' › ', ' ') : 'sentiers'} ${today()}`, html, null, urls);
+  }
+  // Page à imprimer ou à enregistrer en PDF : rapport, étiquettes de la chasse. after : ce qui s'ouvre quand on la ferme.
+  async function showPage(title, html, after = null, urls = []) {
     closeReport();
     const el = $('#report');
     el.innerHTML = `<div class="report-bar"><button class="btn" data-report="close">Fermer</button><span class="spacer"></span><button class="btn primary" data-report="print">Imprimer ou enregistrer en PDF</button></div><article class="report-page">${html}</article>`;
     report.urls = urls;
     report.title = document.title;
-    // Le titre de la page sert de nom au fichier PDF.
-    document.title = `Rapport ${trail ? trail.name || 'sentier' : region ? regionLabel(region).replace(' › ', ' ') : 'sentiers'} ${today()}`;
+    report.after = after;
+    document.title = title;
     el.hidden = false;
     el.scrollTop = 0;
     document.body.classList.add('reporting');
@@ -5498,6 +5543,7 @@
     document.title = report.title;
     report.urls.forEach(u => URL.revokeObjectURL(u));
     report.urls = [];
+    report.after?.();
   }
 
   function exportGPX() {
@@ -5611,8 +5657,8 @@
     const row = $('#modal [data-go="account"]');
     if (row) row.outerHTML = accountRow(st);
     paintMoved(st);
-    if (st.state === 'off' || st.state === 'blocked') Reports.clear();
-    else if (st.state === 'ok') Reports.check();
+    if (st.state === 'off' || st.state === 'blocked') { Reports.clear(); Hunt.clear(); }
+    else if (st.state === 'ok') { Reports.check(); Hunt.check(); }
   }
 
   async function syncNow() {
@@ -6025,6 +6071,12 @@
       modal, formModal, confirmBox, goRow, esc, toast, compressImage, uid, trailName: id => trailName(id) || 'Sentier supprimé', when: fmtDateTime,
       problems: () => [...state.points.values()].filter(p => p.type === 'probleme' && p.status !== 'termine' && !p.private && !p._denied).map(p => ({ id: p.id, title: p.title || 'Problème', lat: p.lat, lng: p.lng })),
       create: createReported, showOnMap: showReported,
+    });
+    Hunt.init({
+      modal, formModal, confirmBox, goRow, esc, toast, uid, modeClick, regionLabel, when: fmtDateTime, metres: m => `${Math.max(1, Math.round(m))}\u00a0m`,
+      layer: () => { const g = L.layerGroup().addTo(map); layersControl.addOverlay(g, 'Trésors'); return g; },
+      regions: () => topRegions().filter(r => !awayRegion(r.id)).flatMap(r => [r, ...sectorsOf(r.id)]).map(r => ({ id: r.id, label: regionLabel(r.id) })),
+      pick: pickSpot, spot: aroundSpot, showRegion, aimAt, showOnMap: showReported, print: showPage,
     });
     bindUI();
     News.init({ onPlace: placeSolved });

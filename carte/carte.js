@@ -1,5 +1,6 @@
 /* VigiTrail — carte publique, sans compte. La page ne reçoit que ce que la base donne à tout le monde
-   (public_map, supabase/schema.sql), jamais les fiches de l'équipe. Elle n'envoie que les signalements (signaler.js). La dernière carte reçue reste sur l'appareil, pour
+   (public_map, supabase/schema.sql), jamais les fiches de l'équipe. Elle n'envoie que les signalements (signaler.js)
+   et les trésors trouvés (chasse.js). La dernière carte reçue reste sur l'appareil, pour
    servir sans réseau. « Mon véhicule » (js/car.js) reste sur l'appareil aussi. */
 (() => {
   'use strict';
@@ -52,6 +53,7 @@
     trails.forEach(t => { t.len = Geo.length(t.coords); });
     return {
       reports: m?.reports === true, // l'équipe reçoit les signalements du public
+      hunt: m?.hunt === true, // une chasse aux trésors est prévue ou en cours (chasse.js)
       trails: new Map(trails.map(t => [t.id, t])),
       regions: new Map(list(m?.regions).filter(r => r && typeof r.id === 'string').map(r => [r.id, { ...r, name: String(r.name || 'Région') }])),
       closures: list(m?.closures).filter(c => c && /^\d{4}-\d\d-\d\d$/.test(c.from)).map(c => ({ ...c, trails: list(c.trails), regions: list(c.regions), zone: list(c.zone).filter(pair) })),
@@ -74,7 +76,7 @@
       return await res.json();
     } finally { clearTimeout(timer); }
   }
-  // Fonction de la base ouverte sans compte (signalements).
+  // Fonction de la base ouverte sans compte (signalements, chasse aux trésors).
   async function rpc(name, args, ms = 20000) {
     const stop = new AbortController(), timer = setTimeout(() => stop.abort(), ms);
     try {
@@ -244,7 +246,7 @@
   // Vu de loin, problèmes et parkings se couvriraient : ils apparaissent en approchant.
   const paintExtras = () => { if (map.getZoom() >= 13) extras.addTo(map); else extras.remove(); };
   map.on('moveend', () => { paintExtras(); renderArrows(); });
-  map.on('click', () => { if (state.open) closeSheet(); });
+  map.on('click', () => { if (state.open) closeSheet(); else if (Chasse.isOpen()) Chasse.close(); });
   // Un parking est montré avec la région choisie s'il est à moins de 2 km d'un de ses sentiers.
   const parkings = () => (state.map ? state.map.parkings.filter(p => !state.region || shown().some(t => Geo.distToLine([p.lat, p.lng], t.coords) < 2000)) : []);
   const problemText = p => (p.category && p.category !== 'Autre' ? `${p.category} : problème signalé` : 'Problème signalé');
@@ -270,6 +272,7 @@
   }
   function hideSheet() {
     Signal.leave();
+    Chasse.leave();
     box.hidden = true;
     box.innerHTML = '';
     document.body.classList.remove('sheet-open');
@@ -311,6 +314,7 @@
     const t = trailById(id);
     if (!t) return;
     Signal.leave();
+    Chasse.leave();
     state.open = id;
     if (state.region && !has(state.region, t.regionId)) setRegion('', false);
     closeList();
@@ -331,13 +335,12 @@
     try { await navigator.clipboard.writeText(url); toast('Lien copié.'); } catch (_) { toast('Partage impossible sur cet appareil.', 'error'); }
   }
   // Parking le plus proche du départ (2 km au plus), puis le départ lui-même.
-  function go(t) {
-    const [lat, lng] = t.coords[0];
+  function go([lat, lng], what = 'Départ du sentier', of = 'du départ') {
     const near = state.map.parkings.map(p => ({ p, d: Geo.dist([p.lat, p.lng], [lat, lng]) })).filter(x => x.d < 2000).sort((a, b) => a.d - b.d)[0];
     modal({
       title: 'Y aller en voiture',
-      html: `${near ? `<b class="pub-to">${esc(near.p.name)}</b><small class="pub-to">Parking, à ${km(near.d)} du départ à vol d'oiseau</small><div class="guide-links">${guideLinks(near.p)}</div>` : ''}
-        <b class="pub-to">Départ du sentier</b>${near ? '' : '<small class="pub-to">Aucun parking connu à proximité : garez-vous sans gêner le passage.</small>'}<div class="guide-links">${guideLinks({ lat, lng })}</div>`,
+      html: `${near ? `<b class="pub-to">${esc(near.p.name)}</b><small class="pub-to">Parking, à ${km(near.d)} ${of} à vol d'oiseau</small><div class="guide-links">${guideLinks(near.p)}</div>` : ''}
+        <b class="pub-to">${what}</b>${near ? '' : '<small class="pub-to">Aucun parking connu à proximité : garez-vous sans gêner le passage.</small>'}<div class="guide-links">${guideLinks({ lat, lng })}</div>`,
       buttons: [{ label: 'Fermer', cls: 'ghost', value: null }],
     });
   }
@@ -351,12 +354,12 @@
     else if (act === 'visit') { store.set(MODE, 'public'); hideSheet(); fitAll(); }
     else if (act === 'list') { closeSheet(); state.tab = 'trails'; renderList(); openList(); }
     else if (act === 'share' && t) share(t);
-    else if (act === 'go' && t) go(t);
+    else if (act === 'go' && t) go(t.coords[0]);
   });
 
   /* ================= Liste ================= */
   const side = $('#sidebar');
-  const openList = () => { Car.close(); if (Signal.isOpen()) hideSheet(); renderList(); side.classList.add('open'); };
+  const openList = () => { Car.close(); if (Signal.isOpen() || Chasse.isOpen()) hideSheet(); renderList(); side.classList.add('open'); };
   const closeList = () => side.classList.remove('open');
   const row = (attr, mark, title, sub, tail = '<span class="pub-go" aria-hidden="true">›</span>') => `<button type="button" class="pub-item" ${attr}>${mark}<span><b>${title}</b><small>${sub}</small></span>${tail}</button>`;
   const RANK = Object.keys(DIFFICULTIES);
@@ -466,6 +469,7 @@
     L.circle(gps.latlng, { radius: accuracy, color: '#2563eb', weight: 1, fillOpacity: .1, interactive: false }).addTo(me);
     L.circleMarker(gps.latlng, { radius: 7, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1, interactive: false }).addTo(me);
     Car.moved();
+    Chasse.moved();
   }
   function paintLocate() {
     const b = $('#btn-locate');
@@ -505,14 +509,17 @@
   const legend = () => modal({
     title: 'Lire la carte',
     html: `<div class="pub-legend">${[...Object.values(DIFFICULTIES).map(d => [`<i class="ln" style="--c:${d.color}"></i>`, d.label]), [`<i class="ln dash" style="--c:${LINK.color}"></i>`, 'Liaison entre deux sentiers'], [`<i class="ln dash" style="--c:${RED}"></i>`, 'Sentier fermé : ne pas s\'y engager'],
-      ['<i class="pub-no"></i>', 'Fermé en ce moment'], ['<i class="pub-zone"></i>', 'Zone fermée (chasse, travaux…)'], ['<i class="pub-warn">!</i>', 'Problème signalé'], ['<i class="pub-park">P</i>', 'Parking']].map(([m, l]) => `<div><span>${m}</span>${l}</div>`).join('')}</div>`,
+      ['<i class="pub-no"></i>', 'Fermé en ce moment'], ['<i class="pub-zone"></i>', 'Zone fermée (chasse, travaux…)'], ['<i class="pub-warn">!</i>', 'Problème signalé'], ['<i class="pub-park">P</i>', 'Parking'], ...(Chasse.any() ? [['<i class="tr"></i>', 'Trésor à trouver'], ['<i class="tr ok"></i>', 'Trésor déjà trouvé']] : [])].map(([m, l]) => `<div><span>${m}</span>${l}</div>`).join('')}</div>`,
     buttons: [{ label: 'Compris', cls: 'primary', value: null }],
   });
   // Un point sur la carte, quelques secondes : le problème marqué, ou celui choisi dans « Mes signalements ».
-  function showSpot(at, name = '') {
+  function center(at) {
     const v = visibleBox(), z = Math.max(map.getZoom(), 16);
     stopFollow();
     map.setView(map.unproject(map.project(at, z).add([innerWidth / 2 - (v.l + v.r) / 2, innerHeight / 2 - (v.t + v.b) / 2]), z), z, { animate: false });
+  }
+  function showSpot(at, name = '') {
+    center(at);
     const m = L.marker(at, { icon: icon('pub-warn sig-spot', '!', 32), title: name || 'Problème marqué', zIndexOffset: 500, interactive: false }).addTo(map);
     setTimeout(() => m.remove(), 12000);
   }
@@ -522,6 +529,7 @@
       <p><b>Vos données</b> : pas de compte, ni nom, ni e-mail. « Mon véhicule » reste sur votre appareil. Votre position n'est envoyée que si vous signalez un problème.</p>
       ${state.map?.reports ? `<p><b>Un signalement</b> envoie la position du problème, l'heure, la catégorie, la photo et le texte que vous ajoutez, et un numéro tiré au hasard pour ce téléphone. Ce numéro sert à vous montrer la réponse et à limiter le nombre d'envois ; il ne dit pas qui vous êtes. Les gestionnaires des sentiers lisent le signalement et décident. S'il est accepté, seuls la catégorie et l'endroit apparaissent sur la carte publique.</p>
       <p>Un signalement refusé est effacé après 30 jours, sans réponse après 90 jours. Pour faire effacer un signalement, écrivez à l'adresse ci-dessous avec la date et l'endroit. Responsable des données : Benoit Jacoby (NPIXELS).</p>` : ''}
+      ${Chasse.any() ? `<p><b>Chasse aux trésors</b> : marquer un trésor envoie l'heure, le code de l'étiquette s'il y en a un, et un autre numéro tiré au hasard pour ce téléphone. L'image de la caméra n'est ni gardée ni envoyée. Votre position est vérifiée sur le téléphone, sans être envoyée. Ce numéro est effacé 30 jours après la chasse.</p>` : ''}
       <p><b>En cas d'accident, appelez le 112.</b></p>
       <p>Une question : <a href="mailto:support@vigitrail.app">support@vigitrail.app</a></p>`,
     buttons: [{ label: 'Fermer', cls: 'primary', value: null }],
@@ -531,14 +539,14 @@
     const toggle = on => { menu.hidden = !on; btn.setAttribute('aria-expanded', on); };
     btn.addEventListener('click', e => { e.stopPropagation(); toggle(menu.hidden); });
     document.addEventListener('click', () => toggle(false));
-    menu.addEventListener('click', e => { ({ legend, about, team, mine: () => { closeList(); Signal.mine(); } })[e.target.closest('[data-act]')?.dataset.act]?.(); });
+    menu.addEventListener('click', e => { ({ legend, about, team, mine: () => { closeList(); Signal.mine(); }, hunt: Chasse.open })[e.target.closest('[data-act]')?.dataset.act]?.(); });
     $('#btn-list').addEventListener('click', openList);
     $('#btn-region').addEventListener('click', pickRegion);
     $('#btn-locate').addEventListener('click', locate);
-    $('#btn-car').addEventListener('click', () => { closeList(); if (Signal.isOpen()) hideSheet(); if (Car.has()) Car.open(); else Car.place(); });
+    $('#btn-car').addEventListener('click', () => { closeList(); if (Signal.isOpen() || Chasse.isOpen()) hideSheet(); if (Car.has()) Car.open(); else Car.place(); });
     document.addEventListener('keydown', e => {
       if (e.key !== 'Escape' || !$('#modal').hidden || Car.isOpen()) return;
-      if (side.classList.contains('open')) closeList(); else if (state.open) closeSheet(); else if (Signal.isOpen()) Signal.close();
+      if (side.classList.contains('open')) closeList(); else if (state.open) closeSheet(); else if (Signal.isOpen()) Signal.close(); else if (Chasse.isOpen()) Chasse.close();
     });
     window.addEventListener('hashchange', openHash);
   }
@@ -547,6 +555,7 @@
   function renderAll() {
     if (state.region && state.map && !regionById(state.region)) { state.region = ''; store.set(REGION, ''); }
     Signal.allow(!!state.map?.reports);
+    Chasse.allow(!!state.map?.hunt);
     renderRegion();
     renderList();
     if (state.open) {
@@ -558,6 +567,11 @@
   const wanted = () => new URLSearchParams(location.hash.slice(1)).get('s');
   function openHash() {
     const id = wanted();
+    if (Qr.parse(location.href)) { // étiquette lue avec l'appareil photo du téléphone
+      history.replaceState(null, '', location.pathname);
+      toast('Touchez le trésor sur la carte, puis scannez son étiquette.');
+      return true;
+    }
     if (!id || !state.map || id === state.open) return !!id;
     if (trailById(id)) openTrail(id); else { history.replaceState(null, '', location.pathname); toast('Ce sentier n\'est pas ou plus sur la carte publique.', 'error'); }
     return true;
@@ -568,14 +582,20 @@
       map, modal, formModal, confirmBox, esc, toast, visibleBox, stopFollow, compressImage, gpsError, gpsReady, gpsDot,
       guard: async () => { if (state.open) closeSheet(); return true; },
       closeSidebar: closeList, modeClick: () => false, inMode: () => false, requestPersist: () => navigator.storage?.persist?.().catch(() => {}),
-      gps: () => ({ latlng: gps.latlng, ts: gps.ts, watching: gps.watchId != null }), busy: () => !!state.open || Signal.isOpen() || !$('#modal').hidden,
+      gps: () => ({ latlng: gps.latlng, ts: gps.ts, watching: gps.watchId != null }), busy: () => !!state.open || Signal.isOpen() || Chasse.isOpen() || !$('#modal').hidden,
     });
     Signal.init({
       esc, toast, confirmBox, gpsReady, rpc, gps: () => gps, trails: all, problems: () => state.map?.problems || [],
       km: (m, exact) => (exact && m < 1000 ? metres(m) : km(m)), when: whenText, show: showSpot, close: act => `<button type="button" class="pub-x" data-sig="${act}" aria-label="Fermer">${CLOSE}</button>`,
-      sheet: showSheet, hideSheet, clear: () => { closeList(); if (state.open) closeSheet(); }, persist: () => navigator.storage?.persist?.().catch(() => {}),
+      sheet: showSheet, hideSheet, clear: () => { closeList(); if (state.open) closeSheet(); Chasse.leave(); }, persist: () => navigator.storage?.persist?.().catch(() => {}),
+    });
+    Chasse.init({
+      map, esc, toast, gpsReady, rpc, gps: () => gps, trails: rid => all().filter(t => has(rid, t.regionId)), km: (m, exact) => (exact && m < 1000 ? metres(m) : km(m)), when: whenText,
+      sheet: showSheet, hideSheet, center, fit, clear: () => { closeList(); if (state.open) closeSheet(); Signal.leave(); }, persist: () => navigator.storage?.persist?.().catch(() => {}),
+      go: at => go(at, 'Endroit du trésor', 'du trésor'),
     });
     bind();
+    if (Qr.parse(location.href)) openHash();
     const linked = !!wanted(), first = store.get(MODE) !== 'public' && !signedIn() && !linked;
     renderList();
     if (first) showSheet(welcomeHTML);

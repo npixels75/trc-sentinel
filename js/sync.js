@@ -403,6 +403,9 @@ const Sync = (() => {
     login, logout, run, session,
     // Appel d'une fonction de la base avec la session (inscription aux notifications push, par exemple).
     rpc: (name, args) => api(`/rest/v1/rpc/${name}`, asJSON(args)),
+    offline: err => err instanceof NetError,
+    // La base a compris la demande et l'a refusée : inutile de la renvoyer telle quelle.
+    refused: err => err instanceof HttpError && err.code >= 400 && err.code < 500 && ![401, 408, 429].includes(err.code),
     // Fonction « equipe » : invitation, mot de passe, suppression d'un compte. signed : avec la session en cours.
     account: (body, signed = false) => (signed ? api : http)('/functions/v1/equipe', { ...asJSON(body), timeout: 30000 }),
     // Prénoms, rôles ou régions changés à l'instant : relus tout de suite.

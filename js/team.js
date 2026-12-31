@@ -25,6 +25,7 @@ const Team = (() => {
       ['suppr', 'Modifier et supprimer les fiches des autres', 'Récupérable pendant 180 jours'],
       ['secteurs', 'Modifier sa région et ses secteurs'],
       ['valider', 'Valider les signalements du public', 'Envoyés sans compte depuis la carte publique'],
+      ['chasse', 'Organiser une chasse aux trésors', 'Trésors, dates et trouvailles'],
     ]],
     ['Données', [
       ['rapport', 'Créer un rapport'],

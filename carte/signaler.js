@@ -8,7 +8,6 @@ const Signal = (() => {
   const KEY = 'myReports', LOCK = 'vigitrail-signalements';
   const NEAR = 300, SAME = 60, MAX_DAY = 10; // mètres, mètres, signalements en 24 heures : mêmes limites que dans la base
   const DAY = 864e5;
-  const GOOD = 30, FAIR = 100, WAIT = 8000, LAST = 25000; // position prise tout de suite à 30 m près, à 100 m près après 8 secondes, plus rien après 25
   const PHOTO_MAX = 340000; // octets ; la base refuse plus de 350 ko
 
   const svg = d => `<svg viewBox="0 0 24 24" class="i" aria-hidden="true">${d}</svg>`;
@@ -63,25 +62,12 @@ const Signal = (() => {
     ui.trails().forEach(t => { const far = Geo.distToLine([lat, lng], t.coords); if (!best || far < best.far) best = { t, far }; });
     return best;
   }
-  // Position du téléphone au moment du geste : la première assez précise.
-  function locate() {
-    const now = ui.gps();
-    if (now.latlng && now.acc <= GOOD && Date.now() - now.ts < 6000) return Promise.resolve({ lat: now.latlng.lat, lng: now.latlng.lng, acc: now.acc });
-    return new Promise((resolve, reject) => {
-      let best = null, watch = null;
-      const from = Date.now(), timer = setInterval(() => { const t = Date.now() - from; if (t > LAST || (t > WAIT && best?.acc <= FAIR)) end(); }, 500);
-      const end = err => {
-        clearInterval(timer);
-        if (watch != null) navigator.geolocation.clearWatch(watch);
-        if (best?.acc <= FAIR) resolve(best); else reject(err || { code: 3, acc: best?.acc });
-      };
-      watch = navigator.geolocation.watchPosition(p => {
-        const { latitude: lat, longitude: lng, accuracy: acc } = p.coords;
-        if (!best || acc < best.acc) best = { lat, lng, acc };
-        if (acc <= GOOD) end();
-      }, err => { if (err.code === 1 || !best) end(err); /* sinon, signal perdu un instant : il revient seul */ }, { enableHighAccuracy: true, maximumAge: 3000, timeout: 30000 });
-    });
-  }
+  const locate = () => Geo.here(ui.gps());
+  const lost = err => ({
+    title: err.acc ? 'Position trop imprécise' : 'Position introuvable',
+    text: err.code === 1 ? 'La localisation est refusée. Autorisez-la dans les réglages du navigateur, puis rechargez la page.'
+      : err.acc ? `Le téléphone hésite sur ${ui.km(err.acc)}. Réessayez à découvert, et vérifiez que la position exacte est autorisée pour le navigateur.` : 'Réessayez à découvert.',
+  });
   async function mark() {
     if (!ui.gpsReady()) return;
     const made = Date.now(), turn = ++search;
@@ -91,8 +77,8 @@ const Signal = (() => {
     let at;
     try { at = await locate(); } catch (err) {
       if (turn !== search) return;
-      show('search', `<h2>${err.acc ? 'Position trop imprécise' : 'Position introuvable'}</h2><p>${err.code === 1 ? 'La localisation est refusée. Autorisez-la dans les réglages du navigateur, puis rechargez la page.'
-        : err.acc ? `Le téléphone hésite sur ${ui.km(err.acc)}. Réessayez à découvert, et vérifiez que la position exacte est autorisée pour le navigateur.` : 'Réessayez à découvert.'}</p>
+      const why = lost(err);
+      show('search', `<h2>${why.title}</h2><p>${why.text}</p>
         <div class="pub-col"><button type="button" class="btn primary" data-sig="mark">Réessayer</button><button type="button" class="btn" data-sig="close">Fermer</button></div>`);
       return;
     }
@@ -330,5 +316,5 @@ const Signal = (() => {
     setInterval(tick, 60000);
     tick();
   }
-  return { init, mine, close, isOpen: () => !!view, leave: () => { if (view) { if (view === 'fill' && cur) edit(cur.id, readNote()); view = ''; cur = null; search++; setPhoto(null); } }, allow(v) { on = v; if (ui) paint(); } };
+  return { init, mine, close, locate, lost, isOpen: () => !!view, leave: () => { if (view) { if (view === 'fill' && cur) edit(cur.id, readNote()); view = ''; cur = null; search++; setPhoto(null); } }, allow(v) { on = v; if (ui) paint(); } };
 })();

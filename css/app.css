@@ -1167,3 +1167,61 @@ button.rs-row.on { box-shadow: inset 0 0 0 2px var(--brand); }
 .rep-known { padding: 10px 14px; background: #fff0d4; color: #6f3e04; border-radius: 14px; }
 .rep-acts { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
 .rep-acts .btn { min-height: 48px; font-size: 15px; }
+
+/* ---------- Chasse aux trésors ---------- */
+.tr { display: grid !important; place-items: center; border: 2.5px solid #fff; border-radius: 13px; background: #f5b82e; color: #432800; box-shadow: 0 2px 7px rgba(0, 0, 0, .4); }
+.tr .i { width: 23px; height: 23px; stroke-width: 2; }
+.tr.ok { background: #dfe6dc; color: #5b685f; }
+.tr em { position: absolute; top: 25px; left: 50%; transform: translateX(-50%); min-width: 18px; border: 1.5px solid #fff; border-radius: 99px; padding: 2.5px 6px; background: #432800; color: #fff; font: 700 10.5px/1 system-ui, sans-serif; text-align: center; white-space: nowrap; }
+.tr.ok em { background: #1f7a43; }
+.hunt-state { margin: 12px 0 10px; }
+.hunt-risks { margin: 4px 0 0; padding-left: 18px; }
+.rep-known + .go-group { margin-top: 10px; }
+.rep-acts.hunt-add { margin: 0 0 12px; }
+.rep-known.hunt-wait { margin: 0 0 12px; }
+.hunt-said { margin: 0 0 10px; }
+.rep-note small { display: block; color: #56635a; font-size: 12.5px; }
+.go-row .badge { vertical-align: 1px; }
+.hunt-code { display: flex; gap: 8px; margin-top: 10px; }
+.hunt-code div { flex: 1; min-width: 0; border: 2px dashed #d99a14; border-radius: 16px; padding: 8px 12px; background: #fff3d1; color: #432800; }
+.hunt-code small { display: block; font-size: 12.5px; color: #6b4a07; }
+.hunt-code b { font: 800 23px/1.25 ui-monospace, Menlo, monospace; letter-spacing: .05em; }
+.hunt-labels { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.report-page .hunt-labels section { overflow: hidden; break-inside: avoid; border: 2px dashed #9aa89a; border-radius: 14px; padding: 14px 16px; }
+.report-page .hunt-labels header { gap: 10px; border: 0; padding: 0; }
+.report-page .hunt-labels header img { width: 38px; height: 38px; }
+.hunt-labels header b, .hunt-labels header small { display: block; line-height: 1.25; }
+.hunt-labels header small { color: #555; font-size: 11.5px; }
+.report-page .hunt-labels h2 { margin: 10px 0 4px; font-size: 21px; }
+.hunt-labels p { margin: 0 0 8px; }
+.hunt-yes { font-weight: 700; font-size: 16px; }
+.hunt-qr { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.hunt-qr .qr { flex: none; width: 38mm; height: 38mm; } /* 3 cm sans la marge blanche */
+.hunt-qr > div { min-width: 0; line-height: 1.4; }
+.report-page .hunt-labels .hunt-qr h2 { margin-top: 0; }
+.hunt-qr code { font: 700 17px/1.3 ui-monospace, Menlo, monospace; letter-spacing: .14em; }
+.hunt-next { min-height: 60px !important; font-size: 17px !important; }
+.hunt-labels ol { margin: 0; padding-left: 18px; line-height: 1.45; }
+@media (max-width: 560px) { .hunt-labels { grid-template-columns: 1fr; } }
+@media print { .hunt-labels { grid-template-columns: 1fr 1fr; } }
+/* Caméra qui lit une étiquette (js/qr.js) */
+.qr-scan { position: fixed; inset: 0; z-index: 3060; overflow: hidden; background: #15241b; color: #fff; text-align: center; }
+.qr-scan video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.qr-frame { position: absolute; left: 50%; top: 45%; width: min(270px, 70vw, 46vh); aspect-ratio: 1; transform: translate(-50%, -50%); border: 5px solid #f5b82e; border-radius: 30px; box-shadow: 0 0 0 200vmax rgba(10, 20, 14, .5); }
+.qr-top { position: absolute; top: 0; left: 0; right: 0; padding: calc(22px + var(--safe-t)) 22px 0; }
+.qr-top h2 { margin: 0; font-size: 22px; }
+.qr-top p { margin: 4px 0 0; font-size: 16px; }
+.qr-low { position: absolute; left: 18px; right: 18px; bottom: calc(22px + var(--safe-b)); display: grid; gap: 10px; max-width: 420px; margin: 0 auto; }
+.qr-low button { min-height: 60px; border: 0; border-radius: 99px; background: #fff; color: #15241b; font: 700 18px/1.2 system-ui, sans-serif; cursor: pointer; }
+.qr-low button.soft { background: rgba(60, 74, 65, .92); color: #fff; }
+.qr-low button:focus-visible { outline: 3px solid #f5b82e; outline-offset: 2px; }
+.qr-msg { position: absolute; left: 18px; right: 18px; top: calc(45% + min(135px, 35vw, 23vh) + 16px); max-width: 420px; margin: 0 auto; border-radius: 16px; padding: 10px 14px; background: #fff0d4; color: #6f3e04; font-weight: 650; }
+.qr-scan.off .qr-frame { display: none; }
+.qr-scan.off .qr-msg { top: 38%; }
+@media (max-height: 520px) { /* téléphone couché : le cadre à gauche, les boutons à droite */
+  .qr-frame { left: 32%; top: 50%; width: 62vh; }
+  .qr-top, .qr-low { left: 60%; right: 14px; padding-left: 0; padding-right: 0; }
+  .qr-low { gap: 8px; bottom: calc(12px + var(--safe-b)); }
+  .qr-low button { min-height: 50px; }
+  .qr-msg, .qr-scan.off .qr-msg { left: 60%; right: 14px; top: 34%; padding: 6px 10px; font-size: 14px; }
+}

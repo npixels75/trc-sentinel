@@ -89,6 +89,21 @@ En cas d'envois abusifs en grand nombre, coupez les signalements, puis videz la 
 delete from private.reports where state = 'wait';
 ```
 
+## Chasse aux trésors
+
+Depuis la version 0.71, une chasse aux trésors peut être montrée sur la carte publique.
+
+- **Qui l'organise** : les gestionnaires, dans leurs régions, et les administrateurs, partout. Le droit s'appelle « Organiser une chasse aux trésors ». Les équipiers ne voient ni les trésors ni les codes avant l'heure.
+- **Où** : ⋯ › **Chasse aux trésors**. Préparez la chasse, placez les trésors, vérifiez les avertissements, puis allumez « Montrer la chasse au public ».
+- **Sans code** (par défaut) : la personne touche « Je l'ai trouvé », sur place, et garde l'objet. Si elle n'en veut pas, elle le remet dans sa cachette et touche « Remettre en jeu », sur place aussi : le trésor redevient à trouver. Rien ne prouve que l'objet y est vraiment ; en cas de doute, vérifiez la cachette. Pour un lot à remettre en main propre, choisissez « Avec QR code » : rien ne prouve ici que l'objet a vraiment été trouvé.
+- **Avec QR code** : la personne scanne l'étiquette du cadeau. Elle garde l'objet ou, si vous avez indiqué où retirer le lot, reçoit un numéro de lot que vous retrouvez dans **Suivi**.
+  1. À la maison : **Trésors** › **Préparer des cadeaux**, puis imprimez les étiquettes et collez-en une sur chaque cadeau. Plastifiez-les ; gardez au moins 3 cm pour le QR code.
+  2. Sur place : cachez le cadeau, puis **Placer un cadeau en le scannant**. Sans réseau, cela marche aussi si la chasse a été ouverte une fois avant sur ce téléphone.
+  3. Avant d'allumer : l'app compte les cadeaux pas encore placés. Le public ne les voit pas.
+- **Une erreur, un abus** : ouvrez le trésor, puis **Remettre à trouver**.
+
+Une chasse ne fait partie ni des exports de l'app, ni de la sauvegarde. Le lien entre un trésor et le téléphone qui l'a trouvé est effacé 30 jours après la fin.
+
 ## Départ ou mot de passe oublié
 
 Dans ⋯ › **Réglages › Utilisateurs**, touchez la personne :

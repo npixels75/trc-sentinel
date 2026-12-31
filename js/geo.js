@@ -218,6 +218,30 @@ const Geo = (() => {
     return out.join('\n');
   }
 
+  // Position du téléphone au moment du geste : la première assez précise. known : { latlng, acc, ts }, la dernière suivie.
+  // Prise tout de suite à 30 m près, à 100 m près après 8 secondes, abandon après 25 secondes.
+  const GOOD = 30, FAIR = 100, WAIT = 8000, LAST = 25000;
+  function here(known = {}) {
+    if (known.latlng && known.acc <= GOOD && Date.now() - known.ts < 6000) return Promise.resolve({ lat: known.latlng.lat, lng: known.latlng.lng, acc: known.acc });
+    // Téléphone immobile : certains ne redonnent pas la position. Sans rien de plus neuf après 8 secondes, la dernière suivie sert.
+    const last = known.latlng && Date.now() - known.ts < 30000 ? { lat: known.latlng.lat, lng: known.latlng.lng, acc: known.acc } : null;
+    return new Promise((resolve, reject) => {
+      let best = null, watch = null;
+      const from = Date.now(), timer = setInterval(() => { const t = Date.now() - from; if (t > LAST || (t > WAIT && (best || last)?.acc <= FAIR)) end(); }, 500);
+      const end = err => {
+        clearInterval(timer);
+        if (watch != null) navigator.geolocation.clearWatch(watch);
+        best = best || last;
+        if (best?.acc <= FAIR) resolve(best); else reject(err || { code: 3, acc: best?.acc });
+      };
+      watch = navigator.geolocation.watchPosition(p => {
+        const { latitude: lat, longitude: lng, accuracy: acc } = p.coords;
+        if (!best || acc < best.acc) best = { lat, lng, acc };
+        if (acc <= GOOD) end();
+      }, err => { if (err.code === 1 || !best) end(err); /* sinon, signal perdu un instant : il revient seul */ }, { enableHighAccuracy: true, maximumAge: 3000, timeout: 30000 });
+    });
+  }
+
   // Emplacements des flèches le long d'une ligne [[x, y], …] en pixels, espacées régulièrement.
   function arrowSpots(pts, gap) {
     const at = [0];
@@ -238,5 +262,5 @@ const Geo = (() => {
     return out;
   }
 
-  return { arrowSpots, dist, length, area, fmtArea, fmtLen, distToLine, nearestOnLine, inPolygon, centroid, simplify, parseGPX, parseKML, buildGPX, round6, styleOnly };
+  return { arrowSpots, here, dist, length, area, fmtArea, fmtLen, distToLine, nearestOnLine, inPolygon, centroid, simplify, parseGPX, parseKML, buildGPX, round6, styleOnly };
 })();
