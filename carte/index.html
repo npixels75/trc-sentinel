@@ -37,6 +37,7 @@
     <svg viewBox="0 0 24 24" class="i"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>
   </button>
   <div id="menu" class="menu" hidden>
+    <button type="button" data-act="mine" hidden>Mes signalements</button>
     <button type="button" data-act="legend">Lire la carte</button>
     <button type="button" data-act="about">À propos et données</button>
     <button type="button" data-act="team">Connexion équipe</button>
@@ -45,6 +46,8 @@
   <div class="pub-top">
     <button type="button" id="btn-region" class="pub-region" aria-haspopup="dialog" hidden><b></b>
       <svg viewBox="0 0 24 24" class="i" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
+    <button type="button" id="btn-mine" class="pub-region pub-mine" hidden><b></b>
+      <svg viewBox="0 0 24 24" class="i" aria-hidden="true"><path d="M10 7l5 5-5 5"/></svg></button>
     <div id="offbar" class="pub-off" role="status" hidden></div>
   </div>
 
@@ -52,6 +55,8 @@
   <aside id="sheet" class="pub-sheet" aria-live="polite" tabindex="-1" hidden></aside>
   <aside id="carcard" class="carcard" aria-label="Mon véhicule" tabindex="-1" hidden></aside>
 
+  <button type="button" id="btn-report" class="pub-report" hidden>
+    <svg viewBox="0 0 24 24" class="i" aria-hidden="true"><path d="M12 21s-7-6.200-7-11.500a7 7 0 0 1 14 0C19 14.800 12 21 12 21zM12 6v4.500M12 13.200v.1"/></svg>Marquer un problème ici</button>
   <nav class="dock" aria-label="Actions">
     <button type="button" id="btn-list" class="primary only-mobile">
       <svg viewBox="0 0 24 24" class="i"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Liste</span></button>
@@ -73,6 +78,7 @@
   <script src="../js/relief.js"></script>
   <script src="../js/near.js"></script>
   <script src="../js/car.js"></script>
+  <script src="signaler.js"></script>
   <script src="carte.js"></script>
 </body>
 </html>

@@ -44,9 +44,10 @@
   </header>
 
   <button id="btn-menu" class="round-btn menu-btn" aria-label="Menu" aria-haspopup="true">
-    <svg viewBox="0 0 24 24" class="i"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>
+    <svg viewBox="0 0 24 24" class="i"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg><span id="menu-count" hidden></span>
   </button>
   <div id="menu" class="menu" hidden>
+    <button data-act="reports" id="menu-reports" hidden>À valider <span class="menu-n"></span></button>
     <button data-act="account" id="menu-account">Se connecter</button>
     <button data-act="report" data-need="rapport">Rapport (PDF / impression)</button>
     <button data-act="regions" data-need="secteurs fermetures">Régions et secteurs</button>
@@ -197,6 +198,7 @@
   <script src="js/clean.js"></script>
   <script src="js/db.js"></script>
   <script src="js/sync.js"></script>
+  <script src="js/reports.js"></script>
   <script src="js/geo.js"></script>
   <script src="js/voice.js"></script>
   <script src="js/relief.js"></script>

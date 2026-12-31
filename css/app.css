@@ -1151,3 +1151,19 @@ button.rs-row.on { box-shadow: inset 0 0 0 2px var(--brand); }
 .pub-region .switch-row b { font-weight: 500; }
 .pub-region .switch-row.all b { font-weight: 650; }
 @media (prefers-reduced-motion: reduce) { .pub-region summary::after { transition: none; } }
+
+/* ---------- Signalements du public à valider (js/reports.js) ---------- */
+#menu-count, .menu-n { min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #b4530a; color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
+#menu-count { position: absolute; top: -5px; right: -5px; }
+.menu-n { display: inline-block; margin-left: 6px; }
+.rep-n { color: #b4530a; white-space: nowrap; }
+.modal-body .go-group + .hint { margin-top: 10px; }
+.modal-body :is(.hint, .check-list) + .field { margin-top: 12px; }
+.modal-body .field + .check { margin-top: 12px; }
+.rep-photos { display: flex; gap: 8px; overflow-x: auto; margin: 10px 0; }
+.rep-photos img { flex: 0 0 auto; height: 190px; max-width: 100%; border-radius: 16px; object-fit: cover; }
+.rep-photos img:only-child { width: 100%; }
+.rep-note { padding: 10px 14px; background: var(--soft); border-radius: 14px; overflow-wrap: anywhere; }
+.rep-known { padding: 10px 14px; background: #fff0d4; color: #6f3e04; border-radius: 14px; }
+.rep-acts { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.rep-acts .btn { min-height: 48px; font-size: 15px; }

@@ -53,6 +53,7 @@ const Clean = (() => {
       list(o, isId, ['photoIds'], true);
       list(o, isId, ['voiceIds', 'afterIds']);
       text(o, ['category', 'description']);
+      if (o.from !== undefined && o.from !== 'public') delete o.from; // signalé sans compte, depuis la carte publique
       rows(o, 'times', t => { only(t, isNum, ['hours', 'people']); text(t, ['who', 'note']); return isId(t.id) && isDay(t.date); });
       return true;
     },

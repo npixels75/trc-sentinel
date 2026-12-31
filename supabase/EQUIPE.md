@@ -74,6 +74,21 @@ Si le super-admin n'a plus accès à son compte, la même commande donne le rôl
 
 Lien perdu ou expiré : ⋯ › **Réglages › Utilisateurs**, touchez le nom, puis créez un nouveau lien.
 
+## Signalements du public
+
+Depuis la version 0.70, le public peut signaler un problème sans compte, depuis la carte publique.
+
+- **Qui valide** : les gestionnaires, pour leurs régions, et les administrateurs, partout. Le droit s'appelle « Valider les signalements du public » dans ⋯ › **Réglages › Droits des rôles**.
+- **Où** : ⋯ › **À valider**. Une pastille sur le menu indique combien de problèmes attendent.
+- **Accepter** crée un problème ordinaire. **Joindre** rattache le signalement à un problème déjà connu. **Refuser** envoie un court motif à la personne.
+- **Couper les signalements** : ⋯ › **À valider**, interrupteur en bas de la liste (administrateurs seulement). Le bouton disparaît alors de la carte publique.
+
+En cas d'envois abusifs en grand nombre, coupez les signalements, puis videz la liste d'attente dans Supabase › **SQL Editor** (définitif) :
+
+```sql
+delete from private.reports where state = 'wait';
+```
+
 ## Départ ou mot de passe oublié
 
 Dans ⋯ › **Réglages › Utilisateurs**, touchez la personne :

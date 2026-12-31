@@ -1183,6 +1183,45 @@ grant select, delete on public.push_subs to service_role;
 grant usage on schema public to service_role;
 grant select on public.members, public.records to service_role;
 
+-- ---------- Signalements du public : table ----------
+-- Un visiteur sans compte signale un problème depuis la carte publique (carte/signaler.js). Rien n'arrive dans les fiches
+-- de l'équipe avant l'accord d'un gestionnaire de la région ou d'un administrateur (fonctions plus bas).
+do $$ begin
+  -- Première installation : les gestionnaires reçoivent le droit de valider, même si leurs droits ont déjà été réglés dans l'app.
+  if to_regclass('private.reports') is null then
+    update private.roles set rights = rights || '{valider}'::text[] where role = 'gestionnaire' and not 'valider' = any (rights);
+  end if;
+end $$;
+create table if not exists private.reports (
+  id       text primary key,                  -- tiré au hasard par le téléphone : un envoi répété ne crée pas de doublon
+  phone    text not null,                     -- empreinte du numéro tiré au hasard pour ce téléphone, jamais le numéro lui-même
+  made     timestamptz not null,              -- moment où la personne a marqué le problème
+  sent     timestamptz not null default now(),
+  lat      double precision not null,
+  lng      double precision not null,
+  acc      integer,                           -- précision annoncée par le téléphone, en mètres
+  category text not null,
+  note     text not null default '',
+  photo    bytea,
+  trail    text not null,                     -- sentier public le plus proche
+  state    text not null default 'wait' check (state in ('wait', 'ok', 'no')),
+  point    text,                              -- problème créé ou rejoint
+  reason   text not null default '',          -- motif du refus, montré à la personne
+  decided  timestamptz,
+  by       uuid references auth.users (id) on delete set null
+);
+create index if not exists reports_phone on private.reports (phone, sent);
+create index if not exists reports_state on private.reports (state, sent);
+alter table private.reports enable row level security;
+-- Interrupteur des administrateurs : reçoit-on les signalements du public ? Le bouton n'apparaît que si « open » est vrai.
+create table if not exists private.report_gate (
+  one  boolean primary key default true check (one),
+  open boolean not null default true
+);
+insert into private.report_gate (one) values (true) on conflict do nothing;
+alter table private.report_gate enable row level security;
+revoke all on private.reports, private.report_gate from public, anon, authenticated;
+
 -- ---------- Carte publique ----------
 -- Ce que tout le monde peut voir sans compte (page « carte/ »). Un sentier n'y est que si un gestionnaire ou un
 -- administrateur l'a rendu visible (data.public), s'il n'est ni privé ni supprimé, et s'il est rangé dans une région.
@@ -1251,6 +1290,7 @@ as $$
       and coalesce(nullif(c.data ->> 'to', ''), c.data ->> 'from') >= ((now() at time zone 'Europe/Brussels')::date - 1)::text
   )
   select jsonb_build_object(
+    'reports', (select open from private.report_gate), -- la page montre le bouton « Marquer un problème ici »
     'trails', (select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
         'id', id, 'name', left(data ->> 'name', 120), 'coords', line, 'regionId', region,
         'difficulty', private.plain_code(data ->> 'difficulty'), 'type', private.plain_code(data ->> 'type'),
@@ -1314,7 +1354,7 @@ declare
 begin
   if not exists (select 1 from private.public_map where dirty) then return; end if;
   d := private.build_public_map();
-  update private.public_map set data = d, v = md5(d::text), dirty = false, at = now();
+  update private.public_map set data = d, v = md5(d::text), dirty = false, at = now() where dirty; -- « where » exigé par Supabase
 exception when others then -- jamais d'envoi de l'équipe bloqué par la carte publique : elle reste marquée à refaire
   raise warning 'Carte publique non préparée : %', sqlerrm;
 end $$;
@@ -1342,6 +1382,7 @@ revoke all on function private.plain_path(jsonb), private.plain_code(text), priv
   private.mark_public_map(), private.refresh_public_map() from public, anon, authenticated;
 revoke all on function public.public_map(text) from public;
 grant execute on function public.public_map(text) to anon, authenticated;
+update private.public_map set dirty = true where not dirty; -- la préparation a pu changer avec cette version
 select private.refresh_public_map();
 
 -- ---------- Pause des envois ----------
@@ -1368,7 +1409,7 @@ begin
   if until_ > begins + interval '7 days' then
     raise exception 'Une maintenance dure 7 jours au plus.';
   end if;
-  delete from private.pause;
+  delete from private.pause where one; -- Supabase refuse, depuis l'app, un « delete » sans « where »
   if until_ is not null then
     insert into private.pause (starts, until, message, by, by_name)
     values (begins, until_, left(coalesce(message_, ''), 200), auth.uid(), (select name from public.members where user_id = auth.uid()));
@@ -1377,9 +1418,182 @@ end $$;
 revoke all on function public.set_pause(timestamptz, text, timestamptz) from public, anon;
 grant execute on function public.set_pause(timestamptz, text, timestamptz) to authenticated;
 
+-- ---------- Signalements du public : fonctions ----------
+-- Pause en cours : un signalement attend sur le téléphone, une décision attend la fin.
+create or replace function private.paused() returns boolean
+language sql stable security definer set search_path = ''
+as $$ select exists (select 1 from private.pause p where p.starts <= now() and p.until > now()) $$;
+
+-- Sentier public le plus proche, et sa distance en mètres.
+create or replace function private.near_public(lat double precision, lng double precision, out trail text, out far double precision)
+language sql stable security definer set search_path = ''
+as $$
+  select g.id, (point(near_public.lng * g.k, near_public.lat) <-> g.line) * 111194.93
+  from private.trail_geo g join public.records t on t.store = 'trails' and t.id = g.id
+  where not t.deleted and not t.private and t.data -> 'public' = 'true'::jsonb and coalesce(t.data ->> 'private', '') <> 'true'
+    and private.top_region(t.data ->> 'regionId') is not null
+  order by 2 limit 1
+$$;
+
+-- À décider : en attente, ou accepté depuis plus d'un jour sans que le problème soit jamais arrivé (téléphone perdu, app effacée).
+create or replace function private.report_open(r private.reports) returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select r.state = 'wait' or (r.state = 'ok' and r.decided < now() - interval '1 day'
+    and not exists (select 1 from public.records p where p.store = 'points' and p.id = r.point))
+$$;
+
+-- Cette personne décide-t-elle pour ce sentier ? Les administrateurs : partout, même si le sentier n'a plus de région.
+create or replace function private.may_judge(who uuid, trail_ text) returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select private.has_right(who, 'valider') and (private.is_admin(who) or exists (
+    select 1 from public.members m join public.records t on t.store = 'trails' and t.id = trail_ and not t.deleted and not t.private
+    where m.user_id = who and private.top_region(t.data ->> 'regionId') = any (m.regions)))
+$$;
+
+-- Ce qui n'a plus à être gardé. Refusé : 30 jours. Sans réponse : 90 jours. Accepté : un an, sans la photo ni le texte,
+-- qui sont déjà dans la fiche du problème.
+create or replace function private.clean_reports() returns void
+language sql volatile security definer set search_path = ''
+as $$
+  delete from private.reports r where (r.state = 'no' and r.decided < now() - interval '30 days')
+    or (r.state = 'wait' and r.sent < now() - interval '90 days') or (r.state = 'ok' and r.decided < now() - interval '365 days');
+  update private.reports r set photo = null, note = '' where r.state = 'ok' and (r.photo is not null or r.note <> '')
+    and exists (select 1 from public.records p where p.store = 'points' and p.id = r.point);
+$$;
+
+-- Envoi, sans compte. Réponse : { ok } ou { error }.
+-- closed : signalements coupés. pause : maintenance. limit : 10 par téléphone en 24 heures. busy : trop de signalements en attente.
+-- far : à plus de 300 m d'un sentier public. bad : contenu inutilisable.
+create or replace function public.send_report(report jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  rid   text := report ->> 'id';
+  key_  text := report ->> 'phone';
+  uuid_ constant text := '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
+  ms    double precision;
+  la    double precision;
+  lo    double precision;
+  near  record;
+  pic   text := report ->> 'photo';
+  img   bytea;
+begin
+  if not (select open from private.report_gate) then return jsonb_build_object('error', 'closed'); end if;
+  if private.paused() then return jsonb_build_object('error', 'pause'); end if;
+  if coalesce(rid, '') !~ uuid_ or coalesce(key_, '') !~ uuid_ or jsonb_typeof(report -> 'lat') is distinct from 'number'
+    or jsonb_typeof(report -> 'lng') is distinct from 'number' or jsonb_typeof(report -> 'made') is distinct from 'number' then
+    return jsonb_build_object('error', 'bad');
+  end if;
+  la := (report ->> 'lat')::double precision; lo := (report ->> 'lng')::double precision; ms := (report ->> 'made')::double precision;
+  if abs(la) > 90 or abs(lo) > 180 then return jsonb_build_object('error', 'bad'); end if;
+  key_ := encode(sha256(convert_to(key_, 'UTF8')), 'hex');
+  perform pg_advisory_xact_lock(hashtextextended('report' || key_, 0)); -- deux envois du même téléphone passent l'un après l'autre
+  -- Déjà reçu : la réponse s'était perdue en route.
+  if exists (select 1 from private.reports r where r.id = rid) then
+    return case when exists (select 1 from private.reports r where r.id = rid and r.phone = key_) then jsonb_build_object('ok', true) else jsonb_build_object('error', 'bad') end;
+  end if;
+  perform private.clean_reports();
+  if (select count(*) from private.reports r where r.phone = key_ and r.sent > now() - interval '24 hours') >= 10 then return jsonb_build_object('error', 'limit'); end if;
+  if (select count(*) from private.reports r where r.state = 'wait') >= 1500 then return jsonb_build_object('error', 'busy'); end if;
+  select * into near from private.near_public(la, lo);
+  if near.far is null or near.far > 300 then return jsonb_build_object('error', 'far'); end if;
+  -- Photo : JPEG seulement, 350 ko au plus. Trop de photos en attente : le signalement passe sans la sienne.
+  if pic like '/9j/%' and length(pic) <= 480000 and (select count(*) from private.reports r where r.photo is not null) < 300 then
+    begin
+      img := decode(pic, 'base64');
+    exception when others then img := null;
+    end;
+  end if;
+  insert into private.reports (id, phone, made, lat, lng, acc, category, note, photo, trail)
+  values (rid, key_, case when ms between extract(epoch from now() - interval '30 days') * 1000 and extract(epoch from now()) * 1000 then to_timestamp(ms / 1000) else now() end,
+    round(la::numeric, 6), round(lo::numeric, 6),
+    case when jsonb_typeof(report -> 'acc') = 'number' then least(greatest((report ->> 'acc')::double precision, 0), 5000)::integer end,
+    case when report ->> 'category' in ('Arbre tombé', 'Érosion', 'Eau / drainage', 'Boue', 'Balisage / panneau', 'Passerelle / structure', 'Végétation', 'Déchets') then report ->> 'category' else 'Autre' end,
+    left(trim(regexp_replace(coalesce(report ->> 'note', ''), '[[:cntrl:]]+', ' ', 'g')), 200), img, near.trail);
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- Ce que deviennent les signalements d'un téléphone. Il faut connaître son numéro, que seul ce téléphone possède.
+-- wait : à valider. ok : accepté. fixed : réparé. closed : retiré par l'équipe. no : refusé, avec son motif.
+create or replace function public.report_status(phone_ text) returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'reason', x.reason, 'state', case
+      when x.state <> 'ok' or p.id is null then x.state
+      when p.data ->> 'status' = 'termine' then 'fixed' when p.deleted then 'closed' else 'ok' end)), '[]')
+  from (select * from private.reports r where r.phone = encode(sha256(convert_to(phone_, 'UTF8')), 'hex') order by r.sent desc limit 100) x
+  left join public.records p on p.store = 'points' and p.id = x.point
+$$;
+
+-- Liste d'attente d'un gestionnaire (ses régions) ou d'un administrateur. Vide si la personne n'a pas le droit de valider.
+-- same : signe commun aux signalements d'un même téléphone. ok et no : ce qui a déjà été décidé pour ce téléphone.
+create or replace function public.reports_waiting() returns jsonb
+language plpgsql volatile security definer set search_path = ''
+as $$
+begin
+  if not private.has_right(auth.uid(), 'valider') then return null; end if;
+  perform private.clean_reports();
+  return jsonb_build_object('open', (select open from private.report_gate), 'list', (
+    select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'made', floor(extract(epoch from x.made) * 1000), 'lat', x.lat, 'lng', x.lng, 'acc', x.acc,
+      'category', x.category, 'note', x.note, 'trail', x.trail, 'photo', x.photo is not null, 'same', left(x.phone, 8),
+      'ok', (select count(*) from private.reports o where o.phone = x.phone and o.state = 'ok'),
+      'no', (select count(*) from private.reports o where o.phone = x.phone and o.state = 'no')) order by x.made desc), '[]')
+    from (select * from private.reports r where private.report_open(r) and private.may_judge(auth.uid(), r.trail) order by r.made desc limit 300) x));
+end $$;
+
+create or replace function public.report_photo(id_ text) returns text
+language sql stable security definer set search_path = ''
+as $$
+  select replace(encode(r.photo, 'base64'), E'\n', '') from private.reports r
+  where r.id = id_ and private.report_open(r) and private.may_judge(auth.uid(), r.trail)
+$$;
+
+-- Décision. ok : le problème « point_ » est créé par l'app, ou existe déjà (même endroit). no : refusé, avec un motif court.
+-- Rend le nombre de signalements décidés : 0 si quelqu'un d'autre est passé avant.
+create or replace function public.report_decide(ids text[], action text, point_ text default null, reason_ text default null) returns integer
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  n integer;
+begin
+  if not private.has_right(auth.uid(), 'valider') then raise exception 'Vos droits ne permettent pas de valider.' using errcode = '42501'; end if;
+  if private.paused() then raise exception 'Maintenance en cours : réessayez après.'; end if;
+  if action = 'ok' then
+    if coalesce(point_, '') !~ '^[A-Za-z0-9_:.-]{1,100}$' then raise exception 'Problème inconnu.'; end if;
+    if exists (select 1 from public.records p where p.store = 'points' and p.id = point_ and (p.deleted or p.private)) then raise exception 'Ce problème n''existe plus.'; end if;
+  elsif action is distinct from 'no' then raise exception 'Décision inconnue.';
+  end if;
+  update private.reports r set state = action, decided = now(), by = auth.uid(),
+    point = case when action = 'ok' then point_ end,
+    reason = case when action = 'no' then left(trim(coalesce(reason_, '')), 120) else '' end,
+    photo = case when action = 'ok' then r.photo end, note = case when action = 'ok' then r.note else '' end
+  where r.id = any (ids) and private.report_open(r) and private.may_judge(auth.uid(), r.trail);
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+create or replace function public.set_reports_open(on_ boolean) returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+begin
+  if not private.is_admin(auth.uid()) then raise exception 'Réservé aux administrateurs.' using errcode = '42501'; end if;
+  update private.report_gate set open = coalesce(on_, false) where one;
+  update private.public_map set dirty = true where not dirty;
+  perform private.refresh_public_map();
+end $$;
+
+revoke all on function private.paused(), private.near_public(double precision, double precision), private.report_open(private.reports),
+  private.may_judge(uuid, text), private.clean_reports() from public, anon, authenticated;
+revoke all on function public.send_report(jsonb), public.report_status(text) from public;
+grant execute on function public.send_report(jsonb), public.report_status(text) to anon, authenticated;
+revoke all on function public.reports_waiting(), public.report_photo(text), public.report_decide(text[], text, text, text), public.set_reports_open(boolean) from public, anon;
+grant execute on function public.reports_waiting(), public.report_photo(text), public.report_decide(text[], text, text, text), public.set_reports_open(boolean) to authenticated;
+
 -- ---------- Réveil ----------
 -- Appelée chaque jour par GitHub (.github/workflows/reveil-base.yml) pour éviter la mise en pause.
--- Ouverte sans compte, comme public_map : elle répond « true » et ne touche à aucune donnée.
+-- Ouverte sans compte, comme public_map, send_report et report_status : elle répond « true » et ne touche à aucune donnée.
 create or replace function public.ping() returns boolean
 language sql stable set search_path = ''
 as $$ select true $$;
@@ -1388,7 +1602,8 @@ grant execute on function public.ping() to anon, authenticated;
 
 commit;
 
--- Contrôle : affiche les membres et leur rôle, qui est responsable, « true » si l'historique est en service, et « true » si la carte publique est prête.
+-- Contrôle : affiche les membres et leur rôle, qui est responsable, « true » si l'historique est en service,
+-- « true » si la carte publique est prête, et « true » si les signalements du public sont prêts.
 select name, role, lead as responsable, created, exists (select 1 from pg_trigger where tgname = 'keep_history' and tgenabled = 'O') as historique_actif,
-  (select not dirty from private.public_map) as carte_publique_prete
+  (select not dirty from private.public_map) as carte_publique_prete, to_regproc('public.send_report') is not null as signalements_prets
 from public.members order by created;

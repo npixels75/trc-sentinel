@@ -2468,7 +2468,7 @@
           <div class="pos"><span id="pos-text">${fmtPos(p.lat, p.lng)}</span>
             <button type="button" class="btn" data-act="pos-gps">Ma position</button></div>
           <span class="hint" data-full>Faites glisser le marqueur sur la carte pour ajuster.</span></div>
-        ${f.id ? `<div class="meta">Créé le ${fmtDateTime(p.created)} · modifié le ${fmtDateTime(p.updated)}${byWho(p)}${p.doneAt && p.status === 'termine' ? ` · terminé le ${fmtDate(p.doneAt)}` : ''}</div>` : ''}
+        ${f.id ? `<div class="meta">Créé le ${fmtDateTime(p.created)} · modifié le ${fmtDateTime(p.updated)}${byWho(p)}${p.doneAt && p.status === 'termine' ? ` · terminé le ${fmtDate(p.doneAt)}` : ''}${p.from === 'public' ? ' · signalé depuis la carte publique' : ''}</div>` : ''}
       </div>
       <div class="panel-foot">
         ${f.id ? '<button class="btn ghost danger-text" data-act="delete">Supprimer</button>' : ''}
@@ -2527,6 +2527,26 @@
     toast('Point enregistré');
     requestPersist();
     if (round) openRound(round);
+  }
+
+  // Signalement du public accepté : il devient un problème ordinaire (js/reports.js).
+  async function createReported(r, blobs) {
+    const now = Date.now(), photos = blobs.map(blob => ({ id: uid(), pointId: r.id, blob, created: r.created, updated: now }));
+    const p = { type: 'probleme', priority: 'moyenne', status: 'nouveau', from: 'public', ...r, updated: now, photoIds: photos.map(ph => ph.id), afterIds: [] };
+    await DB.bulkPut('photos', photos);
+    await DB.put('points', p);
+    state.points.set(p.id, p);
+    renderAll();
+  }
+  // Montre l'endroit d'un signalement ; le bouton de la bulle y ramène.
+  async function showReported(r, label, back) {
+    if (!(await guard())) return;
+    closeSidebar();
+    focusOn([r.lat, r.lng], Math.max(map.getZoom(), 16));
+    const el = document.createElement('div');
+    el.innerHTML = `<b>${esc(label)}</b><div class="guide-links"><button type="button" class="btn">Revenir au signalement</button></div>`;
+    const pop = L.popup({ className: 'park-bubble', minWidth: 210, maxWidth: 210, autoPan: false }).setLatLng([r.lat, r.lng]).setContent(el).openOn(map);
+    el.querySelector('button').onclick = () => { map.closePopup(pop); back(); };
   }
 
   async function deletePoint() {
@@ -4719,6 +4739,7 @@
       if (!b) return;
       menu.hidden = true;
       ({
+        'reports': Reports.show,
         'account': showAccount,
         'report': () => askReport(state.form?.kind === 'trail' ? state.form.id || '' : ''),
         'regions': manageRegions,
@@ -5590,6 +5611,8 @@
     const row = $('#modal [data-go="account"]');
     if (row) row.outerHTML = accountRow(st);
     paintMoved(st);
+    if (st.state === 'off' || st.state === 'blocked') Reports.clear();
+    else if (st.state === 'ok') Reports.check();
   }
 
   async function syncNow() {
@@ -5997,6 +6020,11 @@
       gpsReady: gpsAvailable, gpsDot: updateGpsDot, inMode: () => !!state.mode,
       gps: () => ({ latlng: state.gps.latlng, ts: state.gps.ts, watching: state.gps.watchId != null || state.track?.watchId != null }),
       busy: () => !!(state.form || state.mode || !$('#modal').hidden || !$('#report').hidden || Annot.isOpen()),
+    });
+    Reports.init({
+      modal, formModal, confirmBox, goRow, esc, toast, compressImage, uid, trailName: id => trailName(id) || 'Sentier supprimé', when: fmtDateTime,
+      problems: () => [...state.points.values()].filter(p => p.type === 'probleme' && p.status !== 'termine' && !p.private && !p._denied).map(p => ({ id: p.id, title: p.title || 'Problème', lat: p.lat, lng: p.lng })),
+      create: createReported, showOnMap: showReported,
     });
     bindUI();
     News.init({ onPlace: placeSolved });
