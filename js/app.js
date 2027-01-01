@@ -5627,7 +5627,7 @@
         <p lang="en">Trail management &amp; alerts<br><small lang="fr">Version ${About.VERSION}</small></p>
         <button type="button" class="about-npx" aria-label="NPIXELS : rejouer l'animation">${About.logo}</button>
         <p>© 2026 Benoit Jacoby · NPIXELS<br>Tous droits réservés.</p>
-        <p>${ext('https://www.npixels.be', 'www.npixels.be')}<br><a href="${mail}">support@vigitrail.app</a></p>
+        <p>${ext('https://www.npixels.be', 'www.npixels.be')}<br><a href="${mail}">support@vigitrail.app</a><br>${UI.privacyLink()}</p>
         <p class="about-credits">Cartes : © ${ext('https://www.openstreetmap.org/copyright', 'OpenStreetMap')}, SRTM, ${ext('https://opentopomap.org', 'OpenTopoMap')} (CC-BY-SA).
           Altitudes : ${ext('https://github.com/tilezen/joerd/blob/master/docs/attribution.md', 'Terrain Tiles')}. Affichage de la carte : ${ext('https://leafletjs.com', 'Leaflet')}.</p>
       </div>`,

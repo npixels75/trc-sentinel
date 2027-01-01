@@ -89,5 +89,8 @@ const UI = (() => {
   const guideLinks = s => GUIDES.filter(g => !g.skip?.()).map(g =>
     `<a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(g.url(`${Number(s.lat).toFixed(6)},${Number(s.lng).toFixed(6)}`))}">${g.label}</a>`).join('');
 
-  return { esc, toast, modal, confirmBox, formModal, compressImage, guideLinks };
+  // Ce que VigiTrail garde, et combien de temps. Toujours dans un nouvel onglet : un signalement en cours reste ouvert.
+  const privacyLink = (text = 'Vie privée') => `<a href="https://vigitrail.app/vie-privee.html" target="_blank" rel="noopener">${text}</a>`;
+
+  return { esc, privacyLink, toast, modal, confirmBox, formModal, compressImage, guideLinks };
 })();

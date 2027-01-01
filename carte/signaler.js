@@ -128,7 +128,7 @@ const Signal = (() => {
       <div id="sig-photo">${photoHTML(r)}</div>
       <div class="field"><label for="sig-note">Un mot de plus (facultatif)</label><input type="text" id="sig-note" maxlength="200" autocomplete="off" enterkeyhint="done" placeholder="Exemple : passage à pied possible" value="${ui.esc(r.note)}"></div>
       <div id="sig-same">${knownHTML(r)}</div>
-      <p class="sig-hint">Sont envoyés : la position, l'heure, la catégorie, ce que vous ajoutez et un numéro tiré au hasard pour ce téléphone. Ni nom, ni e-mail.</p>
+      <p class="sig-hint">Sont envoyés : la position, l'heure, la catégorie, ce que vous ajoutez et un numéro tiré au hasard pour ce téléphone. Ni nom, ni e-mail. ${UI.privacyLink()}</p>
       <div class="pub-row"><button type="button" class="btn danger-text" data-sig="delete">Supprimer</button><button type="button" class="btn primary" data-sig="send">Envoyer</button></div>`, true);
   }
   async function smaller(file) {

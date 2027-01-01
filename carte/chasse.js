@@ -365,7 +365,7 @@ const Chasse = (() => {
   function codeForm(t, value = '', error = '') {
     show('code', `${head(`Trésor ${t.n}`, 'Tapez le code écrit sous le QR code')}<div class="field"><label for="ch-code">Code, 5 signes</label><input type="text" id="ch-code" class="ch-code" maxlength="7" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="done" value="${ui.esc(value)}"></div>
       <div id="ch-err" role="alert">${error}</div>
-      <p class="sig-hint">Sont envoyés : le code, l'heure et un numéro tiré au hasard pour ce téléphone. Ni nom, ni e-mail, ni position.</p>${row(btn('back', 'Retour'), btn('send', 'Valider', true))}`, t.id);
+      <p class="sig-hint">Sont envoyés : le code, l'heure et un numéro tiré au hasard pour ce téléphone. Ni nom, ni e-mail, ni position. ${UI.privacyLink()}</p>${row(btn('back', 'Retour'), btn('send', 'Valider', true))}`, t.id);
     $('#ch-code').focus();
     if (value) $('#ch-code').select();
   }

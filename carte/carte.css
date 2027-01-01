@@ -106,6 +106,7 @@ small.pub-to { color: #56635a; }
 .pub-sheet .field { margin-top: 14px; }
 .pub-sheet .field input { min-height: 48px; font-size: 16px; }
 .pub-sheet .sig-hint { margin-top: 8px; color: #56635a; font-size: 12.8px; line-height: 1.4; }
+.pub-sheet .sig-hint a { display: inline-block; padding: 7px 4px; margin: -7px -4px; color: var(--brand); font-weight: 600; } /* assez grand pour un doigt, sans écarter les lignes */
 .pub-sheet .btn.danger-text { flex: 0 1 auto; }
 .pub-col .btn.danger-text { flex: 1; }
 .pub-b.sig-todo { background: #b4530a; border-color: #b4530a; color: #fff; }
@@ -169,3 +170,4 @@ small.pub-to { color: #56635a; }
 }
 @media (prefers-reduced-motion: reduce) { .sidebar.pub-list { transition: none; } }
 @media print { .dock, .menu-btn, .pub-top, .leaflet-control-container { display: none; } }
+#modal p a { color: var(--brand); font-weight: 600; }

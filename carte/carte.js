@@ -531,6 +531,7 @@
       <p>Un signalement refusé est effacé après 30 jours, sans réponse après 90 jours. Pour faire effacer un signalement, écrivez à l'adresse ci-dessous avec la date et l'endroit. Responsable des données : Benoit Jacoby (NPIXELS).</p>` : ''}
       ${Chasse.any() ? `<p><b>Chasse aux trésors</b> : marquer un trésor envoie l'heure, le code de l'étiquette s'il y en a un, et un autre numéro tiré au hasard pour ce téléphone. L'image de la caméra n'est ni gardée ni envoyée. Votre position est vérifiée sur le téléphone, sans être envoyée. Ce numéro est effacé 30 jours après la chasse.</p>` : ''}
       <p><b>En cas d'accident, appelez le 112.</b></p>
+      <p>Le détail, et vos droits : ${UI.privacyLink('page « Vie privée »')}</p>
       <p>Une question : <a href="mailto:support@vigitrail.app">support@vigitrail.app</a></p>`,
     buttons: [{ label: 'Fermer', cls: 'primary', value: null }],
   });
