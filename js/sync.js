@@ -414,6 +414,7 @@ const Sync = (() => {
     now: () => { photosToCheck = true; return run(); },
     idle: () => Promise.resolve(running),
     name: id => members[id] || '',
+    team: () => Object.entries(members).map(([id, name]) => ({ id, name: String(name || '').trim() })),
     // Vrai si la fiche appartient au compte de cet appareil (ou n'a pas encore été envoyée).
     mine: r => !r._cby || r._cby === owner,
     // Auteur au sens des droits. Une fiche reçue sans auteur (compte supprimé) n'est à personne.

@@ -266,7 +266,7 @@
     const W = window.innerWidth, H = window.innerHeight;
     const box = { l: 0, t: 0, r: W, b: H };
     const panel = $('#panel'), side = $('#sidebar'), brand = $('.brandbar');
-    box.t = Math.max(brand.getBoundingClientRect().bottom, $('#trackbar').getBoundingClientRect().bottom);
+    box.t = Math.max(...[brand, $('#trackbar'), $('#chronobar')].map(el => el.getBoundingClientRect().bottom));
     if (isMobile()) {
       if (!panel.hidden) box.b = Math.min(box.b, sheetForm() ? H - snapHeight(state.form.snap) : panel.getBoundingClientRect().top);
       else if (side.classList.contains('open')) box.b = Math.min(box.b, side.getBoundingClientRect().top);
@@ -444,7 +444,7 @@
 
   // Ce qu'un droit limité permet dans une fiche : champs, actions, ajout de fichiers.
   const LIMITS = {
-    tache: { fields: ['status'], acts: ['add-time', 'rm-time', 'stage-photo', 'rec-voice', 'stop-voice', 'rm-photo', 'rm-voice'], files: true, label: 'l\'avancement, les heures, vos photos et vos notes vocales' },
+    tache: { fields: ['status'], acts: ['add-time', 'rm-time', 'chrono-start', 'chrono-stop', 'stage-photo', 'rec-voice', 'stop-voice', 'rm-photo', 'rm-voice'], files: true, label: 'l\'avancement, les heures, vos photos et vos notes vocales' },
     projets: { fields: ['projectId'], acts: [], label: 'le projet' },
     etat: { fields: ['status'], acts: [], label: 'l\'état du sentier' },
     controle: { fields: ['condition'], acts: ['add-insp', 'rm-insp', 'rec-voice', 'stop-voice', 'rm-photo', 'rm-voice'], files: true, label: 'l\'état, les inspections, vos photos et vos notes vocales' },
@@ -2613,7 +2613,10 @@
     const times = [...(p.times || [])].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
     return `<div class="insp-box">
       <div class="insp-head"><b>Heures passées</b><span class="due">${times.length ? `Total : ${fmtHours(hoursOf(p))}` : 'Aucune heure saisie'}</span></div>
-      <div class="actions-row"><button type="button" class="btn" data-act="add-time">＋ Ajouter du temps</button></div>
+      ${!p.id ? '<p class="hint">Enregistrez d\'abord cette fiche pour lancer un chrono.</p>'
+        : Chrono.isOf(p.id) ? `<p class="ch-sum">Chrono ${Chrono.paused() ? 'en pause' : 'en cours'}, démarré ${esc(Chrono.since())}</p><button type="button" class="btn primary ch-go" data-act="chrono-stop">Terminer le chrono</button>`
+          : `<button type="button" class="btn primary ch-go" data-act="chrono-start"><svg viewBox="0 0 24 24" class="i" aria-hidden="true"><circle cx="12" cy="13.500" r="7.500"/><path d="M12 9.500v4l2.500 1.500M9.500 2.500h5M12 2.500V6"/></svg>Démarrer le chrono</button>`}
+      <div class="actions-row"><button type="button" class="btn" data-act="add-time">＋ Saisir un temps à la main</button></div>
       ${times.length ? `<ul class="insp-list">${times.map(t => `<li><div class="insp-line"><b>${fmtDay(t.date)}</b>
           <span class="badge">${fmtHours(Number(t.hours))}${t.people > 1 ? ` × ${esc(t.people)} pers.` : ''}</span>
           ${t.who ? `<small>${esc(t.who)}</small>` : ''}
@@ -2622,31 +2625,75 @@
     </div>`;
   }
 
-  async function addTime() {
-    const f = state.form;
-    const who = localStorage.getItem('jalon.inspector') || '';
-    const t = await formModal({
-      title: 'Ajouter du temps', okLabel: 'Ajouter',
-      html: `<div class="modal-fields">
-        <div class="field"><label for="t-date">Date</label><input type="date" id="t-date" value="${today()}"></div>
+  // « 1,5 », « 1.5 », « 1 h 30 », « 1:30 » ou « 45 min », en heures. NaN si ce n'est pas une durée.
+  function parseHours(text) {
+    const v = String(text).trim().toLowerCase();
+    let m = /^(\d+)\s*(?:h|:)\s*(?:(\d{1,2})\s*(?:min|m)?)?$/.exec(v);
+    if (m) return Number(m[1]) + Number(m[2] || 0) / 60;
+    m = /^(\d+)\s*(?:min|m)$/.exec(v);
+    if (m) return Number(m[1]) / 60;
+    return /^(\d+([.,]\d*)?|[.,]\d+)$/.test(v) ? parseFloat(v.replace(',', '.')) : NaN;
+  }
+  // Fenêtre commune à la saisie à la main et au chrono. Renvoie le temps à ranger, 'drop' (supprimer le chrono) ou null.
+  async function askTime({ title, okLabel, sub = '', date = Date.now(), minutes = 0, drop = false }) {
+    const me = Sync.session()?.uid, last = localStorage.getItem('jalon.inspector') || '';
+    const crew = me ? Sync.team().filter(x => x.name).sort((a, b) => (b.id === me) - (a.id === me) || a.name.localeCompare(b.name, 'fr', { numeric: true })) : [];
+    const read = m => {
+      const names = [...m.querySelectorAll('[data-crew]:checked')].map(x => crew[x.dataset.crew].name);
+      const other = $('#t-who', m).value.trim(), typed = parseInt($('#t-people', m).value, 10);
+      const n = typed > 0 ? typed : other ? 1 : 0;
+      const who = [...names, other ? other + (crew.length && n > 1 ? ` (${n})` : '') : crew.length && n ? plural(n, 'autre') : ''].filter(Boolean).join(', ');
+      return { date: $('#t-date', m).value || today(), hours: parseHours($('#t-hours', m).value), people: names.length + n, who, note: $('#t-note', m).value.trim() };
+    };
+    const done = formModal({
+      title, okLabel, read,
+      html: `${sub ? `<p class="hint">${esc(sub)}</p>` : ''}<div class="modal-fields"><div class="two-cols">
+          <div><label for="t-date">Date</label><input type="date" id="t-date" value="${dayOf(date)}"></div>
+          <div><label for="t-hours">Durée (heures)</label><input type="text" inputmode="decimal" id="t-hours" autocomplete="off" placeholder="1,5" value="${minutes ? (minutes / 60).toLocaleString('fr-FR', { maximumFractionDigits: 2, useGrouping: false }) : ''}"></div></div>
+        ${crew.length ? `<div class="field" role="group" aria-labelledby="t-crew"><span class="label" id="t-crew">Qui était là ?</span><div class="check-list scroll">${crew.map((x, i) =>
+          `<label class="check"><input type="checkbox" data-crew="${i}"${x.id === me ? ' checked' : ''}><span>${esc(x.name)}${x.id === me ? '<small>Vous</small>' : ''}</span></label>`).join('')}</div></div>` : ''}
         <div class="two-cols">
-          <div><label for="t-hours">Durée (heures)</label><input type="text" inputmode="decimal" id="t-hours" placeholder="1,5"></div>
-          <div><label for="t-people">Personnes</label><input type="text" inputmode="numeric" id="t-people" value="1"></div>
-        </div>
-        <div class="field"><label for="t-who">Qui</label><input type="text" id="t-who" value="${esc(who)}" placeholder="Nom ou équipe"></div>
-        <div class="field"><label for="t-note">Remarque</label><input type="text" id="t-note" placeholder="Facultatif"></div></div>`,
-      read: m => ({
-        date: $('#t-date', m).value || today(), hours: parseFloat($('#t-hours', m).value.replace(',', '.')),
-        people: Math.max(1, parseInt($('#t-people', m).value, 10) || 1),
-        who: $('#t-who', m).value.trim(), note: $('#t-note', m).value.trim(),
-      }),
+          <div><label for="t-who">${crew.length ? 'Autres, sans compte' : 'Qui'}</label><input type="text" id="t-who" maxlength="80" value="${crew.length ? '' : esc(last)}" placeholder="Nom ou équipe"></div>
+          <div><label for="t-people">${crew.length ? 'Combien' : 'Personnes'}</label><input type="text" inputmode="numeric" id="t-people" value="${crew.length ? '' : 1}"></div></div>
+        <div class="field"><label for="t-note">Remarque</label><input type="text" id="t-note" placeholder="Facultatif"></div></div>
+        <p class="ch-sum" aria-live="polite"></p>${drop ? '<button type="button" class="btn ghost danger-text" id="t-drop">Supprimer ce temps</button>' : ''}`,
     });
+    const m = $('#modal'), body = $('.modal-body', m);
+    let dropped = false;
+    const check = () => {
+      const t = read(m), ok = t.hours > 0 && t.people > 0, one = t.hours * 3600000;
+      $('.ch-sum', m).textContent = !(t.hours > 0) ? 'Indiquez la durée, par exemple 1,5 ou 1 h 30.' : !t.people ? 'Indiquez qui était là.'
+        : t.people > 1 ? `${t.people} personnes × ${Track.words(one)} = ${Track.words(one * t.people)}` : `Total : ${Track.words(one)}`;
+      $('.modal-actions .primary', m).disabled = !ok;
+    };
+    body.addEventListener('input', check);
+    $('#t-drop', m)?.addEventListener('click', () => { dropped = true; m.click(); }); // referme la fenêtre
+    check();
+    const t = await done;
+    if (dropped) return 'drop';
+    if (!t || !(t.hours > 0) || !t.people) return null;
+    if (!crew.length && t.who) localStorage.setItem('jalon.inspector', t.who);
+    return t;
+  }
+
+  async function addTime() {
+    const f = state.form, t = await askTime({ title: 'Ajouter du temps', okLabel: 'Ajouter' });
     if (!t || state.form !== f) return;
-    if (!(t.hours > 0)) { toast('Indiquez une durée en heures, par exemple 1,5.', 'error'); return; }
-    if (t.who) localStorage.setItem('jalon.inspector', t.who);
     f.data.times = [...(f.data.times || []), { id: uid(), ...t }];
     f.dirty = true;
     renderForm();
+  }
+  // Temps du chrono : rangé tout de suite dans la tâche. Si sa fiche est ouverte, elle le reçoit aussi, sinon elle l'effacerait en s'enregistrant.
+  async function addTimeTo(id, t) {
+    const p = state.points.get(id), entry = { id: uid(), ...t };
+    if (!p || refused('points', p)) return false;
+    const next = { ...p, times: [...(p.times || []), entry], updated: Date.now() };
+    try { await DB.put('points', next); } catch (err) { toast('Échec de l\'enregistrement : ' + err.message, 'error'); return false; }
+    state.points.set(id, next);
+    const f = state.form;
+    if (f?.kind === 'point' && f.id === id) { f.data.times = [...(f.data.times || []), { ...entry }]; renderForm(); }
+    renderAll();
+    return true;
   }
 
   /* ---------- Photos d'un point (avant / après pour les travaux) ---------- */
@@ -3957,6 +4004,8 @@
     }
     if (act === 'open-item') return openItem(b.dataset.kind, b.dataset.id);
     if (act === 'add-time') return addTime();
+    if (act === 'chrono-start') return Chrono.start(f.id);
+    if (act === 'chrono-stop') return Chrono.stop();
     if (act === 'rm-time') {
       f.data.times = f.data.times.filter(t => t.id !== b.dataset.tid);
       f.dirty = true;
@@ -4276,8 +4325,6 @@
       <div class="nb-txt"><b>${esc(info.title)}</b><small>${esc(dist)} · ${esc(info.sub)}${more ? ` · ${more === 1 ? 'un autre' : `${more} autres`} à moins de ${Math.max(...near.hits.slice(1).map(h => h.item.radius || o.radius))} m` : ''}</small></div>
       <button type="button" class="btn primary" data-near="open">Voir</button>
       <button type="button" class="btn ghost nb-x" data-near="hide" aria-label="Ignorer l'alerte">✕</button>`;
-    const box = Math.max($('.brandbar').getBoundingClientRect().bottom * (isMobile() ? 1 : 0), $('#trackbar').getBoundingClientRect().bottom);
-    bar.style.top = box > 0 ? `${Math.round(box + 8)}px` : '';
     bar.hidden = false;
     placeSolved();
     nearGroup.clearLayers();
@@ -5170,7 +5217,7 @@
     for (const [store, list] of Object.entries(incoming)) {
       list.forEach(o => { if (deleted.has(`${store}:${o.id}`)) o.updated = now; });
     }
-    if (choice === 'replace') { await DB.clearAll(); await Car.keep(); }
+    if (choice === 'replace') { await DB.clearAll(); await Car.keep(); await Chrono.keep(); }
     for (const [store, list] of Object.entries(incoming)) await DB.bulkPut(store, list);
     await loadData();
     renderRegionPick();
@@ -5631,6 +5678,7 @@
     applyAccess(null);
     await loadData();
     await Car.load();
+    await Chrono.load();
     renderRegionPick();
     renderAll();
     toast(linked ? 'Appareil vidé, compte déconnecté' : 'Toutes les données ont été effacées');
@@ -5759,6 +5807,7 @@
       await DB.clearAll();
       await loadData();
       await Car.load();
+      await Chrono.load();
       renderAll();
     }
     let empty = false;
@@ -5889,8 +5938,9 @@
   // L'annonce de maintenance d'abord, puis les travaux terminés.
   function placeSolved() {
     const bottom = sel => { const el = $(sel); return el && !el.hidden ? el.getBoundingClientRect().bottom : 0; };
-    let box = Math.max(isMobile() ? bottom('.brandbar') : 0, bottom('#trackbar'), bottom('#nearbar'));
-    for (const sel of ['#newsbar', '#donebar']) {
+    $('#chronobar').style.top = bottom('#trackbar') > 0 ? `${Math.round(bottom('#trackbar') + 8)}px` : ''; // sous le parcours en cours
+    let box = Math.max(isMobile() ? bottom('.brandbar') : 0, bottom('#trackbar'), bottom('#chronobar'));
+    for (const sel of ['#nearbar', '#newsbar', '#donebar']) {
       const bar = $(sel);
       if (bar.hidden) continue;
       bar.style.top = box > 0 ? `${Math.round(box + 8)}px` : '';
@@ -6061,7 +6111,7 @@
   async function init() {
     // Sur un réseau lent, l'ancienne page peut être servie avec le nouveau script : on recharge une seule fois.
     // À chaque version, tester ici l'élément le plus récent d'index.html.
-    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || typeof Car === 'undefined' || typeof Annot === 'undefined' || !DB.patch || typeof Track === 'undefined' || !$('#btn-record') || typeof About === 'undefined' || typeof UI === 'undefined' || !Geo.arrowSpots || typeof News === 'undefined' || !News.pause || !Sync.pause || !$('#newsbar') || !$('#btn-about') || typeof Near === 'undefined' || !$('#nearbar') || !$('#donebar') || !$('#btn-region') || !Geo.inPolygon || !Geo.styleOnly || typeof Push === 'undefined' || !Sync.rpc || typeof Team === 'undefined' || !Sync.account || !DB.retryDenied) {
+    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || typeof Car === 'undefined' || typeof Chrono === 'undefined' || !$('#chronobar') || typeof Annot === 'undefined' || !DB.patch || typeof Track === 'undefined' || !$('#btn-record') || typeof About === 'undefined' || typeof UI === 'undefined' || !Geo.arrowSpots || typeof News === 'undefined' || !News.pause || !Sync.pause || !$('#newsbar') || !$('#btn-about') || typeof Near === 'undefined' || !$('#nearbar') || !$('#donebar') || !$('#btn-region') || !Geo.inPolygon || !Geo.styleOnly || typeof Push === 'undefined' || !Sync.rpc || typeof Team === 'undefined' || !Sync.account || !DB.retryDenied) {
       if (!sessionStorage.getItem('jalon.reload')) { sessionStorage.setItem('jalon.reload', '1'); location.reload(); return; }
       toast('Mise à jour incomplète : rechargez la page avec un meilleur réseau.', 'error');
       return;
@@ -6089,6 +6139,12 @@
       regions: () => topRegions().filter(r => !awayRegion(r.id)).flatMap(r => [r, ...sectorsOf(r.id)]).map(r => ({ id: r.id, label: regionLabel(r.id) })),
       pick: pickSpot, spot: aroundSpot, showRegion, aimAt, showOnMap: showReported, print: showPage,
     });
+    Chrono.init({
+      modal, confirmBox, esc, toast, ask: askTime, add: addTimeTo, open: openPoint, onPlace: placeSolved,
+      title: id => { const p = state.points.get(id); return p ? p.title || TYPES[p.type].label : ''; },
+      changed: () => { if (state.form?.kind === 'point') renderForm(); },
+      occupied: () => !!(state.form || state.mode || !$('#modal').hidden || !$('#report').hidden || Annot.isOpen()),
+    });
     bindUI();
     News.init({ onPlace: placeSolved });
     window.addEventListener('online', () => {
@@ -6100,6 +6156,7 @@
       paintRights();
       await loadData();
       await Car.load();
+      await Chrono.load();
     } catch (err) {
       toast('Stockage local indisponible : ' + err.message, 'error');
     }
@@ -6122,6 +6179,7 @@
     navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.type === 'open') openRef(e.data.open); });
     const ref = new URLSearchParams(location.search).get('open');
     if (ref) { history.replaceState(null, '', location.pathname); openRef(ref); }
+    Chrono.check();
     Push.refresh().catch(err => console.warn('Notifications : inscription non renouvelée', err));
     checkMoved();
     setInterval(checkMoved, 5 * 60000);
