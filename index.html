@@ -11,6 +11,18 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="VigiTrail">
   <title>VigiTrail — gestion de sentiers</title>
+  <!-- Aperçu d'un lien collé sur Facebook, WhatsApp, etc. L'image vient de partage/. -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="VigiTrail">
+  <meta property="og:locale" content="fr_BE">
+  <meta property="og:url" content="https://app.vigitrail.app/">
+  <meta property="og:title" content="VigiTrail : sentiers publics">
+  <meta property="og:description" content="Les sentiers ouverts, leur difficulté et les fermetures. Gratuit, sans compte.">
+  <meta property="og:image" content="https://app.vigitrail.app/partage/apercu.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Ouvert ou fermé ? Vérifiez l'état des sentiers VTT avant de rouler.">
+  <meta name="twitter:card" content="summary_large_image">
   <script src="js/entree.js"></script>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="64x64" href="icons/favicon-64.png">
@@ -55,6 +67,7 @@
     <button data-act="files" data-need="import export">Importer / exporter</button>
     <button data-act="settings">Réglages</button>
     <a class="menu-link" data-act="public" href="carte/">Carte publique</a>
+    <button data-act="share">Partager l'app</button>
     <a class="menu-link" data-act="manual" href="manuel/" target="_blank" rel="noopener">Guide de l'utilisateur <span aria-hidden="true">↗</span></a>
   </div>
   <input type="file" id="file-import" accept=".json,.gpx,.kml,application/json,application/gpx+xml,application/vnd.google-earth.kml+xml" hidden>
@@ -201,6 +214,7 @@
   <script src="js/sync.js"></script>
   <script src="js/reports.js"></script>
   <script src="js/qr.js"></script>
+  <script src="js/share.js"></script>
   <script src="js/hunt.js"></script>
   <script src="js/geo.js"></script>
   <script src="js/voice.js"></script>

@@ -371,6 +371,16 @@
     checklist: c => !state.region || c.targets.includes('all') || c.targets.some(id => state.trails.has(id) && inRegion.trail(state.trails.get(id))),
     project: pr => { if (!state.region) return true; const tasks = projectTasks(pr.id); return !tasks.length || tasks.some(inRegion.place); },
   };
+  // Fiche enregistrée mais masquée par la région choisie : le dire, sinon elle semble perdue.
+  function savedToast(text, store, id) {
+    const x = state[store].get(id), seen = inRegion[store === 'trails' ? 'trail' : store === 'closures' ? 'closure' : 'place'];
+    if (!x || seen(x)) { toast(text); return; }
+    toast(`${text}, mais hors de la région affichée.`, '', { label: 'Tout afficher', run: () => {
+      setRegion('');
+      const at = x.coords || (Number.isFinite(x.lat) ? [[x.lat, x.lng]] : null);
+      if (at?.length && !state.form && !state.mode) { if (at.length > 1) fitCoords(at); else focusOn(at[0], 16); }
+    } });
+  }
   const regPoints = () => [...state.points.values()].filter(inRegion.place);
   const regStructs = () => [...state.structures.values()].filter(inRegion.place);
 
@@ -2562,7 +2572,7 @@
     f.dirty = false;
     const round = state.returnRound;
     closePanel();
-    toast('Point enregistré');
+    savedToast('Point enregistré', 'points', p.id);
     requestPersist();
     if (round) openRound(round);
   }
@@ -3926,13 +3936,13 @@
         if (f.recording) Voice.finish();
         await f.pending; // photo en cours de compression, ou note vocale qui se termine
         if (f.kind === 'point') await savePoint();
-        else if (f.kind === 'shape') { if (await saveShape()) { closePanel(); toast('Dessin enregistré'); } }
+        else if (f.kind === 'shape') { const id = await saveShape(); if (id) { closePanel(); savedToast('Dessin enregistré', 'shapes', id); } }
         else if (f.kind === 'project') { if (await saveProject()) { closePanel(); toast('Projet enregistré'); } }
         else if (f.kind === 'checklist') { const isNew = !f.id; if (await saveChecklist()) { toast('Checklist enregistrée'); if (isNew) renderForm(); else closePanel(); renderList(); renderStats(); } }
         else if (f.kind === 'round') { await f.queue; if (await saveRound()) { closePanel(); toast('Tournée enregistrée'); } }
-        else if (f.kind === 'structure') { if (await saveStructure()) { closePanel(); toast('Ouvrage enregistré'); } }
-        else if (f.kind === 'closure') { if (await saveClosure()) { closePanel(); toast('Fermeture enregistrée'); } }
-        else if (await saveTrail()) { closePanel(); toast('Sentier enregistré'); }
+        else if (f.kind === 'structure') { const id = await saveStructure(); if (id) { closePanel(); savedToast('Ouvrage enregistré', 'structures', id); } }
+        else if (f.kind === 'closure') { const id = await saveClosure(); if (id) { closePanel(); savedToast('Fermeture enregistrée', 'closures', id); } }
+        else { const id = await saveTrail(); if (id) { closePanel(); savedToast('Sentier enregistré', 'trails', id); } }
       } finally {
         f.saving = false;
         if (state.form === f) panel.querySelectorAll('.panel-foot button').forEach(btn => { btn.disabled = false; });
@@ -4784,6 +4794,7 @@
         'hunt': Hunt.show,
         'files': showFiles,
         'settings': showSettings,
+        'share': Share.open,
         'public': () => { if (!Sync.session()) localStorage.setItem('vigitrail.mode', 'public'); }, // sans repasser par l'accueil
         'manual': () => {}, // lien ordinaire : le guide s'ouvre dans un nouvel onglet
       })[b.dataset.act]?.();

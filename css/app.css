@@ -317,6 +317,9 @@ body.panel-open .dock { left: calc((var(--side-w) + 2 * var(--gap) + 100vw - 410
 }
 .toast { background: var(--brand); color: #fff; padding: 11px 18px; border-radius: 999px; box-shadow: var(--shadow); font-size: 14px; font-weight: 500; animation: tin .2s ease-out; }
 .toast.error { background: var(--danger); }
+.toast.has-action { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 18px; border-radius: 26px; line-height: 1.35; pointer-events: auto; }
+.toast button { flex: none; min-height: 44px; border: 0; border-radius: 99px; padding: 0 16px; background: #fff; color: var(--ink); font: inherit; font-weight: 650; cursor: pointer; }
+.toast button:focus-visible { outline: 3px solid #f5b82e; outline-offset: 2px; }
 @keyframes tin { from { opacity: 0; transform: translateY(8px); } }
 
 .only-mobile { display: none !important; }
@@ -1167,6 +1170,19 @@ button.rs-row.on { box-shadow: inset 0 0 0 2px var(--brand); }
 .rep-known { padding: 10px 14px; background: #fff0d4; color: #6f3e04; border-radius: 14px; }
 .rep-acts { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
 .rep-acts .btn { min-height: 48px; font-size: 15px; }
+
+/* ---------- Partager l'app (js/share.js) ---------- */
+.share-qr { display: grid; justify-items: center; gap: 4px; margin: 10px 0 14px; }
+.share-qr .qr { width: min(200px, 34vh); border-radius: 14px; }
+.share-qr b { user-select: all; -webkit-user-select: all; }
+.share-send { width: 100%; min-height: 48px; margin-bottom: 12px; font-size: 15px; justify-content: center; }
+.share-kinds { margin: 4px 0 12px; }
+.share-kinds .chip { min-height: 44px; padding: 0 18px; font-size: 14px; }
+.share-img { --h: clamp(170px, 100vh - 430px, 400px); display: grid; place-items: center; height: var(--h); color: var(--muted); text-align: center; }
+.share-img img { width: auto; height: auto; max-width: 100%; max-height: var(--h); border-radius: 14px; }
+.share-img + .hint { margin-top: 12px; }
+
+@supports (height: 1dvh) { .share-img { --h: clamp(170px, 100dvh - 430px, 400px); } }
 
 /* ---------- Chasse aux trésors ---------- */
 .tr { display: grid !important; place-items: center; border: 2.5px solid #fff; border-radius: 13px; background: #f5b82e; color: #432800; box-shadow: 0 2px 7px rgba(0, 0, 0, .4); }

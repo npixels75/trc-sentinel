@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <!-- Adresse inconnue. Sans ce fichier, l'hébergeur répond « 200 » avec la page d'accueil, même pour un script manquant.
+       Adresses absolues : la page peut s'afficher à n'importe quel niveau du site. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#03160a">
+  <title>Page introuvable — VigiTrail</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; min-height: 100svh; display: grid; place-content: center; justify-items: start; gap: 18px; padding: 32px 24px; background: #03160a; color: #f1f2e3; font: 17px/1.55 system-ui, sans-serif; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand img + img { width: 150px; height: auto; filter: brightness(0) invert(1); }
+    h1 { margin: 0; color: #bfd414; font-size: clamp(34px, 9vw, 54px); line-height: 1.1; letter-spacing: -.02em; }
+    p { margin: 0; max-width: 34ch; }
+    a { display: inline-flex; align-items: center; min-height: 52px; padding: 0 26px; border-radius: 99px; background: #bfd414; color: #03160a; font-weight: 700; text-decoration: none; }
+    a:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <div class="brand"><img src="/icons/logo.png" alt="" width="52" height="52"><img src="/icons/wordmark.png" alt="VigiTrail" width="607" height="72"></div>
+  <h1>Page introuvable</h1>
+  <p>Cette adresse ne mène à rien, ou la page a changé de place.</p>
+  <a href="/">Ouvrir VigiTrail</a>
+</body>
+</html>

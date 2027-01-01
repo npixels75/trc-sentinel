@@ -539,7 +539,7 @@
     const toggle = on => { menu.hidden = !on; btn.setAttribute('aria-expanded', on); };
     btn.addEventListener('click', e => { e.stopPropagation(); toggle(menu.hidden); });
     document.addEventListener('click', () => toggle(false));
-    menu.addEventListener('click', e => { ({ legend, about, team, mine: () => { closeList(); Signal.mine(); }, hunt: Chasse.open })[e.target.closest('[data-act]')?.dataset.act]?.(); });
+    menu.addEventListener('click', e => { ({ legend, about, team, share: Share.open, mine: () => { closeList(); Signal.mine(); }, hunt: Chasse.open })[e.target.closest('[data-act]')?.dataset.act]?.(); });
     $('#btn-list').addEventListener('click', openList);
     $('#btn-region').addEventListener('click', pickRegion);
     $('#btn-locate').addEventListener('click', locate);

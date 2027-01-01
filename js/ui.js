@@ -5,12 +5,20 @@ const UI = (() => {
   const $ = (s, r = document) => r.querySelector(s);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  function toast(msg, kind = '') {
+  function toast(msg, kind = '', action = null) { // action : { label, run }, un bouton dans le message
     const el = document.createElement('div');
     el.className = 'toast ' + kind;
     el.textContent = msg;
+    if (action) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = action.label;
+      b.onclick = () => { el.remove(); action.run(); };
+      el.classList.add('has-action');
+      el.appendChild(b);
+    }
     $('#toasts').appendChild(el);
-    setTimeout(() => el.remove(), kind === 'error' ? 5000 : 3000);
+    setTimeout(() => el.remove(), action ? 12000 : kind === 'error' ? 5000 : 3000);
   }
 
   function modal({ title, html, buttons, hideTitle }) { // hideTitle : titre lu par les lecteurs d'écran, pas affiché

@@ -11,6 +11,18 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="VigiTrail">
   <title>VigiTrail — sentiers publics</title>
+  <!-- Aperçu d'un lien collé sur Facebook, WhatsApp, etc. L'image vient de partage/. -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="VigiTrail">
+  <meta property="og:locale" content="fr_BE">
+  <meta property="og:url" content="https://app.vigitrail.app/carte/">
+  <meta property="og:title" content="VigiTrail : sentiers publics">
+  <meta property="og:description" content="Les sentiers ouverts, leur difficulté et les fermetures. Gratuit, sans compte.">
+  <meta property="og:image" content="https://app.vigitrail.app/partage/apercu.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Ouvert ou fermé ? Vérifiez l'état des sentiers VTT avant de rouler.">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="manifest" href="../manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="64x64" href="../icons/favicon-64.png">
   <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
@@ -41,6 +53,7 @@
     <button type="button" data-act="mine" hidden>Mes signalements</button>
     <button type="button" data-act="legend">Lire la carte</button>
     <button type="button" data-act="about">À propos et données</button>
+    <button type="button" data-act="share">Partager l'app</button>
     <button type="button" data-act="team">Connexion équipe</button>
   </div>
 
@@ -84,6 +97,7 @@
   <script src="../js/car.js"></script>
   <script src="signaler.js"></script>
   <script src="../js/qr.js"></script>
+  <script src="../js/share.js"></script>
   <script src="chasse.js"></script>
   <script src="carte.js"></script>
 </body>

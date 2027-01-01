@@ -1,10 +1,10 @@
 /* Service worker de VigiTrail : l'app s'ouvre sans réseau, et les tuiles de carte déjà vues restent en cache. */
-const VERSION = 'jalon-v71'; // identifiant interne conservé ; changer aussi VERSION dans js/about.js
+const VERSION = 'jalon-v72'; // identifiant interne conservé ; changer aussi VERSION dans js/about.js
 const TILE_CACHE = 'jalon-tiles';
 const MAX_TILES = 3000;
 const LEAFLET = 'https://unpkg.com/leaflet@1.9.4/dist/';
 const SHELL = [
-  './', './index.html', './css/app.css', './js/app.js', './js/theme.js', './js/entree.js', './js/ui.js', './js/clean.js', './js/db.js', './js/sync.js', './js/geo.js', './js/voice.js', './js/relief.js', './js/annot.js', './js/track.js', './js/near.js', './js/push.js', './js/team.js', './js/car.js', './js/news.js', './js/about.js', './js/reports.js', './js/qr.js', './js/hunt.js', './lib/jsqr/jsQR.js',
+  './', './index.html', './css/app.css', './js/app.js', './js/theme.js', './js/entree.js', './js/ui.js', './js/clean.js', './js/db.js', './js/sync.js', './js/geo.js', './js/voice.js', './js/relief.js', './js/annot.js', './js/track.js', './js/near.js', './js/push.js', './js/team.js', './js/car.js', './js/news.js', './js/about.js', './js/reports.js', './js/qr.js', './js/share.js', './js/hunt.js', './lib/jsqr/jsQR.js',
   './carte/', './carte/index.html', './carte/carte.css', './carte/carte.js', './carte/signaler.js', './carte/chasse.js', // carte publique
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
   './icons/apple-touch-icon.png', './icons/logo.png', './icons/favicon-64.png', './icons/wordmark.png',
