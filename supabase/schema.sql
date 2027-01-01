@@ -1926,6 +1926,102 @@ grant execute on function public.public_hunts(text), public.find_treasure(jsonb)
 revoke all on function public.hunts_list(), public.hunt_save(jsonb), public.hunt_remove(text), public.treasure_save(jsonb), public.treasure_remove(text), public.treasure_mark(text, text) from public, anon;
 grant execute on function public.hunts_list(), public.hunt_save(jsonb), public.hunt_remove(text), public.treasure_save(jsonb), public.treasure_remove(text), public.treasure_mark(text, text) to authenticated;
 
+-- ---------- Position des équipiers ----------
+-- Chaque membre peut partager sa position, s'il le veut, pour une durée choisie. Une seule ligne par personne : la dernière position,
+-- jamais de trajet ni d'historique. Visible des membres qui ont une région en commun et des administrateurs ; un administrateur,
+-- présent dans toutes les régions, est vu de tous. Jamais du public ni d'un compte « visiteur ».
+create table if not exists private.positions (
+  user_id uuid primary key references public.members (user_id) on delete cascade,
+  share   text not null check (length(share) between 1 and 60), -- partage en cours : un appareil ne prolonge pas celui d'un autre
+  lat     double precision not null check (lat between -90 and 90),
+  lng     double precision not null check (lng between -180 and 180),
+  acc     integer not null,       -- précision, en mètres
+  at      timestamptz not null,   -- heure de la position
+  until   timestamptz             -- fin du partage ; vide : jusqu'à ce que la personne l'arrête
+);
+alter table private.positions enable row level security;
+revoke all on private.positions from public, anon, authenticated;
+
+-- Efface pour de bon ce qui est terminé, ce qui n'a plus donné de nouvelles depuis 24 heures, et les comptes suspendus.
+create or replace function private.clean_positions() returns void
+language sql volatile security definer set search_path = ''
+as $$
+  delete from private.positions p where p.until <= now() or p.at < now() - interval '24 hours'
+    or not exists (select 1 from public.members m where m.user_id = p.user_id and m.suspended is null and m.role <> 'visiteur')
+$$;
+create or replace function private.position_member() returns public.members
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  w public.members;
+begin
+  select * into w from public.members m where m.user_id = auth.uid() and m.suspended is null and m.role <> 'visiteur';
+  if w.user_id is null then raise exception 'Accès réservé aux membres' using errcode = '42501'; end if;
+  return w;
+end $$;
+
+-- start_ : début du partage ; il remplace celui d'un autre appareil. Ensuite, seul le partage en cours se met à jour.
+-- age_ : ancienneté de la position, left_ : temps restant, en secondes. L'heure vient du serveur : celle du téléphone peut être fausse.
+-- Renvoie false si ce partage est terminé : l'appareil l'arrête aussi.
+create or replace function public.share_position(share_ text, start_ boolean, lat_ double precision, lng_ double precision,
+  acc_ double precision, age_ double precision default 0, left_ double precision default null) returns boolean
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  w     public.members := private.position_member();
+  seen  timestamptz := now() - make_interval(secs => least(greatest(coalesce(age_, 0), 0), 86400));
+  ends  timestamptz := now() + make_interval(secs => left_);
+  la    double precision := round(lat_::numeric, 5);
+  lo    double precision := round(lng_::numeric, 5);
+  wide  integer := least(greatest(coalesce(acc_, 0), 0), 100000)::integer;
+begin
+  if la is null or lo is null or abs(la) > 90 or abs(lo) > 180 then raise exception 'Position inconnue.'; end if;
+  if left_ > 86400 then raise exception 'Un partage dure 24 heures au plus.'; end if;
+  perform private.clean_positions();
+  if left_ <= 0 then
+    delete from private.positions p where p.user_id = w.user_id and p.share = share_;
+    return false;
+  end if;
+  if start_ then
+    insert into private.positions as p (user_id, share, lat, lng, acc, at, until) values (w.user_id, share_, la, lo, wide, seen, ends)
+    on conflict (user_id) do update set share = excluded.share, lat = excluded.lat, lng = excluded.lng, acc = excluded.acc, at = excluded.at, until = excluded.until;
+    return true;
+  end if;
+  -- Deux envois peuvent arriver dans le désordre : la position la plus récente reste. La fin choisie au départ ne change pas.
+  update private.positions p set lat = case when seen >= p.at then la else p.lat end, lng = case when seen >= p.at then lo else p.lng end,
+    acc = case when seen >= p.at then wide else p.acc end, at = greatest(seen, p.at)
+  where p.user_id = w.user_id and p.share = share_;
+  return found;
+end $$;
+
+-- Arrêt : la position est effacée tout de suite. Sans share_ : quel que soit l'appareil qui partage.
+create or replace function public.stop_position(share_ text default null) returns void
+language sql volatile security definer set search_path = ''
+as $$ delete from private.positions p where p.user_id = auth.uid() and (share_ is null or p.share = share_) $$;
+
+-- Les positions que ce membre peut voir, et son propre partage s'il y en a un.
+create or replace function public.team_positions() returns jsonb
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  w public.members := private.position_member();
+begin
+  perform private.clean_positions();
+  return jsonb_build_object(
+    'people', (select coalesce(jsonb_agg(jsonb_build_object('id', p.user_id, 'name', m.name, 'lat', p.lat, 'lng', p.lng, 'acc', p.acc,
+        'age', round(extract(epoch from now() - p.at)), 'left', round(extract(epoch from p.until - now()))) order by m.name, p.user_id), '[]')
+      from private.positions p join public.members m on m.user_id = p.user_id
+      where p.user_id <> w.user_id and (w.role = 'admin' or m.role = 'admin' or m.regions && w.regions)),
+    'mine', (select jsonb_build_object('share', p.share, 'left', round(extract(epoch from p.until - now())))
+      from private.positions p where p.user_id = w.user_id));
+end $$;
+
+revoke all on function private.clean_positions(), private.position_member() from public, anon, authenticated;
+revoke all on function public.share_position(text, boolean, double precision, double precision, double precision, double precision, double precision),
+  public.stop_position(text), public.team_positions() from public, anon;
+grant execute on function public.share_position(text, boolean, double precision, double precision, double precision, double precision, double precision),
+  public.stop_position(text), public.team_positions() to authenticated;
+
 -- ---------- Réveil ----------
 -- Appelée chaque jour par GitHub (.github/workflows/reveil-base.yml) pour éviter la mise en pause.
 -- Ouverte sans compte, comme public_map, send_report, report_status et les trois fonctions de la chasse aux trésors : elle répond « true » et ne touche à aucune donnée.
@@ -1939,9 +2035,10 @@ commit;
 
 -- Contrôle : affiche les membres et leur rôle, qui est responsable, « true » si l'historique est en service,
 -- « true » si la carte publique est prête, si les signalements du public sont prêts, si la chasse aux trésors est prête,
--- et si les cadeaux peuvent être préparés à l'avance.
+-- si les cadeaux peuvent être préparés à l'avance, et si les équipiers peuvent partager leur position.
 select name, role, lead as responsable, created, exists (select 1 from pg_trigger where tgname = 'keep_history' and tgenabled = 'O') as historique_actif,
   (select not dirty from private.public_map) as carte_publique_prete, to_regproc('public.send_report') is not null as signalements_prets,
   to_regproc('public.find_treasure') is not null as chasse_prete,
-  exists (select 1 from pg_attribute where attrelid = 'private.treasures'::regclass and attname = 'lat' and not attnotnull) as cadeaux_prets
+  exists (select 1 from pg_attribute where attrelid = 'private.treasures'::regclass and attname = 'lat' and not attnotnull) as cadeaux_prets,
+  to_regproc('public.share_position') is not null as positions_pretes
 from public.members order by created;

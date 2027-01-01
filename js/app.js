@@ -244,6 +244,9 @@
   const pointGroup = L.layerGroup().addTo(map);
   const editGroup = L.layerGroup().addTo(map);
   const tempGroup = L.layerGroup().addTo(map);
+  // Ma position : au-dessus des sentiers et de leurs flèches, même quand ils sont redessinés, et sous les repères. Aucun toucher.
+  Object.assign(map.createPane('ways').style, { zIndex: 580, pointerEvents: 'none' });
+  Object.assign(map.createPane('me').style, { zIndex: 590, pointerEvents: 'none' });
   const gpsGroup = L.layerGroup().addTo(map);
   const profileGroup = L.layerGroup().addTo(map);
   const trackGroup = L.layerGroup().addTo(map);
@@ -266,7 +269,7 @@
     const W = window.innerWidth, H = window.innerHeight;
     const box = { l: 0, t: 0, r: W, b: H };
     const panel = $('#panel'), side = $('#sidebar'), brand = $('.brandbar');
-    box.t = Math.max(...[brand, $('#trackbar'), $('#chronobar')].map(el => el.getBoundingClientRect().bottom));
+    box.t = Math.max(...[brand, $('#trackbar'), $('#chronobar'), $('#sharebar')].map(el => el.getBoundingClientRect().bottom));
     if (isMobile()) {
       if (!panel.hidden) box.b = Math.min(box.b, sheetForm() ? H - snapHeight(state.form.snap) : panel.getBoundingClientRect().top);
       else if (side.classList.contains('open')) box.b = Math.min(box.b, side.getBoundingClientRect().top);
@@ -624,7 +627,7 @@
     const view = map.getPixelBounds();
     const z = map.getZoom();
     const add = (p, html, size, cls) => L.marker(map.unproject(p, z), {
-      interactive: false, keyboard: false, zIndexOffset: -3000, icon: L.divIcon({ className: cls, html, iconSize: [size, size] }),
+      pane: 'ways', interactive: false, keyboard: false, icon: L.divIcon({ className: cls, html, iconSize: [size, size] }),
     }).addTo(arrowGroup);
     const inView = (x, y) => x > view.min.x - 60 && x < view.max.x + 60 && y > view.min.y - 60 && y < view.max.y + 60;
     list.forEach(t => {
@@ -836,22 +839,24 @@
     refreshBubble();
   }
 
+  // Marges d'une bulle : ni sous les barres, ni sous les boutons ronds de la carte.
+  function bubblePadding() {
+    const v = visibleBox(), right = isMobile() ? 70 : 80, dock = $('.dock').getBoundingClientRect();
+    if (dock.height) v.b = Math.min(v.b, dock.top);
+    return { autoPanPaddingTopLeft: [v.l + 12, v.t + 12], autoPanPaddingBottomRight: [window.innerWidth - v.r + right, window.innerHeight - v.b + 12] };
+  }
   // Bulle d'un parking touché sur la carte : le guidage tout de suite, la fiche par « Détails ».
   let bubble = null;
   const bubbleHTML = s => `<b>${esc(structTitle(s))}</b>
       <div class="guide-links">${guideLinks(s)}</div>
       <button type="button" class="btn" data-act="bubble-details">Détails</button>`;
   function openBubble(id) {
-    const s = state.structures.get(id), v = visibleBox();
+    const s = state.structures.get(id);
     if (!s) return;
-    const right = isMobile() ? 70 : 80; // boutons ronds de la carte
-    const dock = $('.dock').getBoundingClientRect();
-    if (dock.height) v.b = Math.min(v.b, dock.top);
     const flat = window.innerHeight < 500, width = flat ? 290 : 200; // téléphone couché : boutons côte à côte
     bubble = L.popup({
       className: `park-bubble${flat ? ' flat' : ''}`, offset: [0, -12], minWidth: width, maxWidth: width,
-      autoPanPaddingTopLeft: [v.l + 12, v.t + 12],
-      autoPanPaddingBottomRight: [window.innerWidth - v.r + right, window.innerHeight - v.b + 12],
+      ...bubblePadding(),
     }).setLatLng([s.lat, s.lng]).setContent(bubbleHTML(s));
     bubble.sid = id;
     bubble.openOn(map);
@@ -4213,8 +4218,8 @@
     updateHeading(pos.coords);
     gpsGroup.clearLayers();
     drawHeading(ll);
-    L.circle(ll, { radius: pos.coords.accuracy, color: '#2563eb', weight: 1, fillOpacity: .1, interactive: false }).addTo(gpsGroup);
-    L.circleMarker(ll, { radius: 7, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1, interactive: false }).addTo(gpsGroup);
+    L.circle(ll, { pane: 'me', radius: pos.coords.accuracy, color: '#2563eb', weight: 1, fillOpacity: .1, interactive: false }).addTo(gpsGroup);
+    L.circleMarker(ll, { pane: 'me', radius: 7, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1, interactive: false }).addTo(gpsGroup);
     Car.moved();
     return ll;
   }
@@ -4388,6 +4393,7 @@
   // Déconnexion : l'appareil cesse d'abord de recevoir les notifications du compte.
   async function signOut() {
     await Push.disable().catch(() => {});
+    await Crew.leave(); // sa position est effacée de la base
     await Sync.logout();
   }
   async function showPushSettings() {
@@ -4839,6 +4845,7 @@
         'report': () => askReport(state.form?.kind === 'trail' ? state.form.id || '' : ''),
         'regions': manageRegions,
         'hunt': Hunt.show,
+        'crew': Crew.show,
         'files': showFiles,
         'settings': showSettings,
         'share': Share.open,
@@ -5217,7 +5224,7 @@
     for (const [store, list] of Object.entries(incoming)) {
       list.forEach(o => { if (deleted.has(`${store}:${o.id}`)) o.updated = now; });
     }
-    if (choice === 'replace') { await DB.clearAll(); await Car.keep(); await Chrono.keep(); }
+    if (choice === 'replace') { await DB.clearAll(); await Car.keep(); await Chrono.keep(); await Crew.keep(); }
     for (const [store, list] of Object.entries(incoming)) await DB.bulkPut(store, list);
     await loadData();
     renderRegionPick();
@@ -5679,6 +5686,7 @@
     await loadData();
     await Car.load();
     await Chrono.load();
+    await Crew.load();
     renderRegionPick();
     renderAll();
     toast(linked ? 'Appareil vidé, compte déconnecté' : 'Toutes les données ont été effacées');
@@ -5716,8 +5724,8 @@
     const row = $('#modal [data-go="account"]');
     if (row) row.outerHTML = accountRow(st);
     paintMoved(st);
-    if (st.state === 'off' || st.state === 'blocked') { Reports.clear(); Hunt.clear(); }
-    else if (st.state === 'ok') { Reports.check(); Hunt.check(); }
+    if (st.state === 'off' || st.state === 'blocked') { Reports.clear(); Hunt.clear(); Crew.clear(); }
+    else if (st.state === 'ok') { Reports.check(); Hunt.check(); Crew.check(); }
   }
 
   async function syncNow() {
@@ -5808,6 +5816,7 @@
       await loadData();
       await Car.load();
       await Chrono.load();
+      await Crew.load();
       renderAll();
     }
     let empty = false;
@@ -5939,7 +5948,9 @@
   function placeSolved() {
     const bottom = sel => { const el = $(sel); return el && !el.hidden ? el.getBoundingClientRect().bottom : 0; };
     $('#chronobar').style.top = bottom('#trackbar') > 0 ? `${Math.round(bottom('#trackbar') + 8)}px` : ''; // sous le parcours en cours
-    let box = Math.max(isMobile() ? bottom('.brandbar') : 0, bottom('#trackbar'), bottom('#chronobar'));
+    const above = Math.max(bottom('#trackbar'), bottom('#chronobar'));
+    $('#sharebar').style.top = above > 0 ? `${Math.round(above + 8)}px` : ''; // puis le partage de sa position
+    let box = Math.max(isMobile() ? bottom('.brandbar') : 0, bottom('#trackbar'), bottom('#chronobar'), bottom('#sharebar'));
     for (const sel of ['#nearbar', '#newsbar', '#donebar']) {
       const bar = $(sel);
       if (bar.hidden) continue;
@@ -6111,7 +6122,7 @@
   async function init() {
     // Sur un réseau lent, l'ancienne page peut être servie avec le nouveau script : on recharge une seule fois.
     // À chaque version, tester ici l'élément le plus récent d'index.html.
-    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || typeof Car === 'undefined' || typeof Chrono === 'undefined' || !$('#chronobar') || typeof Annot === 'undefined' || !DB.patch || typeof Track === 'undefined' || !$('#btn-record') || typeof About === 'undefined' || typeof UI === 'undefined' || !Geo.arrowSpots || typeof News === 'undefined' || !News.pause || !Sync.pause || !$('#newsbar') || !$('#btn-about') || typeof Near === 'undefined' || !$('#nearbar') || !$('#donebar') || !$('#btn-region') || !Geo.inPolygon || !Geo.styleOnly || typeof Push === 'undefined' || !Sync.rpc || typeof Team === 'undefined' || !Sync.account || !DB.retryDenied) {
+    if (!$('#btn-sync-now') || typeof Sync === 'undefined' || !Sync.mine || !DB.dropLocal || typeof Voice === 'undefined' || typeof Relief === 'undefined' || typeof Car === 'undefined' || typeof Chrono === 'undefined' || !$('#chronobar') || typeof Crew === 'undefined' || !$('#sharebar') || typeof Annot === 'undefined' || !DB.patch || typeof Track === 'undefined' || !$('#btn-record') || typeof About === 'undefined' || typeof UI === 'undefined' || !Geo.arrowSpots || typeof News === 'undefined' || !News.pause || !Sync.pause || !$('#newsbar') || !$('#btn-about') || typeof Near === 'undefined' || !$('#nearbar') || !$('#donebar') || !$('#btn-region') || !Geo.inPolygon || !Geo.styleOnly || typeof Push === 'undefined' || !Sync.rpc || typeof Team === 'undefined' || !Sync.account || !DB.retryDenied) {
       if (!sessionStorage.getItem('jalon.reload')) { sessionStorage.setItem('jalon.reload', '1'); location.reload(); return; }
       toast('Mise à jour incomplète : rechargez la page avec un meilleur réseau.', 'error');
       return;
@@ -6139,8 +6150,14 @@
       regions: () => topRegions().filter(r => !awayRegion(r.id)).flatMap(r => [r, ...sectorsOf(r.id)]).map(r => ({ id: r.id, label: regionLabel(r.id) })),
       pick: pickSpot, spot: aroundSpot, showRegion, aimAt, showOnMap: showReported, print: showPage,
     });
+    Crew.init({
+      map, modal, formModal, esc, toast, guard, closeSidebar, focusOn, modeClick, gpsError, gpsReady: gpsAvailable, gpsDot: updateGpsDot, onPlace: placeSolved,
+      gps: () => ({ latlng: state.gps.latlng, ts: state.gps.ts, watching: state.gps.watchId != null || state.track?.watchId != null }),
+      layer: () => { const g = L.layerGroup().addTo(map); layersControl.addOverlay(g, 'Équipiers'); return g; },
+      padding: bubblePadding, occupied: () => !!(state.form || state.mode || !$('#modal').hidden || !$('#report').hidden || Annot.isOpen()),
+    });
     Chrono.init({
-      modal, confirmBox, esc, toast, ask: askTime, add: addTimeTo, open: openPoint, onPlace: placeSolved,
+      modal, confirmBox, esc, toast, offer: Crew.offer, ask: askTime, add: addTimeTo, open: openPoint, onPlace: placeSolved,
       title: id => { const p = state.points.get(id); return p ? p.title || TYPES[p.type].label : ''; },
       changed: () => { if (state.form?.kind === 'point') renderForm(); },
       occupied: () => !!(state.form || state.mode || !$('#modal').hidden || !$('#report').hidden || Annot.isOpen()),
@@ -6157,6 +6174,7 @@
       await loadData();
       await Car.load();
       await Chrono.load();
+      await Crew.load();
     } catch (err) {
       toast('Stockage local indisponible : ' + err.message, 'error');
     }

@@ -61,6 +61,7 @@
   <div id="menu" class="menu" hidden>
     <button data-act="reports" id="menu-reports" hidden>À valider <span class="menu-n"></span></button>
     <button data-act="account" id="menu-account">Se connecter</button>
+    <button data-act="crew" id="menu-crew" hidden>Équipiers</button>
     <button data-act="report" data-need="rapport">Rapport (PDF / impression)</button>
     <button data-act="regions" data-need="secteurs fermetures">Régions et secteurs</button>
     <button data-act="hunt" id="menu-hunt" data-need="chasse" hidden>Chasse aux trésors</button>
@@ -192,6 +193,7 @@
 
   <div id="trackbar" class="trackbar" role="region" aria-label="Parcours en cours d'enregistrement" hidden></div>
   <div id="chronobar" class="trackbar chronobar" role="region" aria-label="Chrono d'une tâche" hidden></div>
+  <div id="sharebar" class="trackbar sharebar" role="region" aria-label="Partage de ma position" hidden></div>
   <div id="nearbar" class="nearbar" role="alert" hidden></div>
   <div id="newsbar" class="nearbar newsbar" role="status" hidden>
     <span class="nb-ic" aria-hidden="true"><svg viewBox="0 0 24 24" class="i"><path d="M14.500 6.500a4 4 0 0 1 5-3.800l-2.600 2.600 1.800 1.800 2.600-2.600a4 4 0 0 1-5.300 4.900L8.200 17.200a2 2 0 0 1-2.900-2.900l7.900-7.800z" transform="translate(-1 1)"/></svg></span>
@@ -223,6 +225,7 @@
   <script src="js/annot.js"></script>
   <script src="js/track.js"></script>
   <script src="js/chrono.js"></script>
+  <script src="js/crew.js"></script>
   <script src="js/near.js"></script>
   <script src="js/push.js"></script>
   <script src="js/team.js"></script>

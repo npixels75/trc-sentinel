@@ -80,7 +80,7 @@ const Chrono = (() => {
       if (c) return;
     }
     const now = Date.now();
-    if (await save({ id, title: ui.title(id), started: now, since: now, ms: 0, ask: LONG, paused: null })) ui.toast('Chrono démarré');
+    if (await save({ id, title: ui.title(id), started: now, since: now, ms: 0, ask: LONG, paused: null })) ui.toast('Chrono démarré', '', ui.offer());
   }
   async function pauseNow() {
     if (!c) return;

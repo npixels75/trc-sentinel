@@ -884,7 +884,7 @@ body.theme-blason .dock-add { border-color: #f2a71b; }
 .trackbar .btn[data-track="pause"] { padding: 0; font-size: 13px; }
 body.has-mode .trackbar { display: none; }
 /* Chrono d'une tâche (js/chrono.js) : même bandeau, sous celui du parcours s'il y en a un. */
-.chronobar .tb-info { border: 0; padding: 0; background: none; color: inherit; font: inherit; line-height: 1.25; text-align: left; min-height: 44px; cursor: pointer; overflow: hidden; }
+:is(.chronobar, .sharebar) .tb-info { border: 0; padding: 0; background: none; color: inherit; font: inherit; line-height: 1.25; text-align: left; min-height: 44px; cursor: pointer; overflow: hidden; }
 .chronobar small { display: block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .chronobar .btn[data-chrono="pause"] { padding: 0; font-size: 13px; }
 .ch-go { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 50px; margin-bottom: 8px; font-size: 15.5px; }
@@ -898,13 +898,33 @@ body.has-mode .trackbar { display: none; }
 .chronobar .tb-info { min-width: 0; }
 @media (max-width: 360px) { .chronobar { padding-left: 12px; } .chronobar .btn.primary { padding: 0 10px; font-size: 14px; } .modal-fields .two-cols input { padding-left: 9px; padding-right: 6px; } }
 @media (min-width: 801px) and (max-width: 1100px) { /* téléphone en paysage : à gauche du bouton ⋯ */
-  .chronobar { left: auto; right: calc(var(--gap) + 58px); transform: none; max-width: calc(100vw - var(--side-w) - 3 * var(--gap) - 120px); }
+  .chronobar, .sharebar { left: auto; right: calc(var(--gap) + 58px); transform: none; max-width: calc(100vw - var(--side-w) - 3 * var(--gap) - 120px); }
 }
 body.tracking #btn-record { display: none !important; }
 @media (max-width: 800px) {
   .trackbar { left: var(--gap); right: calc(var(--gap) + 58px); top: calc(var(--gap) + 66px + var(--safe-t)); transform: none; }
 }
 @media (prefers-reduced-motion: reduce) { .trackbar.on b::before { animation: none; } }
+
+/* ---------- Position des équipiers (js/crew.js) ---------- */
+.sharebar { padding: 3px 3px 3px 16px; gap: 8px; }
+.sharebar .tb-info { display: flex; align-items: center; min-width: 0; white-space: normal; font-size: 14px; font-weight: 600; line-height: 1.2; }
+.sharebar .tb-info::before { content: ''; flex: none; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: #2563eb; }
+.sharebar.weak .tb-info { color: #a15c07; }
+.sharebar.weak .tb-info::before { background: #d97706; }
+.sharebar .btn { flex: none; }
+@media (max-width: 800px) { .sharebar { right: auto; max-width: calc(100vw - 2 * var(--gap) - 58px); } }
+.eq-pin b { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--c); color: #fff; border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .4); font-size: 15px; font-weight: 700; }
+.eq-pin span { position: absolute; top: 46px; left: 50%; transform: translateX(-50%); padding: 1px 8px; border-radius: 99px; background: #fff; color: #15241b; box-shadow: 0 1px 4px rgba(0, 0, 0, .3); font-size: 12px; font-weight: 600; line-height: 18px; white-space: nowrap; }
+.eq-pin.old b, .eq-row.old em { background: #5f6b65; }
+.eq-bubble p { margin: 2px 0 0; }
+.eq-bubble small { display: block; color: var(--muted); font-size: 13px; }
+.eq-go { width: 100%; min-height: 50px; font-size: 15.5px; }
+#eq-box .hint { margin: 10px 2px 14px; }
+#eq-box > :last-child { margin-bottom: 0; }
+.eq-row em { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 50%; background: var(--c); color: #fff; font-size: 13.5px; font-style: normal; font-weight: 700; }
+.eq-who { margin: 14px 0 0; }
+.eq-who + .hint { margin-top: 8px; }
 
 /* ---------- À propos ---------- */
 .brand-btn { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 0; border: 0; border-radius: 999px; background: none; text-align: left; }
