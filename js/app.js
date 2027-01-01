@@ -5464,7 +5464,7 @@
     };
     trails.forEach(t => { line(t, '#fff', 10); line(t, trailLook(t).color, 5, isLiaison(t)); });
     g.setLineDash([]);
-    trails.filter(t => t.direction === 'unique').forEach(t => arrowSpots(t.coords.map(at), 90).forEach(s => {
+    trails.filter(t => t.direction === 'unique').forEach(t => Geo.arrowSpots(t.coords.map(at), 90).forEach(s => {
       g.save(); g.translate(s.x, s.y); g.rotate(s.a);
       g.beginPath(); g.moveTo(11, 0); g.lineTo(-8, 10); g.lineTo(-3, 0); g.lineTo(-8, -10); g.closePath();
       g.fillStyle = trailLook(t).color; g.strokeStyle = '#fff'; g.lineWidth = 4; g.stroke(); g.fill();
