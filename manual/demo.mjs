@@ -2,7 +2,9 @@
 // Les tracés sont inventés (ils ne suivent pas les chemins réels de la carte).
 
 const DAY = 864e5;
-const now = Date.now();
+// Les captures se passent toujours aujourd'hui à 15 h 10, quelle que soit l'heure où on les prend.
+export const SKEW = new Date().setHours(15, 10, 0, 0) - Date.now();
+const now = Date.now() + SKEW;
 const iso = (days) => new Date(now + days * DAY).toISOString().slice(0, 10);
 const ts = (days) => now + days * DAY;
 
@@ -34,22 +36,22 @@ export const CENTER = { lat: 50.1838, lng: 5.5745, z: 15 };
 
 export const trails = [
   { id: 't-cretes', name: 'Boucle des Crêtes', type: 'sentier', difficulty: 'difficile', status: 'ouvert', activity: 'multi', direction: 'double',
-    practices: ['vtt', 'vae', 'rando', 'trail'], tech: 'S2', phys: '4', regionId: 'sc-nord',
+    public: true, practices: ['vtt', 'vae', 'rando', 'trail'], tech: 'S2', phys: '4', regionId: 'sc-nord',
     notes: 'Belle vue sur la vallée. Passage raide au-dessus du moulin.',
     coords: path([[50.1846, 5.5713], [50.1872, 5.5741], [50.1889, 5.5789], [50.1871, 5.5836], [50.1838, 5.5829], [50.1819, 5.5788], [50.1826, 5.5742], [50.1846, 5.5713]]) },
   { id: 't-ourthe', name: 'Sentier de l\'Ourthe', type: 'sentier', difficulty: 'facile', status: 'ouvert', activity: 'multi', direction: 'double',
-    practices: ['rando', 'trail'], tech: 'S0', phys: '1', regionId: 'rg-ourthe',
+    public: true, practices: ['rando', 'trail'], tech: 'S0', phys: '1', regionId: 'rg-ourthe',
     notes: 'Le long de la rivière, accessible aux poussettes.',
     coords: path([[50.1812, 5.5655], [50.1806, 5.5700], [50.1801, 5.5752], [50.1797, 5.5808], [50.1789, 5.5862]]) },
   { id: 't-belvedere', name: 'Promenade du Belvédère', type: 'sentier', difficulty: 'moyen', status: 'travaux', activity: 'rando', direction: 'unique',
-    practices: ['rando'], phys: '3', regionId: 'sc-sud',
+    public: true, practices: ['rando'], phys: '3', regionId: 'sc-sud',
     notes: 'À parcourir dans le sens de la montée.',
     coords: path([[50.1801, 5.5752], [50.1772, 5.5741], [50.1751, 5.5763], [50.1748, 5.5808], [50.1768, 5.5822]]) },
   { id: 't-liaison', name: 'Liaison du Moulin', type: 'liaison', difficulty: 'facile', status: 'ouvert', activity: 'multi', direction: 'double', notes: '',
     practices: ['vtt', 'rando'], regionId: 'sc-sud',
     coords: path([[50.1819, 5.5788], [50.1808, 5.5781], [50.1801, 5.5752]]) },
   { id: 't-fagnes', name: 'Chemin des Fagnes', type: 'sentier', difficulty: 'expert', status: 'ouvert', activity: 'vtt', direction: 'double',
-    practices: ['enduro', 'vtt'], tech: 'S4', phys: '5', regionId: 'rg-plateau',
+    public: true, practices: ['enduro', 'vtt'], tech: 'S4', phys: '5', regionId: 'rg-plateau',
     notes: 'Traverse la forêt domaniale : fermé les jours de battue.',
     coords: path([[50.1889, 5.5789], [50.1912, 5.5768], [50.1931, 5.5722], [50.1929, 5.5671]]) },
 ].map((t) => ({ ...t, ...base }));
@@ -128,4 +130,45 @@ export const rounds = [
     updated: ts(-1), items: checklists[0].items.map((text, i) => ({ text, ok: i < 3, ...(i === 1 ? { ok: false, pointId: 'p-arbre' } : {}) })) },
   { id: 'r-0', checklistId: 'c-saison', target: 't-ourthe', name: 'Ouverture de saison', targetName: 'Sentier de l\'Ourthe', who: 'A. Dupont', notes: '', created: ts(-200), updated: ts(-200), doneAt: ts(-200),
     items: checklists[1].items.map((text) => ({ text, ok: true })) },
+];
+
+/* ---------- Ce que répond le faux serveur des captures : personnes, carte publique, signalements, chasse aux trésors ---------- */
+export const members = [['u-moi', 'Claire'], ['u-julie', 'Julie'], ['u-marc', 'Marc'], ['u-nadia', 'Nadia']].map(([user_id, name]) => ({ user_id, name }));
+
+const spot = (trail, f) => ({ lat: at(trail, f)[0], lng: at(trail, f)[1] });
+// Même contenu que public_map (supabase/schema.sql). profiles : { id du sentier : profil calculé par l'app }.
+export const publicMap = (profiles = {}, hunt = false) => ({
+  reports: true, hunt,
+  trails: trails.filter((t) => t.public).map(({ id, name, type, difficulty, status, direction, practices, tech, phys, regionId, coords }) => ({ id, name, type, difficulty, status, direction, practices, tech, phys, regionId, coords, profile: profiles[id] })),
+  regions: regions.map(({ id, name, parentId, outline }) => ({ id, name, parentId, outline })),
+  closures: closures.map((c) => ({ reason: c.reason, from: c.from, to: c.to, fromTime: c.fromTime, toTime: c.toTime, trails: c.trailIds, regions: c.regionIds || [], zone: shapes.find((z) => z.id === c.zoneId)?.coords || [] })),
+  problems: points.filter((p) => p.type === 'probleme' && p.status !== 'termine' && trails.find((t) => t.id === p.trailId)?.public).map((p) => ({ category: p.category, trailId: p.trailId, lat: p.lat, lng: p.lng })),
+  parkings: structures.filter((s) => s.kind === 'parking').map((s) => ({ name: s.name, lat: s.lat, lng: s.lng })),
+});
+
+// Signalements du public : deux téléphones pour le même arbre, un troisième pour un panneau.
+const R = (id, trail, f, category, mins, more = {}) => ({ id, trail, ...spot(trail, f), category, made: now - mins * 60000, acc: 8, note: '', photo: false, same: id, ok: 0, no: 0, ...more });
+export const reports = [
+  R('sg-1', 't-belvedere', 0.45, 'Arbre tombé', 35, { photo: true, note: 'Passage à pied possible par la droite', ok: 2 }),
+  R('sg-2', 't-belvedere', 0.46, 'Arbre tombé', 12),
+  R('sg-3', 't-ourthe', 0.62, 'Balisage / panneau', 190, { note: 'La flèche est retournée' }),
+];
+
+const hour = (h) => new Date(now).setHours(h, 0, 0, 0);
+const T = (n, trail, f, hint, more = {}) => ({ id: `tr-${n}`, n, ...spot(trail, f), hint, note: '', code: ['K7PWR', 'M4XHT', 'B9NQE', 'T2VJA', 'H6CRD', 'W3KFM'][n - 1], lot: `L-${[418, 733, 205, 961, 540, 387][n - 1]}`, found: null, same: '', given: false, ...more });
+const treasures = [
+  T(1, 't-ourthe', 0.3, 'Là où la rivière fait un coude'), T(2, 't-ourthe', 0.75, 'Sous le banc'),
+  T(3, 't-belvedere', 0.35, 'Cherchez la grande souche'), T(4, 't-belvedere', 0.8, 'Entre deux pierres plates', { found: now - 25 * 60000, same: 'a1b2c3' }),
+  T(5, 't-cretes', 0.75, 'Derrière le vieux chêne', { found: now - 48 * 60000, same: 'd4e5f6' }), T(6, 't-cretes', 0.9, 'Au pied du poteau'),
+];
+export const hunt = { id: 'ch-1', name: 'Chasse de printemps', region: 'rg-ourthe', mode: 'objet', start: hour(14), stop: hour(18), tell: now - 3 * DAY, perPhone: null, place: '', shown: true, treasures };
+export const huntQR = { ...hunt, id: 'ch-2', name: 'Chasse aux cadeaux', mode: 'code', start: hour(14) + 8 * DAY, stop: hour(18) + 8 * DAY, place: 'au parking du Moulin', perPhone: 1, shown: false,
+  treasures: treasures.map((t, i) => ({ ...t, found: null, same: '', ...(i > 3 ? { lat: null, lng: null, hint: '' } : {}) })) };
+export const publicHunt = { ...hunt, where: "Vallée de l'Ourthe", state: 'on', total: treasures.length, found: 2, treasures: treasures.map(({ id, n, lat, lng, hint, found }) => ({ id, n, lat, lng, hint, found: !!found })) };
+
+// Équipiers qui partagent leur position ; age et left en secondes.
+export const crew = [
+  { id: 'u-marc', name: 'Marc', lat: 50.1843, lng: 5.5754, acc: 8, age: 20, left: 2900 },
+  { id: 'u-nadia', name: 'Nadia', lat: 50.1805, lng: 5.5729, acc: 12, age: 200, left: 17400 },
+  { id: 'u-julie', name: 'Julie', lat: 50.1791, lng: 5.5756, acc: 15, age: 2280, left: null },
 ];

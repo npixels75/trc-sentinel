@@ -16,6 +16,13 @@ const date = new Date().toLocaleDateString('fr-BE', { day: 'numeric', month: 'lo
 // Le logo NPIXELS est repris tel quel de la fenêtre « À propos » de l'app.
 const npx = await logoSVG();
 let html = await fs.readFile(path.join(here, 'manuel.src.html'), 'utf8');
+// Numéros des chapitres : {{id}} devient le numéro du chapitre « id », dans l'ordre de la page.
+const chapters = [...html.matchAll(/<section class="ch" id="([^"]+)"/g)].map((m) => m[1]);
+html = html.replace(/\{\{([\w-]+)\}\}/g, (_, id) => {
+  const n = chapters.indexOf(id) + 1;
+  if (!n) throw new Error(`Chapitre inconnu : ${id}`);
+  return String(n).padStart(2, '0');
+});
 html = html.replace('/*SHOTS*/{}', JSON.stringify(shots)).replaceAll('<!--DATE-->', date).replaceAll('<!--VERSION-->', version)
   .replaceAll('<!--NPX-->', npx)
   .replace('<!--CHAPTERS-->', html.split('<section class="ch"').length - 1)

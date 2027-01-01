@@ -250,7 +250,7 @@ footer.end .wrap { position: relative; padding-top: 46px; padding-bottom: 46px; 
   h2, h3, .ch-head { break-after: avoid; }
   .ch-head { break-inside: avoid; }
   .grid.two > div { break-inside: avoid; }
-  figure.shot .frame { box-shadow: 0 0 0 1px rgba(15,17,21,.9); }
+  figure.shot .frame { box-shadow: none; }
   .mk, .box-mk { box-shadow: none !important; filter: none !important; } /* ombre rendue en carré noir dans le PDF */
   footer.end { display: none; }
   a { color: inherit; text-decoration: none; }
@@ -279,8 +279,16 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
 @media print {
   figure.shot.phone { max-width: 230px; }
   .shot-row.phone-row { grid-template-columns: 230px 1fr; }
-  figure.shot.phone .frame { box-shadow: 0 0 0 1px rgba(0,0,0,.6); }
+  figure.shot.phone .frame { box-shadow: none; } /* une ombre déborderait en trait au bas de la page précédente */
   .grid.three figure.shot.phone { max-width: none; }
+  /* Deux téléphones côte à côte avec leurs légendes : assez petits pour tenir ensemble sur une page */
+  .grid.two figure.shot.phone { max-width: 205px; }
+  .grid.two { break-inside: avoid; }
+  .cover { padding-top: 20mm; }
+  .cover h1 { font-size: 50pt; margin: 14px 0 16px; }
+  .cover .facts { margin-top: 20px; }
+  .cover .facts li { padding: 5px 11px; font-size: 12px; }
+  .cover .meta { margin-top: 14px; }
 }
 </style>
 </head>
@@ -302,15 +310,14 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
     <div class="logo"><img src="../icons/logo.png" alt="" /><img class="wm" src="../icons/wordmark.png" alt="VigiTrail" /></div>
     <div class="kicker">Guide de l'utilisateur</div>
     <h1>Vos sentiers, <em>du terrain au bureau</em>.</h1>
-    <p class="intro">Cartographier les sentiers, signaler ce qui ne va pas, suivre les travaux et les inspections, seul ou en équipe, même sans réseau.</p>
-    <ul class="facts"><li><b>20</b>chapitres</li><li><b>57</b>captures annotées</li><li><b>2</b>formats : téléphone et ordinateur</li><li><b>0</b>installation</li></ul>
-    <div class="meta">Édition du 27 décembre 2026 · version 0.62 de l'app<span class="noprint"> · <a href="manuel-vigitrail.pdf" download>Version PDF</a> · <a href="../">Ouvrir VigiTrail</a></span></div>
+    <p class="intro">Cartographier les sentiers, signaler ce qui ne va pas, suivre les travaux et les inspections en équipe, même sans réseau, et montrer au public les sentiers ouverts.</p>
+    <ul class="facts"><li><b>23</b>chapitres</li><li><b>85</b>captures annotées</li><li><b>2</b>formats : téléphone et ordinateur</li><li><b>0</b>installation</li></ul>
+    <div class="meta">Édition du 1 janvier 2027 · version 0.75 de l'app<span class="noprint"> · <a href="manuel-vigitrail.pdf" download>Version PDF</a> · <a href="../">Ouvrir VigiTrail</a></span></div>
   </div>
   <div class="hero"><img src="img/pc-accueil.jpg" alt="VigiTrail sur ordinateur : la carte des sentiers et le tableau de bord" /></div>
 </header>
 <div class="wrap">
 
-<!-- ───────────────────────── 1 -->
 <section class="ch" id="bienvenue">
 <h2><span class="n">01</span> Bienvenue</h2>
 <p class="lead">Ce que fait VigiTrail, et ce qu'il vous faut pour commencer.</p>
@@ -322,14 +329,26 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
   <li><b>Ouvrages</b> : passerelles, panneaux, escaliers… et leurs inspections régulières ; parkings, avec le guidage en voiture.</li>
   <li><b>Organisation</b> : calendrier des travaux, heures passées, projets, checklists de tournée, rapport imprimable.</li>
   <li><b>Régions et fermetures</b> : ranger le réseau par région et secteur, et fermer un sentier ou une zone pour une battue, des travaux ou un événement.</li>
-  <li><b>Sur le terrain</b> : position suivie, alertes à l'approche d'un problème, fonctionnement sans réseau.</li>
+  <li><b>Sur le terrain</b> : position suivie, alertes à l'approche d'un problème, chrono des heures, position des équipiers, fonctionnement sans réseau.</li>
+  <li><b>Pour le public</b> : une carte des sentiers ouverts ou fermés, le signalement d'un problème sans compte, et des chasses aux trésors.</li>
 </ul>
+
+<h3>Deux façons d'ouvrir VigiTrail</h3>
+<p>Il n'y a qu'une adresse. Ce qu'elle montre dépend de la connexion.</p>
+<div class="tbl"><table>
+  <tr><th></th><th>Carte publique</th><th>App de l'équipe</th></tr>
+  <tr><td>Pour qui</td><td>Tout le monde : marcheurs, vététistes, traileurs</td><td>Les membres de l'équipe</td></tr>
+  <tr><td>Compte</td><td>Aucun</td><td>Un compte, reçu par invitation</td></tr>
+  <tr><td>Ce qu'on y fait</td><td>Voir les sentiers, se guider, signaler un problème, chercher des trésors</td><td>Gérer le réseau : sentiers, travaux, ouvrages, fermetures</td></tr>
+  <tr><td>Dans ce guide</td><td>Chapitres 20, 21 et 22</td><td>Tous les autres chapitres</td></tr>
+</table></div>
+<p>Si personne n'est connecté sur l'appareil, l'adresse ouvre la <b>carte publique</b>. Les membres de l'équipe y touchent <span class="ui">⋯</span>, puis <span class="ui">Connexion équipe</span> ; ensuite, VigiTrail s'ouvre directement sur l'app de l'équipe.</p>
 
 <h3>Ce qu'il vous faut</h3>
 <ul>
   <li>Un <b>téléphone</b> (iPhone ou Android) ou un <b>ordinateur</b> avec un navigateur récent : Safari, Chrome, Edge ou Firefox.</li>
   <li>L'adresse de l'app : <a href="https://app.vigitrail.app/">app.vigitrail.app</a>. Ouvrez-la une première fois <b>avec du réseau</b>.</li>
-  <li>Pour travailler à plusieurs : un compte. Vous recevez un <b>lien d'invitation</b> d'un administrateur ou d'un gestionnaire (chapitre 13). Sans compte, tout fonctionne, mais les données restent sur l'appareil.</li>
+  <li>Pour faire partie de l'équipe : un compte. Vous recevez un <b>lien d'invitation</b> d'un administrateur ou d'un gestionnaire (chapitre 13).</li>
 </ul>
 
 <h3>Installer l'app sur le téléphone</h3>
@@ -347,63 +366,79 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
 <div class="call info"><b>Les exemples de ce guide</b>Les captures montrent un réseau fictif autour de La Roche-en-Ardenne. Les noms, les tracés et les photos sont inventés.</div>
 </section>
 
-<!-- ───────────────────────── 2 -->
 <section class="ch" id="ecran">
 <h2><span class="n">02</span> L'écran</h2>
 <p class="lead">La carte occupe tout l'écran ; les boutons et les fiches s'affichent par-dessus.</p>
+
+<p>Ce chapitre présente l'app de l'équipe. L'écran de la carte publique est décrit au chapitre 20.</p>
 
 <h3>Sur téléphone</h3>
 <div class="shot-row phone-row">
   <figure class="shot phone" data-shot="tel-accueil"><figcaption>L'écran d'accueil sur téléphone.</figcaption></figure>
   <ol class="legend one">
     <li><b class="n">1</b><span><b>Logo VigiTrail</b> : ouvre la fenêtre <b>À propos</b> (version, crédits, contact).</span></li>
-    <li><b class="n">2</b><span><b>Menu ⋯</b> : rapport, régions, import et export, réglages, ce guide.</span></li>
-    <li><b class="n">3</b><span><b>Calques</b> : fond de carte (topographique ou OpenStreetMap) et éléments affichés.</span></li>
-    <li><b class="n">4</b><span><b>＋ et −</b> : zoomer. Deux doigts fonctionnent aussi.</span></li>
-    <li><b class="n">5</b><span><b>Liste</b> : tableau de bord, calendrier et listes de tous les éléments.</span></li>
-    <li><b class="n">6</b><span><b>＋</b> : ajouter un point, un sentier, un parcours ou un dessin.</span></li>
-    <li><b class="n">7</b><span><b>Ma position</b> : la carte se centre sur vous et vous suit.</span></li>
+    <li><b class="n">2</b><span><b>Flèches tournantes</b> : synchroniser tout de suite (chapitre 13).</span></li>
+    <li><b class="n">3</b><span><b>Nuage</b> : état de la synchronisation.</span></li>
+    <li><b class="n">4</b><span><b>Menu ⋯</b>, détaillé ci-dessous.</span></li>
+    <li><b class="n">5</b><span><b>Calques</b> : fond de carte (topographique ou OpenStreetMap) et éléments affichés.</span></li>
+    <li><b class="n">6</b><span><b>＋ et −</b> : zoomer. Deux doigts fonctionnent aussi.</span></li>
+    <li><b class="n">7</b><span><b>Liste</b> : tableau de bord, calendrier et listes de tous les éléments.</span></li>
+    <li><b class="n">8</b><span><b>＋</b> : ajouter un point, un sentier, un parcours ou un dessin, ou enregistrer la place de votre véhicule.</span></li>
+    <li><b class="n">9</b><span><b>Ma position</b> : la carte se centre sur vous et vous suit.</span></li>
   </ol>
 </div>
 
 <div class="grid two">
   <div>
-    <figure class="shot phone" data-shot="tel-ajouter"><figcaption>Le bouton ＋ déplie les quatre façons d'ajouter.</figcaption></figure>
+    <figure class="shot phone" data-shot="tel-ajouter"><figcaption>Le bouton ＋ déplie ce que vous pouvez ajouter.</figcaption></figure>
     <ol class="legend one">
       <li><b class="n">1</b><span><b>Point</b> : problème, tâche, photo, point d'intérêt ou ouvrage (chapitres 04 et 08).</span></li>
       <li><b class="n">2</b><span><b>Sentier</b> : dessiner un tracé sur la carte (chapitre 06).</span></li>
       <li><b class="n">3</b><span><b>Mon parcours</b> : enregistrer un sentier en marchant (chapitre 07).</span></li>
       <li><b class="n">4</b><span><b>Dessin</b> : zone, ligne, flèche ou texte (chapitre 11).</span></li>
+      <li><b class="n">5</b><span><b>Mon véhicule</b> : retenir où vous êtes garé (chapitre 08).</span></li>
     </ol>
   </div>
   <div>
     <figure class="shot phone" data-shot="tel-menu"><figcaption>Le menu ⋯.</figcaption></figure>
     <ol class="legend one">
-      <li><b class="n">1</b><span><b>Se connecter</b> (chapitre 13).</span></li>
-      <li><b class="n">2</b><span><b>Rapport</b> (chapitre 16).</span></li>
-      <li><b class="n">3</b><span><b>Régions et secteurs</b> (chapitre 18).</span></li>
-      <li><b class="n">4</b><span><b>Importer / exporter</b> (chapitre 16).</span></li>
-      <li><b class="n">5</b><span><b>Réglages</b>, ci-dessous.</span></li>
-      <li><b class="n">6</b><span><b>Guide de l'utilisateur</b>.</span></li>
+      <li><b class="n">1</b><span><b>À valider</b> : les signalements du public, avec leur nombre (chapitre 21).</span></li>
+      <li><b class="n">2</b><span><b>Équipiers</b> : qui est sur le terrain (chapitre 13).</span></li>
+      <li><b class="n">3</b><span><b>Rapport</b> (chapitre 16).</span></li>
+      <li><b class="n">4</b><span><b>Régions et secteurs</b> (chapitre 18).</span></li>
+      <li><b class="n">5</b><span><b>Chasse aux trésors</b> (chapitre 22).</span></li>
+      <li><b class="n">6</b><span><b>Importer / exporter</b> (chapitre 16).</span></li>
+      <li><b class="n">7</b><span><b>Réglages</b>, ci-dessous.</span></li>
+      <li><b class="n">8</b><span><b>Carte publique</b> : voir ce que voit le public (chapitre 20).</span></li>
+      <li><b class="n">9</b><span><b>Partager l'app</b> (chapitre 20).</span></li>
+      <li><b class="n">10</b><span><b>Guide de l'utilisateur</b>.</span></li>
     </ol>
   </div>
 </div>
-<p>Avec un compte, l'app ne montre que les boutons utiles à votre rôle : un équipier n'a par exemple pas <b>Importer / exporter</b>, sauf si un administrateur lui en donne le droit (chapitre 14).</p>
+<p>L'app ne montre que les boutons utiles à votre rôle : un équipier n'a par exemple ni <b>À valider</b>, ni <b>Chasse aux trésors</b>, ni <b>Importer / exporter</b>, sauf si un administrateur lui en donne le droit (chapitre 14).</p>
 
 <h3>Les réglages</h3>
-<div class="shot-row phone-row">
-  <figure class="shot phone" data-shot="tel-reglages"><figcaption>⋯ › Réglages.</figcaption></figure>
+<p>Touchez <span class="ui">⋯</span>, puis <span class="ui">Réglages</span>. Sous la plupart des réglages, une ligne indique leur état.</p>
+<div class="grid two">
   <div>
-    <p>Touchez <span class="ui">⋯</span>, puis <span class="ui">Réglages</span>. Sous la plupart des réglages, une ligne indique leur état.</p>
+    <figure class="shot phone" data-shot="tel-reglages"><figcaption>⋯ › Réglages, le haut de la fenêtre.</figcaption></figure>
     <ol class="legend one">
-      <li><b class="n">1</b><span><b>Compte</b> : se connecter, synchroniser ou se déconnecter (chapitre 13).</span></li>
-      <li><b class="n">2</b><span><b>Thème</b> : Forêt, Citron ou Blason (chapitre 17).</span></li>
-      <li><b class="n">3</b><span><b>Alertes de proximité</b> (chapitre 12).</span></li>
-      <li><b class="n">4</b><span><b>Notifications</b> (chapitre 13).</span></li>
-      <li><b class="n">5</b><span><b>Stockage et sauvegarde</b> : la place utilisée (chapitre 15).</span></li>
-      <li><b class="n">6</b><span><b>À propos</b> : version, contact et crédits (chapitre 17).</span></li>
+      <li><b class="n">1</b><span><b>Compte</b> : synchroniser ou se déconnecter (chapitre 13).</span></li>
+      <li><b class="n">2</b><span><b>Équipe</b> : utilisateurs, invitations et droits, pour les administrateurs et les gestionnaires (chapitre 14).</span></li>
+      <li><b class="n">3</b><span><b>Thème</b> : Forêt, Citron ou Blason (chapitre 17).</span></li>
+      <li><b class="n">4</b><span><b>Alertes de proximité</b> (chapitre 12).</span></li>
+      <li><b class="n">5</b><span><b>Notifications</b> (chapitre 13).</span></li>
     </ol>
-    <p>Les administrateurs et les gestionnaires ont en plus un bloc <b>Équipe</b> (chapitre 14). Tout en bas, <b>Vider cet appareil…</b>, ou <b>Tout effacer…</b> si vous n'avez pas de compte (chapitre 15).</p>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-reglages-2"><figcaption>Le bas de la même fenêtre.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Stockage et sauvegarde</b> : la place utilisée (chapitre 15).</span></li>
+      <li><b class="n">2</b><span><b>Carte publique</b> : choisir les sentiers visibles, pour les administrateurs et les gestionnaires (chapitre 20).</span></li>
+      <li><b class="n">3</b><span><b>Maintenance</b> : réservé au super-admin (chapitre 14).</span></li>
+      <li><b class="n">4</b><span><b>À propos</b> : version, contact et crédits (chapitre 17).</span></li>
+      <li><b class="n">5</b><span><b>Vider cet appareil…</b> (chapitre 15).</span></li>
+    </ol>
   </div>
 </div>
 
@@ -421,7 +456,6 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
 </ol>
 </section>
 
-<!-- ───────────────────────── 3 -->
 <section class="ch" id="fiches">
 <h2><span class="n">03</span> Les fiches et les listes</h2>
 <p class="lead">Chaque élément a sa fiche. Sur téléphone, elle s'ouvre en bas et laisse la carte visible.</p>
@@ -460,7 +494,6 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
 </div>
 </section>
 
-<!-- ───────────────────────── 4 -->
 <section class="ch" id="points">
 <h2><span class="n">04</span> Signaler un problème ou une tâche</h2>
 <p class="lead">Un point marque un endroit précis : un problème, une tâche, une photo ou un point d'intérêt.</p>
@@ -494,7 +527,7 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
   <tr><td>Date prévue</td><td>Place la tâche dans le calendrier (chapitre 09).</td></tr>
   <tr><td>Statut</td><td><b>Nouveau</b>, <b>En cours</b>, <b>En attente</b>, <b>Terminé</b>. Un point terminé quitte la carte après 15 jours (chapitre 03).</td></tr>
   <tr><td>Projet</td><td>Range la tâche dans un projet (chapitre 09).</td></tr>
-  <tr><td>Heures passées</td><td><span class="ui">＋ Ajouter du temps</span> : date, durée, nombre de personnes, qui a travaillé.</td></tr>
+  <tr><td>Heures passées</td><td>Un chrono à lancer sur place, ou un temps saisi à la main, avec les personnes présentes (chapitre 09).</td></tr>
   <tr><td>Sentier, description</td><td>Le sentier concerné et les détails utiles.</td></tr>
 </table></div>
 
@@ -509,7 +542,6 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
 </ol>
 </section>
 
-<!-- ───────────────────────── 5 -->
 <section class="ch" id="photos">
 <h2><span class="n">05</span> Photos et annotations</h2>
 <p class="lead">Une flèche ou un cercle sur la photo vaut mieux qu'un long texte.</p>
@@ -541,7 +573,6 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
 <div class="call tip"><b>La photo d'origine reste intacte</b>Les annotations sont posées par-dessus. Vous pouvez les reprendre, les masquer ou les effacer plus tard.</div>
 </section>
 
-<!-- ───────────────────────── 6 -->
 <section class="ch" id="sentiers">
 <h2><span class="n">06</span> Sentiers</h2>
 <p class="lead">Dessiner un tracé, le corriger, lui donner un sens et lire son profil d'altitude.</p>
@@ -593,6 +624,19 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
   </div>
 </div>
 
+<h3>Montrer un sentier au public</h3>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-sentier-public"><figcaption>Plus bas dans la fiche d'un sentier partagé.</figcaption></figure>
+  <div>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Visible sur la carte publique</b> : coupé au départ. Activez-le quand le propriétaire autorise le passage, puis enregistrez.</span></li>
+      <li><b class="n">2</b><span><b>Voir la carte publique</b> ouvre le sentier comme le public le voit.</span></li>
+    </ol>
+    <p>Le public voit le nom, le tracé, la difficulté, la distance, le dénivelé, les pratiques, l'état et les fermetures, ainsi que la catégorie des problèmes en cours. Il ne voit ni vos notes, ni vos photos, ni les noms de l'équipe.</p>
+    <p>Le sentier doit être <b>partagé</b> et rangé dans une <b>région</b>. Ce choix revient aux administrateurs, et aux gestionnaires dans leurs régions. Pour régler tous les sentiers d'un coup, voyez le chapitre 20.</p>
+  </div>
+</div>
+
 <h3>Comprendre les couleurs</h3>
 <div class="tbl"><table>
   <tr><th>Trait sur la carte</th><th>Signification</th></tr>
@@ -629,7 +673,6 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
 <div class="call warn"><b>Des estimations</b>Les altitudes viennent d'un modèle de terrain. Elles conviennent pour comparer des sentiers, pas pour une décision de sécurité.</div>
 </section>
 
-<!-- ───────────────────────── 7 -->
 <section class="ch" id="parcours">
 <h2><span class="n">07</span> Mon parcours</h2>
 <p class="lead">Enregistrer un sentier en le parcourant, du départ à l'arrivée.</p>
@@ -666,7 +709,6 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
 </table></div>
 </section>
 
-<!-- ───────────────────────── 8 -->
 <section class="ch" id="ouvrages">
 <h2><span class="n">08</span> Ouvrages et inspections</h2>
 <p class="lead">Les équipements à surveiller, et le rythme de leurs contrôles.</p>
@@ -721,9 +763,38 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
     <p>La fiche contient les mêmes boutons, dans l'encadré <b>Me guider</b>. Depuis l'onglet <b>Ouvrages</b>, c'est elle qui s'ouvre directement. Il faut du réseau pour l'itinéraire.</p>
   </div>
 </div>
+
+<h3>Retrouver mon véhicule</h3>
+<p>En arrivant, enregistrez la place où vous êtes garé ; au retour, l'app vous y ramène. Ce n'est pas un ouvrage : la place reste <b>sur votre appareil</b>, et personne d'autre ne la voit.</p>
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-vehicule-pose"><figcaption>La place vient d'être enregistrée.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Le repère rose</b> : votre véhicule.</span></li>
+      <li><b class="n">2</b><span><b>Photo</b> et <b>Note</b> facultatives ; <b>Déplacer</b> corrige l'endroit.</span></li>
+      <li><b class="n">3</b><span><b>Durée</b> : la place s'efface d'elle-même après 24 heures.</span></li>
+      <li><b class="n">4</b><span>Elle reste sur cet appareil.</span></li>
+    </ol>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-vehicule"><figcaption>Au retour.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Le bouton voiture</b> rouvre cette fenêtre à tout moment.</span></li>
+      <li><b class="n">2</b><span><b>Distance et direction</b> jusqu'au véhicule.</span></li>
+      <li><b class="n">3</b><span><b>Me guider à pied</b> avec Google Maps ou Plans (sur Android, Google Maps seulement).</span></li>
+      <li><b class="n">4</b><span><b>Partager</b>, <b>Déplacer</b>, ou garder la place <b>24 heures</b> de plus.</span></li>
+      <li><b class="n">5</b><span><b>J'ai retrouvé mon véhicule</b> efface la place.</span></li>
+    </ol>
+  </div>
+</div>
+<ol class="steps">
+  <li>Près du véhicule, touchez <span class="ui">＋</span>, puis <span class="ui">Mon véhicule</span>. Sur la carte publique, le bouton <span class="ui">Mon véhicule</span> est en bas de l'écran.</li>
+  <li>Ajoutez une photo ou une note si besoin, puis fermez la fenêtre.</li>
+  <li>Au retour, touchez le bouton voiture, en haut à droite de la carte.</li>
+</ol>
+<div class="call warn"><b>Partager la place</b><span class="ui">Partager…</span> envoie un lien vers l'endroit, sans la photo. Un lien envoyé ne peut pas être repris : ne l'envoyez qu'à une personne de confiance.</div>
 </section>
 
-<!-- ───────────────────────── 9 -->
 <section class="ch" id="travaux">
 <h2><span class="n">09</span> Organiser les travaux</h2>
 <p class="lead">Calendrier, heures passées et projets.</p>
@@ -744,7 +815,38 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
 </div>
 
 <h3>Heures passées</h3>
-<p>Dans la fiche d'une tâche, <span class="ui">＋ Ajouter du temps</span> enregistre la date, la durée, le nombre de personnes et qui a travaillé. Le total du mois est sur le tableau de bord ; le détail par mois et par sentier est dans <b>Plus de statistiques</b>.</p>
+<p>Dans la fiche d'un problème ou d'une tâche, lancez un <b>chrono</b> en arrivant, ou notez le temps après coup.</p>
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-chrono"><figcaption>Un chrono en cours.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Le temps écoulé</b> et la tâche. Touchez la barre pour ouvrir la fiche.</span></li>
+      <li><b class="n">2</b><span><b>❚❚</b> pause, <b>▶</b> reprise.</span></li>
+      <li><b class="n">3</b><span><b>Terminer</b> : vérifier, puis enregistrer le temps.</span></li>
+    </ol>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-temps"><figcaption>La fenêtre Temps passé.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Durée</b>, arrondie à 5 minutes et modifiable : « 1,5 », « 1 h 30 » ou « 45 min ».</span></li>
+      <li><b class="n">2</b><span><b>Qui était là ?</b> Cochez les membres présents ; vous l'êtes déjà.</span></li>
+      <li><b class="n">3</b><span><b>Autres, sans compte</b> : un nom ou une équipe, et combien ils étaient.</span></li>
+      <li><b class="n">4</b><span><b>Le total</b> : durée × nombre de personnes.</span></li>
+      <li><b class="n">5</b><span><b>Enregistrer</b> range le temps dans la fiche.</span></li>
+    </ol>
+  </div>
+</div>
+<ol class="steps">
+  <li>Ouvrez la fiche et touchez <span class="ui">Démarrer le chrono</span>. Une fiche toute neuve doit d'abord être enregistrée.</li>
+  <li>Travaillez. Le chrono compte aussi <b>écran éteint ou app fermée</b>.</li>
+  <li>Touchez <span class="ui">Terminer</span>, vérifiez la durée et les personnes, puis enregistrez.</li>
+</ol>
+<ul>
+  <li>Un seul chrono à la fois par appareil. Rien n'est partagé avec l'équipe avant l'enregistrement.</li>
+  <li>Après 8 heures, l'app demande si le chrono tourne toujours : vous pouvez alors indiquer l'heure de fin réelle.</li>
+  <li><span class="ui">＋ Saisir un temps à la main</span> ouvre la même fenêtre, pour un travail déjà fait.</li>
+</ul>
+<p>Le total du mois est sur le tableau de bord ; le détail par mois et par sentier est dans <b>Plus de statistiques</b>.</p>
 
 <h3>Projets</h3>
 <div class="shot-row phone-row">
@@ -760,7 +862,6 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
 </div>
 </section>
 
-<!-- ───────────────────────── 10 -->
 <section class="ch" id="checklists">
 <h2><span class="n">10</span> Checklists et tournées</h2>
 <p class="lead">Une liste de contrôles à refaire régulièrement, sur un sentier ou sur tout le réseau.</p>
@@ -788,7 +889,6 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
 <p>Une checklist due compte dans la case <b>Checklists</b> du tableau de bord, et son échéance apparaît dans le calendrier.</p>
 </section>
 
-<!-- ───────────────────────── 11 -->
 <section class="ch" id="dessins">
 <h2><span class="n">11</span> Dessins</h2>
 <p class="lead">Montrer une zone ou une consigne sur la carte : coupe de bois, déviation, stationnement.</p>
@@ -808,7 +908,6 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
 <p>Une zone reçoit aussi une <b>catégorie</b> (Chantier, Fermeture, Coupe de bois, Danger, Stationnement, Autre), et sa surface est calculée. Pour changer un dessin, ouvrez-le puis touchez <span class="ui">✏️ Modifier la forme</span> ; un texte se déplace en le faisant glisser.</p>
 </section>
 
-<!-- ───────────────────────── 12 -->
 <section class="ch" id="alertes">
 <h2><span class="n">12</span> Alertes de proximité</h2>
 <p class="lead">Sur le terrain, l'app vous prévient quand vous approchez d'un problème.</p>
@@ -844,7 +943,6 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
 <p>Le téléphone vibre aussi sur Android. Sur iPhone, l'alerte est visuelle, et sonore si vous avez activé le son.</p>
 </section>
 
-<!-- ───────────────────────── 13 -->
 <section class="ch" id="equipe">
 <h2><span class="n">13</span> Travailler à plusieurs</h2>
 <p class="lead">Chaque personne a son compte. Tout le monde voit le réseau partagé ; chacun le modifie selon son rôle.</p>
@@ -866,24 +964,28 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
 
 <h3>Se connecter</h3>
 <div class="shot-row phone-row">
-  <figure class="shot phone" data-shot="tel-connexion"><figcaption>⋯ › Se connecter.</figcaption></figure>
+  <figure class="shot phone" data-shot="tel-connexion"><figcaption>Le menu ⋯ de la carte publique.</figcaption></figure>
   <div>
     <ol class="steps">
-      <li>Touchez <span class="ui">⋯</span>, puis <span class="ui">Se connecter</span>.</li>
+      <li>Ouvrez <b>app.vigitrail.app</b>. Sans connexion, c'est la carte publique qui s'affiche.</li>
+      <li>Touchez <span class="ui">⋯</span>, puis <span class="ui">Connexion équipe</span>. À la toute première ouverture, ce bouton figure aussi dans la fenêtre de bienvenue.</li>
       <li>Saisissez votre e-mail et votre mot de passe.</li>
       <li>Si l'appareil contient déjà des fiches, l'app propose de les <b>Partager</b> avec le réseau commun.</li>
     </ol>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Connexion équipe</b>.</span></li>
+    </ol>
     <p>Mot de passe oublié ? Demandez à un <b>administrateur</b> un lien pour en choisir un nouveau.</p>
-    <p>Chaque fiche indique qui l'a ajoutée. Une fois connecté, retrouvez votre compte, votre rôle et vos régions dans <span class="ui">⋯</span> › <span class="ui">Réglages</span> › <span class="ui">Compte et synchronisation</span>.</p>
   </div>
 </div>
+<p>Vous restez connecté : aux ouvertures suivantes, l'app de l'équipe s'affiche directement. Chaque fiche indique qui l'a ajoutée. Retrouvez votre compte, votre rôle et vos régions dans <span class="ui">⋯</span> › <span class="ui">Réglages</span> › <span class="ui">Compte et synchronisation</span>. <span class="ui">Se déconnecter</span> ramène à la carte publique.</p>
 
 <h3>Votre rôle et vos régions</h3>
 <p>Le <b>rôle</b> dit ce que vous pouvez faire, les <b>régions</b> disent où.</p>
 <div class="tbl"><table>
   <tr><th>Rôle</th><th>Où</th><th>Ce qu'il fait</th></tr>
-  <tr><td>Administrateur</td><td>Tout le réseau</td><td>Tout, y compris créer les régions et gérer les comptes.</td></tr>
-  <tr><td>Gestionnaire</td><td>Ses régions</td><td>Gère les sentiers, les ouvrages, les fermetures et les projets ; invite des équipiers.</td></tr>
+  <tr><td>Administrateur</td><td>Tout le réseau</td><td>Tout, y compris créer les régions et gérer les comptes. L'un d'eux est <b>super-admin</b> (chapitre 14).</td></tr>
+  <tr><td>Gestionnaire</td><td>Ses régions</td><td>Gère les sentiers, les ouvrages, les fermetures et les projets ; valide les signalements du public ; prépare les chasses aux trésors ; invite des équipiers.</td></tr>
   <tr><td>Équipier</td><td>Ses régions</td><td>Signale, fait avancer les tâches, contrôle les ouvrages et change l'état d'un sentier.</td></tr>
 </table></div>
 <p>Ce sont les droits de départ : un administrateur peut les ajuster (chapitre 14).</p>
@@ -904,7 +1006,7 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
 </div>
 
 <h3>Synchroniser</h3>
-<p>L'échange se fait seul, environ une fois par minute, quand l'app est ouverte avec du réseau. Une fois connecté, deux boutons apparaissent en haut : les <b>flèches tournantes</b> lancent l'échange tout de suite, et le <b>nuage</b> montre son état.</p>
+<p>L'échange se fait seul, environ une fois par minute, quand l'app est ouverte avec du réseau. En haut de l'écran, les <b>flèches tournantes</b> lancent l'échange tout de suite, et le <b>nuage</b> montre son état.</p>
 <div class="tbl"><table>
   <tr><th>Point sur le nuage</th><th>Signification</th><th>Que faire</th></tr>
   <tr><td>Vert</td><td>À jour</td><td>Rien</td></tr>
@@ -913,7 +1015,47 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
   <tr><td>Rouge</td><td>Échec ou connexion à refaire</td><td>Toucher le nuage et lire le message</td></tr>
 </table></div>
 <p>Le chiffre sur le nuage est le nombre de changements pas encore envoyés.</p>
+<div class="call info"><b>Pendant une maintenance</b>Un bandeau annonce l'heure de début et de fin. Continuez à travailler : vos changements restent sur l'appareil et partent d'eux-mêmes après la maintenance.</div>
 <div class="call warn"><b>Une fiche, une personne à la fois</b>Si deux personnes modifient la même fiche, la version la plus récente est gardée. Prévenez l'autre avant de retravailler une fiche à deux.</div>
+
+<h3>Voir les équipiers sur le terrain</h3>
+<p>Chacun peut partager sa position avec l'équipe, <b>s'il le veut</b> et pour la durée qu'il choisit. Touchez <span class="ui">⋯</span>, puis <span class="ui">Équipiers</span>.</p>
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-equipiers"><figcaption>⋯ › Équipiers.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Partager ma position</b>.</span></li>
+      <li><b class="n">2</b><span><b>Une personne</b> : distance et heure de sa dernière position. Touchez-la pour la voir sur la carte.</span></li>
+      <li><b class="n">3</b><span><b>En gris</b> : pas de nouvelles depuis plus de 15 minutes.</span></li>
+    </ol>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-equipiers-duree"><figcaption>Le choix de la durée.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Durée</b> : 1 heure, jusqu'à ce soir, ou jusqu'à ce que vous l'arrêtiez. Dans ce dernier cas, l'app vous demande chaque jour si vous voulez continuer.</span></li>
+      <li><b class="n">2</b><span><b>Qui la voit</b>.</span></li>
+      <li><b class="n">3</b><span><b>Partager</b>.</span></li>
+    </ol>
+  </div>
+</div>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-equipiers-carte"><figcaption>Les équipiers sur la carte.</figcaption></figure>
+  <div>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>La barre</b> rappelle que vous partagez votre position, et jusqu'à quand. <b>Arrêter</b> l'efface tout de suite.</span></li>
+      <li><b class="n">2</b><span><b>Un équipier</b>, avec ses initiales et l'heure de sa position.</span></li>
+      <li><b class="n">3</b><span><b>Une position ancienne</b>, en gris.</span></li>
+      <li><b class="n">4</b><span><b>La bulle</b> : nom, distance et précision.</span></li>
+    </ol>
+    <p>Votre position part toutes les 30 secondes environ, <b>app ouverte et écran allumé</b>. Téléphone verrouillé, les autres voient votre dernière position, avec son heure.</p>
+  </div>
+</div>
+<ul>
+  <li>Vous êtes vu des membres qui ont une région en commun avec vous, et des administrateurs. Un administrateur est vu de toute l'équipe. Le public ne voit jamais rien.</li>
+  <li>Seule la <b>dernière position</b> est gardée, sans trajet. Elle est effacée à l'arrêt, à la fin de la durée, ou après 24 heures sans nouvelles.</li>
+  <li>Quand vous démarrez un chrono (chapitre 09), l'app propose aussi de partager votre position.</li>
+</ul>
+<div class="call warn"><b>Ce n'est pas un système de secours</b>Sans réseau, aucune position ne part. En cas d'accident, appelez le <b style="display:inline;font:inherit;font-weight:700">112</b>.</div>
 
 <h3>Partagé ou privé</h3>
 <p>Un point, un sentier, un ouvrage ou un dessin est <b>Partagé</b> par défaut : visible par tous les membres, et modifiable selon leurs droits. La personne qui l'a créé peut le rendre <b>Privé</b> dans la fiche, sous « Visibilité » : elle seule le voit alors, sur tous ses appareils. Un cadenas le signale. Les projets, les checklists, les régions et les fermetures sont toujours partagés.</p>
@@ -953,7 +1095,6 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
 <div class="call info"><b>Notifications ou alertes de proximité ?</b>Les <b>notifications</b> signalent ce que l'équipe change, où que vous soyez. Les <b>alertes de proximité</b> (chapitre 12) signalent ce qui est près de vous, sur le terrain, avec l'app ouverte.</div>
 </section>
 
-<!-- ───────────────────────── 14 -->
 <section class="ch" id="gerer-equipe">
 <h2><span class="n">14</span> Gérer l'équipe</h2>
 <p class="lead">Pour les administrateurs et les gestionnaires : inviter, suivre les comptes et régler les droits.</p>
@@ -1043,12 +1184,35 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
       <li><b class="n">3</b><span><b>Enregistrer</b> : le changement vaut pour toutes les personnes de ce rôle, dès leur prochaine synchronisation.</span></li>
     </ol>
     <p>Un équipier n'a jamais plus de droits qu'un gestionnaire : un droit retiré au gestionnaire l'est aussi à l'équipier.</p>
+    <p>Deux droits concernent le public : <b>Valider les signalements du public</b> (chapitre 21) et <b>Organiser une chasse aux trésors</b> (chapitre 22). Au départ, le gestionnaire les a, l'équipier non.</p>
     <p>Restent toujours réservés aux administrateurs : créer une région, nommer un gestionnaire, modifier ces droits, créer un lien de mot de passe et supprimer un compte.</p>
+  </div>
+</div>
+
+<h3>Le super-admin</h3>
+<p>Un des administrateurs est <b>super-admin</b> : la liste des utilisateurs l'indique. Il fait tout ce que fait un administrateur, et lui seul peut :</p>
+<ul>
+  <li>annoncer une <b>maintenance</b> (ci-dessous) ;</li>
+  <li>nommer un autre administrateur, modifier son rôle, suspendre ou supprimer son compte.</li>
+</ul>
+<p>Pour transmettre ce rôle, il ouvre la fiche d'un autre administrateur dans <b>Utilisateurs</b> et touche <span class="ui">Nommer super-admin…</span>. Il redevient alors administrateur : il n'y a jamais qu'un seul super-admin.</p>
+
+<h3>Annoncer une maintenance</h3>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-maintenance"><figcaption>⋯ › Réglages › Maintenance, pour le super-admin.</figcaption></figure>
+  <div>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Début</b> : jour et heure. Vide, la maintenance commence tout de suite.</span></li>
+      <li><b class="n">2</b><span><b>Fin</b> : 7 jours au plus après le début.</span></li>
+      <li><b class="n">3</b><span><b>Message</b> montré à l'équipe.</span></li>
+      <li><b class="n">4</b><span><b>Valider</b>.</span></li>
+    </ol>
+    <p>L'équipe voit un bandeau avant et pendant la maintenance. Entre le début et la fin, l'envoi des changements est suspendu : ils restent sur chaque appareil et partent ensuite. La carte publique reste consultable.</p>
+    <p>La même fenêtre sert ensuite à <b>modifier</b> la maintenance, à la <b>supprimer</b> ou à la <b>terminer</b> plus tôt.</p>
   </div>
 </div>
 </section>
 
-<!-- ───────────────────────── 15 -->
 <section class="ch" id="hors-ligne">
 <h2><span class="n">15</span> Sans réseau et sauvegardes</h2>
 <p class="lead">Tout fonctionne sans réseau ; vos changements partent quand il revient.</p>
@@ -1062,11 +1226,10 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
   <li>Chargez le téléphone et prenez une batterie externe.</li>
 </ol>
 <h3>Sauvegarder</h3>
-<p><span class="ui">⋯</span> › <span class="ui">Importer / exporter</span>, puis <span class="ui">Sauvegarde complète (.json)</span>, crée un fichier avec toutes les fiches, les photos et les notes vocales. Faites-le régulièrement, surtout si vous n'avez pas de compte. <span class="ui">⋯</span> › <span class="ui">Réglages</span> › <span class="ui">Stockage et sauvegarde</span> indique la place utilisée et la date de la dernière sauvegarde.</p>
-<div class="call warn"><b>Vider cet appareil…</b>Ce choix, en bas des Réglages, retire tout de cet appareil et vous déconnecte. Le réseau partagé n'est pas touché : vous le retrouvez en vous reconnectant. L'app vous prévient si des changements pas encore envoyés seraient perdus. <b style="display:inline;font:inherit;font-weight:700">Sans compte</b>, le bouton s'appelle <b style="display:inline;font:inherit;font-weight:700">Tout effacer…</b> et la suppression est définitive : faites d'abord une sauvegarde.</div>
+<p><span class="ui">⋯</span> › <span class="ui">Importer / exporter</span>, puis <span class="ui">Sauvegarde complète (.json)</span>, crée un fichier avec toutes les fiches, les photos et les notes vocales. Faites-le régulièrement. Les chasses aux trésors et la place de votre véhicule n'y figurent pas. <span class="ui">⋯</span> › <span class="ui">Réglages</span> › <span class="ui">Stockage et sauvegarde</span> indique la place utilisée et la date de la dernière sauvegarde.</p>
+<div class="call warn"><b>Vider cet appareil…</b>Ce choix, en bas des Réglages, retire tout de cet appareil et vous déconnecte. Le réseau partagé n'est pas touché : vous le retrouvez en vous reconnectant. L'app vous prévient si des changements pas encore envoyés seraient perdus.</div>
 </section>
 
-<!-- ───────────────────────── 16 -->
 <section class="ch" id="rapport">
 <h2><span class="n">16</span> Rapport, import et export</h2>
 <p class="lead">Un bilan à imprimer, et des fichiers à échanger avec d'autres outils.</p>
@@ -1104,7 +1267,6 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
 </table></div>
 </section>
 
-<!-- ───────────────────────── 17 -->
 <section class="ch" id="personnaliser">
 <h2><span class="n">17</span> Thèmes et À propos</h2>
 <p class="lead">Choisir l'apparence, retrouver la version de l'app et recevoir les nouveautés.</p>
@@ -1135,7 +1297,6 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
 <p>Il n'y a rien à télécharger. Ouverte avec du réseau, l'app installe la nouvelle version, puis se recharge d'elle-même si vous n'avez rien commencé. Sinon, le message « Nouvelle version prête » s'affiche et elle s'ouvrira au prochain lancement. Vos données ne changent pas.</p>
 </section>
 
-<!-- ───────────────────────── 18 -->
 <section class="ch" id="regions">
 <h2><span class="n">18</span> Régions et secteurs</h2>
 <p class="lead">Ranger un grand réseau, et n'afficher que la partie qui vous concerne.</p>
@@ -1164,17 +1325,20 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
   </div>
 </div>
 
+<p>Chaque région a sa <b>couleur</b> : un cadre l'entoure avec ses secteurs, dans ces deux fenêtres et dans les chiffres par région.</p>
+
 <h3>Créer les régions et y ranger les sentiers</h3>
 <ol class="steps">
   <li>Touchez <span class="ui">⋯</span>, puis <span class="ui">Régions et secteurs</span>.</li>
   <li>Touchez <span class="ui">＋ Région</span>, donnez un nom, puis ajoutez ses secteurs avec <span class="ui">＋ Secteur</span>.</li>
   <li>Ouvrez chaque sentier et choisissez sa <b>Région ou secteur</b> dans la fiche (chapitre 06), puis enregistrez.</li>
 </ol>
-<p>Avec un compte, seul un <b>administrateur</b> crée ou supprime une région. Un gestionnaire peut modifier les siennes et leurs secteurs, et doit choisir une de ses régions pour chaque nouveau sentier.</p>
+<p>Seul un <b>administrateur</b> crée ou supprime une région. Un gestionnaire peut modifier les siennes et leurs secteurs, et doit choisir une de ses régions pour chaque nouveau sentier.</p>
 <p>Un nouveau sentier, dessiné, enregistré en marchant ou importé, est rangé d'office dans la région affichée. Vous pouvez le changer ensuite dans sa fiche.</p>
 
 <h3>N'afficher qu'une région</h3>
 <p>En haut du tableau de bord, touchez <span class="ui">Région</span>. Choisissez une région ou un secteur : la <b>carte</b>, les <b>chiffres</b>, le <b>calendrier</b>, les <b>listes</b> et le <b>rapport</b> ne montrent plus que cette partie du réseau, et la carte s'y centre. Son nom s'affiche sous « VigiTrail », en haut à gauche, pour rappeler le filtre : <b style="color:#15803d">en vert</b> s'il est ouvert, <b style="color:#c81e1e">en rouge</b> s'il est fermé en ce moment (chapitre 19). Sur ordinateur, survolez le nom pour lire jusqu'à quand et pourquoi. Si la région a un contour, il s'affiche en fins pointillés verts. Le choix est gardé sur chaque appareil ; <span class="ui">Tout le réseau</span> retire le filtre.</p>
+<div class="call info"><b>« …, mais hors de la région affichée »</b>Ce message apparaît quand vous enregistrez une fiche que le filtre cache. Elle est bien enregistrée : touchez <span class="ui">Tout afficher</span> pour la voir.</div>
 
 <h3>Dessiner le contour d'un secteur</h3>
 <div class="shot-row phone-row">
@@ -1216,7 +1380,6 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
 </div>
 </section>
 
-<!-- ───────────────────────── 19 -->
 <section class="ch" id="fermetures">
 <h2><span class="n">19</span> Fermetures datées</h2>
 <p class="lead">Battue de chasse, travaux, coupe de bois, événement : fermer un sentier ou une zone pour une période.</p>
@@ -1235,8 +1398,8 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
       <li><b class="n">1</b><span><b>Motif</b> : battue de chasse, travaux, coupe de bois, événement, danger ou autre.</span></li>
       <li><b class="n">2</b><span><b>Alerte à l'approche</b> : 100 m, 300 m, 500 m ou 1 km.</span></li>
       <li><b class="n">3</b><span><b>Période</b> : premier et dernier jour, et si besoin les heures.</span></li>
-      <li><b class="n">4</b><span><b>Secteurs ou régions fermés</b> : tous leurs sentiers sont fermés, même ceux ajoutés plus tard.</span></li>
-      <li><b class="n">5</b><span><b>Sentiers fermés</b> : cochez-en d'autres, un par un. Plus bas, la <b>zone fermée</b>.</span></li>
+      <li><b class="n">4</b><span>Plus bas, <b>Secteurs ou régions fermés</b> : tous leurs sentiers sont fermés, même ceux ajoutés plus tard.</span></li>
+      <li><b class="n">5</b><span><b>Sentiers fermés</b> : cochez-en d'autres, un par un. Ensuite vient la <b>zone fermée</b>.</span></li>
     </ol>
   </div>
 </div>
@@ -1300,13 +1463,245 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
 <div class="call info"><b>Fermeture datée ou état « Fermé »</b>L'état <b>Fermé</b> de la fiche d'un sentier sert à une fermeture sans date de fin, par exemple après une tempête. Pour une période connue, préférez une fermeture datée : elle s'arrête d'elle-même.</div>
 </section>
 
-<!-- ───────────────────────── 20 -->
+<section class="ch" id="carte-publique">
+<h2><span class="n">20</span> La carte publique</h2>
+<p class="lead">Les sentiers ouverts ou fermés, pour tout le monde, sans compte.</p>
+
+<p>La carte publique s'ouvre à l'adresse <a href="https://app.vigitrail.app/carte/">app.vigitrail.app/carte</a>. Elle ne montre que les sentiers que l'équipe a choisi de rendre visibles.</p>
+
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-public-bienvenue"><figcaption>La première ouverture.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Voir les sentiers</b> : pour le public.</span></li>
+      <li><b class="n">2</b><span><b>Connexion équipe</b> : pour les membres (chapitre 13).</span></li>
+    </ol>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-public"><figcaption>L'écran de la carte publique.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Menu ⋯</b> : vos signalements, la légende de la carte, le partage, la connexion équipe.</span></li>
+      <li><b class="n">2</b><span><b>Région</b> : n'afficher qu'une région.</span></li>
+      <li><b class="n">3</b><span><b>Sentier fermé</b>.</span></li>
+      <li><b class="n">4</b><span><b>Problème</b> connu sur le sentier. Les problèmes et les parkings apparaissent en zoomant.</span></li>
+      <li><b class="n">5</b><span><b>Marquer un problème ici</b> (chapitre 21).</span></li>
+      <li><b class="n">6</b><span><b>Liste</b> des sentiers, des fermetures et des parkings.</span></li>
+      <li><b class="n">7</b><span><b>Mon véhicule</b> : retrouver sa place (chapitre 08).</span></li>
+      <li><b class="n">8</b><span><b>Ma position</b>.</span></li>
+    </ol>
+  </div>
+</div>
+
+<h3>Choisir un sentier</h3>
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-public-sentier"><figcaption>La fiche publique d'un sentier.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>État</b>, difficulté et pratiques.</span></li>
+      <li><b class="n">2</b><span><b>Distance</b>, montée et descente.</span></li>
+      <li><b class="n">3</b><span><b>Ce qu'il faut savoir</b> : problème en cours ou fermeture.</span></li>
+      <li><b class="n">4</b><span><b>Partager</b> : un lien qui ouvre directement ce sentier.</span></li>
+      <li><b class="n">5</b><span><b>Y aller</b> : l'itinéraire vers le parking le plus proche du départ, à 2 km au plus, sinon vers le départ lui-même.</span></li>
+    </ol>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-public-liste"><figcaption>La liste.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Sentiers</b>, <b>Fermetures</b> ou <b>Parkings</b>.</span></li>
+      <li><b class="n">2</b><span><b>Un sentier</b> : touchez-le pour le voir sur la carte.</span></li>
+      <li><b class="n">3</b><span><b>Son état</b> : ouvert, travaux ou fermé.</span></li>
+    </ol>
+  </div>
+</div>
+<p>Une carte déjà ouverte reste lisible sans réseau, avec la mention « Sans réseau ». L'état des sentiers est alors celui de la dernière visite.</p>
+
+<h3>Pour l'équipe : choisir les sentiers visibles</h3>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-reglage-public"><figcaption>⋯ › Réglages › Carte publique.</figcaption></figure>
+  <div>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Le nombre</b> de sentiers visibles.</span></li>
+      <li><b class="n">2</b><span><b>Tout activer</b> ou <b>Tout masquer</b>.</span></li>
+      <li><b class="n">3</b><span><b>Toute la région</b> d'un coup.</span></li>
+      <li><b class="n">4</b><span><b>Un sentier</b> à la fois.</span></li>
+      <li><b class="n">5</b><span><b>Enregistrer</b> : rien ne change avant.</span></li>
+    </ol>
+    <p>Un gestionnaire ne voit que ses régions. Un nouveau sentier reste masqué tant que personne ne l'active, ici ou dans sa fiche (chapitre 06).</p>
+  </div>
+</div>
+<div class="call warn"><b>L'accord du propriétaire d'abord</b>N'activez un sentier que si le passage y est autorisé : une fois visible, tout le monde peut s'y rendre.</div>
+
+<h3>Partager l'app</h3>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-partager"><figcaption>⋯ › Partager l'app.</figcaption></figure>
+  <div>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>QR code</b> à faire scanner sur place.</span></li>
+      <li><b class="n">2</b><span><b>Envoyer le lien</b> par message, e-mail ou réseau social.</span></li>
+      <li><b class="n">3</b><span><b>Copier le lien</b>.</span></li>
+      <li><b class="n">4</b><span><b>Image pour Instagram</b>, en story ou en publication.</span></li>
+    </ol>
+    <p>Le lien et le QR code mènent toujours à la <b>carte publique</b>, même partagés depuis l'app de l'équipe. Ce bouton existe aussi dans le menu de la carte publique.</p>
+  </div>
+</div>
+</section>
+
+<section class="ch" id="signalements">
+<h2><span class="n">21</span> Signalements du public</h2>
+<p class="lead">Un promeneur marque un problème sur place ; l'équipe décide de ce qu'elle en fait.</p>
+
+<h3>Signaler un problème, sans compte</h3>
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-public-marquer"><figcaption>Sur place : l'endroit est retenu.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>L'endroit</b> enregistré.</span></li>
+      <li><b class="n">2</b><span><b>Compléter maintenant</b>.</span></li>
+      <li><b class="n">3</b><span><b>Plus tard</b> : à la pause ou à la maison.</span></li>
+      <li><b class="n">4</b><span><b>Danger ou blessé</b> : appelez le 112.</span></li>
+    </ol>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-public-completer"><figcaption>Décrire le problème.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Quel problème ?</b> Un seul choix suffit.</span></li>
+      <li><b class="n">2</b><span><b>Ajouter une photo</b>.</span></li>
+      <li><b class="n">3</b><span><b>Un mot de plus</b>, facultatif.</span></li>
+      <li><b class="n">4</b><span><b>Envoyer</b>.</span></li>
+    </ol>
+  </div>
+</div>
+<ol class="steps">
+  <li>Devant le problème, touchez <span class="ui">Marquer un problème ici</span>.</li>
+  <li>Choisissez la catégorie et ajoutez une photo si possible.</li>
+  <li>Touchez <span class="ui">Envoyer</span>. Sans réseau, le signalement attend et part à la prochaine ouverture avec du réseau.</li>
+</ol>
+<p>Il faut être à moins de 300 m d'un sentier visible. Un téléphone peut envoyer 10 signalements par 24 heures. Si le problème est déjà connu à cet endroit, la page le dit et demande si c'est le même.</p>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-public-suivi"><figcaption>⋯ › Mes signalements.</figcaption></figure>
+  <div>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Compléter</b> : l'endroit est retenu, rien n'est encore envoyé.</span></li>
+      <li><b class="n">2</b><span><b>À valider</b> : reçu, l'équipe ne l'a pas encore traité.</span></li>
+      <li><b class="n">3</b><span><b>Accepté</b> : le problème est sur la carte.</span></li>
+      <li><b class="n">4</b><span><b>Réparé</b>.</span></li>
+    </ol>
+    <p>Un signalement peut aussi être <b>refusé</b>, avec le motif donné par l'équipe, ou <b>clos</b>, s'il a été effacé sans réponse.</p>
+  </div>
+</div>
+
+<h3>Pour l'équipe : valider</h3>
+<p>Rien n'apparaît sur la carte avant votre accord. Les administrateurs et les gestionnaires trouvent les signalements dans <span class="ui">⋯</span> › <span class="ui">À valider</span> ; le chiffre indique combien attendent. Un gestionnaire voit ceux de ses régions. Il faut du réseau.</p>
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-a-valider"><figcaption>Les signalements en attente.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Plusieurs fois le même</b> : les signalements de même catégorie au même endroit sont regroupés.</span></li>
+      <li><b class="n">2</b><span><b>Un signalement</b> : catégorie, sentier et heure.</span></li>
+      <li><b class="n">3</b><span><b>Recevoir les signalements du public</b> : éteint, le bouton disparaît de la carte publique. Réservé aux administrateurs.</span></li>
+    </ol>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-a-valider-fiche"><figcaption>Un signalement ouvert.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>La photo</b> envoyée.</span></li>
+      <li><b class="n">2</b><span><b>Accepter</b> : crée un problème ordinaire, à traiter comme les autres (chapitre 04).</span></li>
+      <li><b class="n">3</b><span><b>Voir sur la carte</b>.</span></li>
+      <li><b class="n">4</b><span><b>Refuser…</b>, avec un motif que la personne verra.</span></li>
+    </ol>
+  </div>
+</div>
+<p>Si un problème est déjà sur la carte à cet endroit, un bouton de plus apparaît : <span class="ui">Joindre à un problème connu…</span> évite de le créer deux fois.</p>
+<p>Quand le problème accepté passe à <b>Terminé</b>, la personne voit « Réparé » dans ses signalements. Un signalement refusé est effacé après 30 jours, et un signalement resté sans réponse après 90 jours.</p>
+</section>
+
+<section class="ch" id="chasse">
+<h2><span class="n">22</span> Chasse aux trésors</h2>
+<p class="lead">Cacher des objets le long des sentiers et laisser le public les trouver avec la carte.</p>
+
+<h3>Deux formules</h3>
+<div class="tbl"><table>
+  <tr><th></th><th>Sans code</th><th>Avec QR code</th></tr>
+  <tr><td>Ce qu'on cache</td><td>L'objet, avec une étiquette simple si vous le souhaitez</td><td>L'objet, avec son étiquette à QR code, imprimée depuis l'app</td></tr>
+  <tr><td>Comment on le marque trouvé</td><td><b>Je l'ai trouvé</b>, à moins de 50 m</td><td>En scannant l'étiquette, ou en tapant son code de 5 signes</td></tr>
+  <tr><td>Ce qu'on gagne</td><td>L'objet trouvé</td><td>L'objet, ou un lot à retirer avec un numéro</td></tr>
+  <tr><td>À choisir pour</td><td>Une chasse simple, vite préparée</td><td>Des lots de valeur, ou un retrait à un stand</td></tr>
+</table></div>
+
+<h3>Préparer une chasse</h3>
+<p>Dans l'app de l'équipe, touchez <span class="ui">⋯</span>, puis <span class="ui">Chasse aux trésors</span>. Les administrateurs et les gestionnaires y ont accès.</p>
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-chasse-form"><figcaption>Formule, dates et secteur.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Nom</b>, montré au public.</span></li>
+      <li><b class="n">2</b><span><b>Formule</b>. Elle ne change plus dès qu'un trésor est trouvé.</span></li>
+      <li><b class="n">3</b><span><b>Secteur</b> ou région.</span></li>
+      <li><b class="n">4</b><span><b>Début</b> : les trésors apparaissent à cette heure, pas avant.</span></li>
+      <li><b class="n">5</b><span><b>Fin</b>.</span></li>
+    </ol>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-chasse-equipe"><figcaption>La fenêtre d'une chasse.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Montrer la chasse au public</b>.</span></li>
+      <li><b class="n">2</b><span><b>Formule, dates et secteur</b>.</span></li>
+      <li><b class="n">3</b><span><b>Trésors</b> : les placer, les déplacer, les marquer trouvés.</span></li>
+      <li><b class="n">4</b><span><b>Suivi</b> : ce qui est trouvé, et quand.</span></li>
+      <li><b class="n">5</b><span><b>Imprimer</b>.</span></li>
+    </ol>
+  </div>
+</div>
+<ol class="steps">
+  <li>Touchez <span class="ui">Préparer une chasse</span>, remplissez les champs et enregistrez. Vous pouvez aussi fixer le jour de l'annonce et un nombre maximal de trésors par personne.</li>
+  <li><b>Sans code</b> : dans <b>Trésors</b>, touchez <span class="ui">Placer un trésor</span>, puis la carte. Ajoutez un <b>indice</b> pour le public et une <b>note</b> réservée à l'équipe.</li>
+  <li><b>Avec QR code</b> : préparez les cadeaux, imprimez et collez les étiquettes. Sur le terrain, scannez chaque étiquette à l'endroit où vous la cachez ; cela marche aussi sans réseau.</li>
+  <li>Lisez la partie <b>À vérifier</b> : elle signale un trésor sur un sentier fermé, trop loin d'un sentier, ou un cadeau pas encore placé.</li>
+  <li>Activez <b>Montrer la chasse au public</b>.</li>
+</ol>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-chasse-cadeaux"><figcaption>Les cadeaux d'une chasse avec QR code.</figcaption></figure>
+  <div>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Placer un cadeau en le scannant</b>.</span></li>
+      <li><b class="n">2</b><span><b>Préparer des cadeaux</b> : en ajouter.</span></li>
+      <li><b class="n">3</b><span><b>Chaque cadeau</b>, placé ou non. Touchez-le pour corriger l'endroit, le remettre à trouver ou noter que le lot est remis.</span></li>
+    </ol>
+  </div>
+</div>
+<figure class="shot chrome" data-shot="pc-chasse-etiquettes"><figcaption>Les étiquettes à imprimer et à coller sur les cadeaux.</figcaption></figure>
+<p>Une chasse compte 200 trésors au plus. Elle ne figure pas dans la sauvegarde ni dans les exports.</p>
+
+<h3>Participer</h3>
+<div class="grid three">
+  <figure class="shot phone" data-shot="tel-chasse-public"><figcaption>La chasse en cours sur la carte publique.</figcaption></figure>
+  <figure class="shot phone" data-shot="tel-chasse-tresor" data-marks="off"><figcaption>Un trésor touché : l'indice et le chemin.</figcaption></figure>
+  <figure class="shot phone" data-shot="tel-chasse-bravo" data-marks="off"><figcaption>Trouvé !</figcaption></figure>
+</div>
+<ol class="legend">
+  <li><b class="n">1</b><span><b>La chasse</b> : l'heure de début, puis le nombre de trésors trouvés.</span></li>
+  <li><b class="n">2</b><span><b>Un trésor</b> à trouver.</span></li>
+  <li><b class="n">3</b><span><b>Un trésor</b> déjà trouvé.</span></li>
+</ol>
+<ol class="steps">
+  <li>Sur la carte publique, touchez la chasse, puis un trésor. <span class="ui">Y aller</span> guide jusqu'à l'endroit.</li>
+  <li>Sur place, touchez <span class="ui">Je l'ai trouvé</span>, ou scannez l'étiquette selon la formule.</li>
+  <li><b>Gardez l'objet</b>. Avec un lot à retirer, montrez le numéro affiché, à l'endroit indiqué.</li>
+</ol>
+<ul>
+  <li>Le premier enregistré gagne. Sans réseau, la trouvaille est gardée sur le téléphone et envoyée dès que possible ; elle compte jusqu'à 30 minutes après la fin, si elle a été marquée avant la fin.</li>
+  <li><b>Remettre en jeu</b> : dans la formule sans code, la personne encore sur place peut laisser l'objet aux suivants.</li>
+</ul>
+<div class="call warn"><b>Rester sur les sentiers ouverts</b>Aucun trésor ne demande de quitter un sentier ni d'entrer dans une zone fermée. En cas d'accident, appelez le <b style="display:inline;font:inherit;font-weight:700">112</b>.</div>
+</section>
+
 <section class="ch" id="problemes">
-<h2><span class="n">20</span> En cas de problème</h2>
+<h2><span class="n">23</span> En cas de problème</h2>
 <p class="lead">Les situations les plus courantes, et quoi faire.</p>
 
 <div class="faq-list">
   <div><h4>Une nouveauté manque</h4><p>Ouvrez l'app avec du réseau et attendez quelques secondes, puis fermez-la complètement et rouvrez-la. Vérifiez la version dans À propos. Si elle reste à 0.58 ou moins, l'app vient de l'ancienne adresse : attendez le point vert sur le nuage, ouvrez <a href="https://app.vigitrail.app/">app.vigitrail.app</a>, connectez-vous, installez-la de nouveau, puis supprimez l'ancienne icône.</p></div>
+  <div><h4>L'app s'ouvre sur la carte publique</h4><p>Vous n'êtes pas connecté sur cet appareil : touchez <span class="ui">⋯</span>, puis <span class="ui">Connexion équipe</span>.</p></div>
   <div><h4>« Localisation refusée »</h4><p>Suivez les étapes affichées pour autoriser la localisation, puis rechargez l'app.</p></div>
   <div><h4>« GPS faible » ou « GPS perdu »</h4><p>Attendez à découvert, loin des parois rocheuses et des arbres serrés.</p></div>
   <div><h4>La carte ne vous suit plus</h4><p>Touchez ◎ en bas : le suivi reprend.</p></div>
@@ -1317,6 +1712,10 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
   <div><h4>Les fiches de l'autre personne n'apparaissent pas</h4><p>Vérifiez que les deux appareils ont un point vert, et que la fiche n'est pas privée.</p></div>
   <div><h4>« VigiTrail est ouvert ailleurs »</h4><p>Fermez les autres fenêtres ou onglets de VigiTrail, puis rouvrez l'app.</p></div>
   <div><h4>Des sentiers ou des points ont disparu</h4><p>Une région est peut-être choisie : son nom s'affiche sous « VigiTrail ». Touchez <span class="ui">Région</span> en haut du tableau de bord, puis <span class="ui">Tout le réseau</span>.</p></div>
+  <div><h4>Une fiche enregistrée n'apparaît pas</h4><p>Elle est sans doute hors de la région affichée : choisissez <span class="ui">Tout le réseau</span> (chapitre 18).</p></div>
+  <div><h4>Un sentier manque sur la carte publique</h4><p>Vérifiez dans sa fiche qu'il est partagé, rangé dans une région et <b>visible sur la carte publique</b>, puis synchronisez.</p></div>
+  <div><h4>Un équipier n'apparaît pas sur la carte</h4><p>Il ne partage pas sa position, son partage est terminé, ou vous n'avez aucune région en commun.</p></div>
+  <div><h4>Un bandeau annonce une maintenance</h4><p>Continuez à travailler : vos changements partiront d'eux-mêmes après l'heure de fin.</p></div>
   <div><h4>Un problème terminé a disparu</h4><p>Il est masqué 15 jours après sa fin. Touchez <span class="ui">Afficher</span> en bas de l'onglet <b>Points</b>, ou cherchez son titre.</p></div>
   <div><h4>Une fiche est grisée</h4><p>Elle est dans une autre région, ou votre rôle ne permet pas de la modifier : lisez le bandeau en haut de la fiche (chapitre 13).</p></div>
   <div><h4>« Ce lien n'est plus valable »</h4><p>Il a déjà servi ou a plus de 24 heures. Demandez-en un nouveau à la personne qui vous a invité.</p></div>
@@ -1329,11 +1728,11 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
 </section>
 
 </div>
-<footer class="end"><div class="wrap"><span>VigiTrail · Guide de l'utilisateur · 27 décembre 2026</span><span>© 2026 Benoit Jacoby · NPIXELS</span></div></footer>
+<footer class="end"><div class="wrap"><span>VigiTrail · Guide de l'utilisateur · 1 janvier 2027</span><span>© 2026-2027 Benoit Jacoby · NPIXELS</span></div></footer>
 </main>
 
 <script>
-const SHOTS = {"pc-accueil":{"ratio":1.6,"marks":[{"x":1.1111111111111112,"y":1.7777777777777777,"w":29.166666666666668,"h":6.444444444444445},{"x":1.1111111111111112,"y":9.777777777777779,"w":25,"h":88.44444444444444},{"x":95.55555555555556,"y":1.7777777777777777,"w":3.3333333333333335,"h":5.333333333333334},{"x":95.55555555555556,"y":10,"w":3.3333333333333335,"h":6.444444444444445},{"x":49.07172309027778,"y":90,"w":27.967664930555557,"h":7.555555555555555}]},"pc-calendrier":{"ratio":0.4666666666666667,"marks":[]},"tel-accueil":{"ratio":0.46208530805687204,"marks":[{"x":4.871794871794872,"y":2.251184834123223,"w":44.04246794871795,"h":5.213270142180095},{"x":84.61538461538461,"y":1.4218009478672986,"w":12.307692307692308,"h":5.687203791469194},{"x":84.61538461538461,"y":9.95260663507109,"w":12.307692307692308,"h":6.872037914691943},{"x":84.61538461538461,"y":18.009478672985782,"w":12.307692307692308,"h":13.744075829383887},{"x":27.17948717948718,"y":91.58767772511848,"w":13.846153846153847,"h":5.924170616113744},{"x":43.07692307692308,"y":91.58767772511848,"w":13.846153846153847,"h":5.924170616113744},{"x":58.97435897435898,"y":91.58767772511848,"w":13.846153846153847,"h":5.924170616113744}]},"tel-ajouter":{"ratio":0.46208530805687204,"marks":[{"x":27.876602564102566,"y":63.862559241706165,"w":44.24679487179487,"h":5.924170616113744},{"x":27.876602564102566,"y":70.02369668246445,"w":44.24679487179487,"h":5.924170616113744},{"x":27.876602564102566,"y":76.18483412322274,"w":44.24679487179487,"h":5.924170616113744},{"x":27.876602564102566,"y":82.34597156398105,"w":44.24679487179487,"h":5.924170616113744}]},"tel-menu":{"ratio":0.46208530805687204,"marks":[{"x":30,"y":9.360189573459715,"w":64.61538461538461,"h":5.1836492890995265},{"x":30,"y":14.543838862559241,"w":64.61538461538461,"h":5.1836492890995265},{"x":30,"y":19.72748815165877,"w":64.61538461538461,"h":5.1836492890995265},{"x":30,"y":24.911137440758292,"w":64.61538461538461,"h":5.1836492890995265},{"x":30,"y":30.09478672985782,"w":64.61538461538461,"h":5.1836492890995265},{"x":30,"y":35.27843601895735,"w":64.61538461538461,"h":5.1836492890995265}]},"tel-liste":{"ratio":0.46208530805687204,"marks":[{"x":4.358974358974359,"y":36.807612559241704,"w":21.28205128205128,"h":12.035322867298579},{"x":4.358974358974359,"y":63.010959715639814,"w":91.28205128205128,"h":22.745112559241708},{"x":4.358974358974359,"y":86.94090639810426,"w":91.28205128205128,"h":60.980079976303315}]},"tel-reglages":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":18.14832642180095,"w":80.51282051282051,"h":8.708530805687204},{"x":9.743589743589745,"y":31.523992890995263,"w":80.51282051282051,"h":6.4129146919431275},{"x":9.743589743589745,"y":42.6040432464455,"w":80.51282051282051,"h":6.709123222748816},{"x":9.743589743589745,"y":49.313166469194314,"w":80.51282051282051,"h":6.82760663507109},{"x":9.743589743589745,"y":60.80790876777251,"w":80.51282051282051,"h":6.709123222748816},{"x":9.743589743589745,"y":67.51703199052133,"w":80.51282051282051,"h":6.82760663507109}]},"tel-fichiers":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":33.167950236966824,"w":80.51282051282051,"h":6.709123222748816},{"x":9.743589743589745,"y":44.54420912322275,"w":80.51282051282051,"h":8.708530805687204},{"x":9.743589743589745,"y":53.25273992890995,"w":80.51282051282051,"h":6.82760663507109},{"x":9.743589743589745,"y":60.080346563981045,"w":80.51282051282051,"h":6.82760663507109}]},"tel-placer":{"ratio":0.46208530805687204,"marks":[{"x":3.076923076923077,"y":1.4218009478672986,"w":93.84615384615384,"h":16.28221267772512}]},"tel-point-nouveau":{"ratio":0.46208530805687204,"marks":[{"x":5.384615384615385,"y":60.54502369668246,"w":89.23076923076924,"h":12.848045023696683},{"x":5.384615384615385,"y":75.28880331753555,"w":89.23076923076924,"h":8.652991706161139}]},"pc-rapport":{"ratio":1.6,"marks":[]},"tel-point-reduit":{"ratio":0.46208530805687204,"marks":[{"x":0.2564102564102564,"y":79.97630331753555,"w":99.48717948717949,"h":2.843601895734597},{"x":0.2564102564102564,"y":82.81990521327015,"w":99.48717948717949,"h":6.872037914691943},{"x":0.2564102564102564,"y":89.69194312796208,"w":99.48717948717949,"h":10.224748222748815},{"x":76.57852564102564,"y":93.28162026066352,"w":19.0625,"h":5.213270142180095}]},"tel-point-fiche":{"ratio":0.46208530805687204,"marks":[{"x":5.384615384615385,"y":62.26303317535545,"w":89.23076923076924,"h":12.848045023696683},{"x":5.384615384615385,"y":77.00681279620854,"w":89.23076923076924,"h":8.652991706161139},{"x":5.384615384615385,"y":87.55553909952607,"w":89.23076923076924,"h":8.275325829383887},{"x":5.384615384615385,"y":97.72659952606635,"w":89.23076923076924,"h":7.599600118483413}]},"tel-point-fiche-2":{"ratio":0.46208530805687204,"marks":[{"x":5.384615384615385,"y":33.88070201421801,"w":89.23076923076924,"h":8.889958530805687},{"x":5.384615384615385,"y":44.66639514218009,"w":89.23076923076924,"h":8.275325829383887},{"x":9.230769230769232,"y":66.54880035545023,"w":81.53846153846153,"h":5.046652843601896},{"x":67.65625,"y":93.68520438388626,"w":27.98477564102564,"h":4.774511255924171}]},"tel-point-fiche-3":{"ratio":0.46208530805687204,"marks":[{"x":5.384615384615385,"y":33.88625592417062,"w":89.23076923076924,"h":16.17483708530806},{"x":5.384615384615385,"y":51.95682760663507,"w":89.23076923076924,"h":16.17298578199052},{"x":5.384615384615385,"y":73.08760367298578,"w":56.17788461538461,"h":5.213270142180095}]},"tel-photo":{"ratio":0.46208530805687204,"marks":[{"x":3.076923076923077,"y":1.1848341232227488,"w":20.620993589743588,"h":5.213270142180095},{"x":49.46314102564103,"y":1.1848341232227488,"w":23.30128205128205,"h":5.213270142180095},{"x":74.81570512820512,"y":1.1848341232227488,"w":22.107371794871796,"h":5.213270142180095}]},"tel-annoter":{"ratio":0.46208530805687204,"marks":[{"x":6.153846153846154,"y":85.93935130331754,"w":15.897435897435896,"h":6.240743483412322},{"x":16.490384615384617,"y":93.36492890995261,"w":11.282051282051283,"h":5.213270142180095},{"x":58.79807692307693,"y":93.36492890995261,"w":24.711538461538463,"h":5.213270142180095},{"x":73.30929487179488,"y":1.1848341232227488,"w":23.61378205128205,"h":5.213270142180095}]},"tel-sentier-reduit":{"ratio":0.46208530805687204,"marks":[{"x":8.974358974358974,"y":45.497630331753555,"w":8.717948717948717,"h":4.028436018957346},{"x":4.358974358974359,"y":93.28162026066352,"w":25.248397435897434,"h":5.213270142180095},{"x":31.145833333333332,"y":93.28162026066352,"w":22.8125,"h":5.213270142180095},{"x":55.496794871794876,"y":93.28162026066352,"w":19.234775641025642,"h":5.213270142180095},{"x":76.27003205128206,"y":93.28162026066352,"w":19.37099358974359,"h":5.213270142180095}]},"tel-sentier-profil":{"ratio":0.46208530805687204,"marks":[{"x":5.384615384615385,"y":63.6404028436019,"w":89.23076923076924,"h":18.851821682464458},{"x":5.384615384615385,"y":84.03250888625593,"w":89.23076923076924,"h":4.295023696682464}]},"tel-sentier-trace":{"ratio":0.46208530805687204,"marks":[{"x":3.076923076923077,"y":1.4218009478672986,"w":93.84615384615384,"h":23.796652843601894},{"x":57.38782051282051,"y":13.418246445497632,"w":29.691506410256412,"h":4.774511255924171},{"x":6.41025641025641,"y":18.90365817535545,"w":28.485576923076923,"h":4.774511255924171},{"x":36.43429487179487,"y":18.90365817535545,"w":24.847756410256412,"h":4.774511255924171}]},"pc-sentier":{"ratio":1.6,"marks":[{"x":70.48611111111111,"y":1.8888888888888888,"w":28.333333333333332,"h":8},{"x":71.875,"y":20.20659722222222,"w":25.555555555555554,"h":7.126736111111111},{"x":71.875,"y":29.11111111111111,"w":25.555555555555554,"h":7.126736111111111},{"x":71.875,"y":46.92013888888889,"w":25.555555555555554,"h":12.381944444444445}]},"tel-ouvrage":{"ratio":0.46208530805687204,"marks":[{"x":5.384615384615385,"y":34.59715639810427,"w":89.23076923076924,"h":8.275325829383887},{"x":5.384615384615385,"y":55.316943127962084,"w":89.23076923076924,"h":12.848045023696683},{"x":5.384615384615385,"y":80.23178317535546,"w":89.23076923076924,"h":43.453791469194314}]},"tel-ouvrage-2":{"ratio":0.46208530805687204,"marks":[{"x":9.230769230769232,"y":38.259034360189574,"w":81.53846153846153,"h":2.2326718009478674},{"x":9.230769230769232,"y":44.73859597156398,"w":81.53846153846153,"h":5.213270142180095},{"x":9.230769230769232,"y":49.951866113744074,"w":47.09535256410257,"h":4.774511255924171},{"x":9.230769230769232,"y":55.4372778436019,"w":41.31410256410256,"h":4.774511255924171},{"x":9.230769230769232,"y":61.396623222748815,"w":81.53846153846153,"h":14.421652843601896}]},"tel-parking":{"ratio":0.46208530805687204,"marks":[{"x":14.615384615384617,"y":27.014218009478675,"w":51.53846153846153,"h":17.535545023696685},{"x":14.615384615384617,"y":45.497630331753555,"w":51.53846153846153,"h":5.213270142180095},{"x":58.20512820512821,"y":21.445497630331754,"w":11.282051282051283,"h":5.213270142180095}]},"tel-projet":{"ratio":0.46208530805687204,"marks":[]},"tel-checklist":{"ratio":0.46208530805687204,"marks":[{"x":68.19711538461539,"y":37.62403732227489,"w":23.59775641025641,"h":4.365373222748816}]},"tel-tournee":{"ratio":0.46208530805687204,"marks":[{"x":5.384615384615385,"y":43.668542654028435,"w":76.41025641025641,"h":5.213270142180095},{"x":83.33333333333334,"y":43.668542654028435,"w":11.282051282051283,"h":5.213270142180095},{"x":71.51442307692307,"y":93.68520438388626,"w":24.126602564102566,"h":4.774511255924171}]},"tel-dessin-outils":{"ratio":0.46208530805687204,"marks":[{"x":3.076923076923077,"y":1.4218009478672986,"w":93.84615384615384,"h":29.87077902843602}]},"tel-dessin":{"ratio":0.46208530805687204,"marks":[]},"tel-region":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":23.074644549763033,"w":80.51282051282051,"h":7.523696682464455},{"x":9.743589743589745,"y":42.387440758293835,"w":80.51282051282051,"h":7.523696682464455},{"x":9.743589743589745,"y":52.04383886255924,"w":80.51282051282051,"h":7.523696682464455},{"x":25.68108974358974,"y":77.07345971563981,"w":41.39022435897436,"h":4.774511255924171}]},"tel-regions-gerer":{"ratio":0.46208530805687204,"marks":[{"x":66.31810897435896,"y":27.18453791469194,"w":22.399839743589745,"h":4.265402843601896},{"x":11.282051282051283,"y":34.560130331753555,"w":16.36217948717949,"h":4.265402843601896},{"x":28.669871794871792,"y":34.560130331753555,"w":20.504807692307693,"h":4.265402843601896},{"x":80,"y":34.560130331753555,"w":8.717948717948717,"h":4.265402843601896},{"x":42.07532051282051,"y":81.301836492891,"w":24.99599358974359,"h":4.774511255924171}]},"tel-sentier-pratiques":{"ratio":0.46208530805687204,"marks":[{"x":5.384615384615385,"y":33.90847156398104,"w":89.23076923076924,"h":20.430983412322277},{"x":5.384615384615385,"y":56.23518957345972,"w":89.23076923076924,"h":15.82494075829384},{"x":5.384615384615385,"y":73.95586492890996,"w":89.23076923076924,"h":10.576495853080567},{"x":5.384615384615385,"y":86.42809537914692,"w":89.23076923076924,"h":8.275325829383887}]},"tel-contour":{"ratio":0.46208530805687204,"marks":[{"x":6.41025641025641,"y":3.080568720379147,"w":42.52403846153846,"h":1.8957345971563981},{"x":6.41025641025641,"y":11.100414691943127,"w":24.447115384615383,"h":4.774511255924171},{"x":32.395833333333336,"y":11.100414691943127,"w":28.217147435897438,"h":4.774511255924171}]},"pc-par-region":{"ratio":0.4666666666666667,"marks":[{"x":11.428571428571429,"y":42.80555555555556,"w":70.47619047619048,"h":8.838541666666666},{"x":15.714285714285714,"y":52.310763888888886,"w":66.19047619047619,"h":8.838541666666666},{"x":14.285714285714285,"y":39.125,"w":17.161458333333332,"h":2.013888888888889}]},"tel-fermeture-carte":{"ratio":0.46208530805687204,"marks":[{"x":22.05128205128205,"y":33.53080568720379,"w":70.51282051282051,"h":18.12796208530806},{"x":30.76923076923077,"y":36.72985781990521,"w":59.559294871794876,"h":4.798578199052133}]},"tel-fermetures-liste":{"ratio":0.46208530805687204,"marks":[{"x":64.5713141025641,"y":60.86715047393365,"w":31.069711538461537,"h":4.774511255924171},{"x":4.358974358974359,"y":66.99866706161137,"w":91.28205128205128,"h":5.213270142180095},{"x":75.08814102564104,"y":84.2343009478673,"w":17.21955128205128,"h":2.686241113744076},{"x":77.5400641025641,"y":92.51332938388626,"w":14.767628205128206,"h":2.686241113744076}]},"tel-fermeture":{"ratio":0.46208530805687204,"marks":[{"x":5.384615384615385,"y":33.360485781990526,"w":89.23076923076924,"h":18.096489928909953},{"x":5.384615384615385,"y":53.35271030805687,"w":89.23076923076924,"h":14.871519549763033},{"x":5.384615384615385,"y":70.1199644549763,"w":89.23076923076924,"h":25.359152843601894},{"x":5.384615384615385,"y":97.3748518957346,"w":89.23076923076924,"h":37.74807464454976},{"x":5.384615384615385,"y":137.01866113744077,"w":89.23076923076924,"h":33.615965639810426}]},"tel-secteur-ferme":{"ratio":0.6964285714285714,"marks":[{"x":19.230769230769234,"y":7.594866071428571,"w":24.96794871794872,"h":2.667410714285714},{"x":23.589743589743588,"y":63.21428571428571,"w":59.559294871794876,"h":7.232142857142858},{"x":14.871794871794872,"y":58.392857142857146,"w":70.51282051282051,"h":27.32142857142857}]},"tel-fermeture-alerte":{"ratio":0.75,"marks":[{"x":17.94871794871795,"y":16.923076923076923,"w":45.45673076923077,"h":16.22596153846154},{"x":65.45673076923076,"y":20.805288461538463,"w":15.568910256410257,"h":8.461538461538462},{"x":-10,"y":65.1923076923077,"w":110.00000000000001,"h":59.23076923076923}]},"tel-alerte":{"ratio":0.46208530805687204,"marks":[{"x":17.94871794871795,"y":10.42654028436019,"w":45.45673076923077,"h":7.775473933649289},{"x":65.45673076923076,"y":11.707642180094787,"w":15.568910256410257,"h":5.213270142180095},{"x":83.07692307692308,"y":11.707642180094787,"w":11.282051282051283,"h":5.213270142180095},{"x":42.05128205128205,"y":47.6303317535545,"w":16.41025641025641,"h":7.5829383886255926}]},"tel-alertes-reglages":{"ratio":0.46208530805687204,"marks":[{"x":13.076923076923078,"y":22.42298578199052,"w":5.641025641025641,"h":2.6066350710900474},{"x":9.743589743589745,"y":30.81679502369668,"w":80.51282051282051,"h":5.213270142180095},{"x":9.743589743589745,"y":37.451866113744074,"w":80.51282051282051,"h":34.34167654028436},{"x":13.076923076923078,"y":74.51866113744076,"w":5.641025641025641,"h":2.6066350710900474}]},"tel-notifications":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":29.23763329383886,"w":80.51282051282051,"h":7.286729857819905},{"x":9.743589743589745,"y":37.946164099526065,"w":80.51282051282051,"h":32.268216824644554},{"x":62.27163461538462,"y":77.35300651658767,"w":27.98477564102564,"h":4.774511255924171}]},"tel-resolu":{"ratio":0.9285714285714286,"marks":[{"x":17.94871794871795,"y":20.952380952380953,"w":45.45673076923077,"h":16.36904761904762},{"x":65.45673076923076,"y":23.898809523809526,"w":15.568910256410257,"h":10.476190476190476},{"x":83.07692307692308,"y":23.898809523809526,"w":11.282051282051283,"h":10.476190476190476}]},"tel-connexion":{"ratio":0.46208530805687204,"marks":[]},"tel-apropos":{"ratio":0.46208530805687204,"marks":[]},"theme-foret":{"ratio":0.609375,"marks":[]},"theme-citron":{"ratio":0.609375,"marks":[]},"theme-blason":{"ratio":0.609375,"marks":[]},"tel-parcours":{"ratio":0.46208530805687204,"marks":[{"x":7.948717948717948,"y":10.382109004739338,"w":34.84775641025641,"h":4.591232227488152},{"x":44.3349358974359,"y":10.071090047393366,"w":11.282051282051283,"h":5.213270142180095},{"x":57.15544871794872,"y":10.071090047393366,"w":23.10096153846154,"h":5.213270142180095}]},"tel-parcours-fin":{"ratio":0.46208530805687204,"marks":[{"x":54.97195512820513,"y":54.93372334123223,"w":35.284455128205124,"h":4.774511255924171}]},"tel-equipe":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":27.96578791469194,"w":80.51282051282051,"h":6.709123222748816},{"x":9.743589743589745,"y":34.67491113744076,"w":80.51282051282051,"h":6.82760663507109},{"x":9.743589743589745,"y":41.50251777251185,"w":80.51282051282051,"h":8.827014218009479}]},"tel-utilisateurs":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":11.81872037914692,"w":80.51282051282051,"h":8.019845971563981},{"x":9.743589743589745,"y":21.02340047393365,"w":80.51282051282051,"h":5.213270142180095},{"x":9.743589743589745,"y":36.130035545023695,"w":80.51282051282051,"h":10.826421800947868},{"x":9.743589743589745,"y":57.78287914691943,"w":80.51282051282051,"h":14.825236966824646},{"x":9.743589743589745,"y":84.85633886255924,"w":80.51282051282051,"h":4.774511255924171}]},"tel-utilisateur":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":20.597600710900473,"w":80.51282051282051,"h":5.590936018957346},{"x":9.743589743589745,"y":32.33116113744076,"w":80.51282051282051,"h":9.785989336492891},{"x":9.743589743589745,"y":45.197719194312796,"w":80.51282051282051,"h":19.32390402843602},{"x":9.743589743589745,"y":66.65432464454977,"w":80.51282051282051,"h":6.709123222748816},{"x":9.743589743589745,"y":73.36344786729858,"w":80.51282051282051,"h":8.827014218009479},{"x":9.743589743589745,"y":82.19046208530806,"w":80.51282051282051,"h":5.687203791469194}]},"tel-inviter":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":22.591454383886255,"w":80.51282051282051,"h":5.590936018957346},{"x":9.743589743589745,"y":34.32501481042654,"w":80.51282051282051,"h":5.590936018957346},{"x":9.743589743589745,"y":46.058575236966824,"w":80.51282051282051,"h":9.785989336492891},{"x":9.743589743589745,"y":58.92513329383886,"w":80.51282051282051,"h":19.32390402843602},{"x":60.86939102564103,"y":80.38173874407583,"w":29.38701923076923,"h":4.774511255924171}]},"tel-invitation":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":44.23133886255924,"w":80.51282051282051,"h":5.590936018957346},{"x":9.743589743589745,"y":51.007109004739334,"w":39.48717948717949,"h":4.774511255924171},{"x":50.76923076923077,"y":51.007109004739334,"w":39.48717948717949,"h":4.774511255924171}]},"tel-droits":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":11.81872037914692,"w":80.51282051282051,"h":4.5375444312796205},{"x":9.743589743589745,"y":28.887736966824644,"w":80.51282051282051,"h":36.34478672985782},{"x":62.27163461538462,"y":150.55909360189574,"w":27.98477564102564,"h":4.774511255924171}]},"tel-bienvenue":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":38.94216528436019,"w":80.51282051282051,"h":5.590936018957346},{"x":9.743589743589745,"y":50.67572571090048,"w":80.51282051282051,"h":5.590936018957346},{"x":9.743589743589745,"y":62.40928613744076,"w":80.51282051282051,"h":5.590936018957346},{"x":49.42307692307693,"y":70.13292357819904,"w":40.833333333333336,"h":4.774511255924171}]},"tel-lecture-seule":{"ratio":0.46208530805687204,"marks":[{"x":5.384615384615385,"y":34.59715639810427,"w":89.23076923076924,"h":8.83441943127962},{"x":5.384615384615385,"y":72.99318720379146,"w":89.23076923076924,"h":12.848045023696683}]}};
+const SHOTS = {"tel-accueil":{"ratio":0.46208530805687204,"marks":[{"x":4.871794871794872,"y":2.251184834123223,"w":44.04246794871795,"h":5.213270142180095},{"x":57.179487179487175,"y":2.4881516587677726,"w":10.256410256410255,"h":4.739336492890995},{"x":69.48717948717949,"y":2.4881516587677726,"w":10.256410256410255,"h":4.739336492890995},{"x":84.61538461538461,"y":1.4218009478672986,"w":12.307692307692308,"h":5.687203791469194},{"x":84.61538461538461,"y":9.95260663507109,"w":12.307692307692308,"h":6.872037914691943},{"x":84.61538461538461,"y":18.009478672985782,"w":12.307692307692308,"h":13.744075829383887},{"x":27.17948717948718,"y":91.58767772511848,"w":13.846153846153847,"h":5.924170616113744},{"x":43.07692307692308,"y":91.58767772511848,"w":13.846153846153847,"h":5.924170616113744},{"x":58.97435897435898,"y":91.58767772511848,"w":13.846153846153847,"h":5.924170616113744}]},"tel-menu":{"ratio":0.46208530805687204,"marks":[{"x":30,"y":9.360189573459715,"w":64.61538461538461,"h":5.213270142180095},{"x":30,"y":14.57345971563981,"w":64.61538461538461,"h":5.1836492890995265},{"x":30,"y":19.757109004739338,"w":64.61538461538461,"h":5.1836492890995265},{"x":30,"y":24.940758293838865,"w":64.61538461538461,"h":5.1836492890995265},{"x":30,"y":30.12440758293839,"w":64.61538461538461,"h":5.1836492890995265},{"x":30,"y":35.308056872037916,"w":64.61538461538461,"h":5.1836492890995265},{"x":30,"y":40.491706161137444,"w":64.61538461538461,"h":5.1836492890995265},{"x":30,"y":45.675355450236964,"w":64.61538461538461,"h":5.1836492890995265},{"x":30,"y":50.85900473933649,"w":64.61538461538461,"h":5.1836492890995265},{"x":30,"y":56.042654028436026,"w":64.61538461538461,"h":5.1836492890995265}]},"tel-chrono":{"ratio":0.46208530805687204,"marks":[{"x":7.948717948717948,"y":10.071090047393366,"w":34.84775641025641,"h":5.213270142180095},{"x":44.3349358974359,"y":10.071090047393366,"w":11.282051282051283,"h":5.213270142180095},{"x":57.15544871794872,"y":10.071090047393366,"w":23.10096153846154,"h":5.213270142180095}]},"tel-temps":{"ratio":0.46208530805687204,"marks":[{"x":51.28205128205128,"y":18.568572274881518,"w":38.97435897435898,"h":5.590936018957346},{"x":9.743589743589745,"y":28.8803317535545,"w":80.51282051282051,"h":24.629739336492893},{"x":9.743589743589745,"y":58.11241113744076,"w":38.97435897435898,"h":5.590936018957346},{"x":9.743589743589745,"y":74.72600710900474,"w":80.51282051282051,"h":5.1836492890995265},{"x":62.27163461538462,"y":88.47563684834124,"w":27.98477564102564,"h":4.774511255924171}]},"tel-vehicule-pose":{"ratio":0.46208530805687204,"marks":[{"x":39.48717948717949,"y":36.25592417061612,"w":11.794871794871794,"h":5.450236966824645},{"x":7.435897435897436,"y":81.34811907582939,"w":85.12820512820512,"h":5.213270142180095},{"x":7.948717948717948,"y":87.98319016587678,"w":84.1025641025641,"h":5.01147808056872},{"x":7.948717948717948,"y":94.4164691943128,"w":84.1025641025641,"h":2.147511848341232}]},"tel-vehicule":{"ratio":0.46208530805687204,"marks":[{"x":84.61538461538461,"y":32.93838862559242,"w":12.307692307692308,"h":5.687203791469194},{"x":7.948717948717948,"y":56.1926095971564,"w":84.1025641025641,"h":3.606338862559242},{"x":7.435897435897436,"y":78.3175355450237,"w":85.12820512820512,"h":5.213270142180095},{"x":7.435897435897436,"y":84.71563981042654,"w":85.12820512820512,"h":5.213270142180095},{"x":7.435897435897436,"y":91.11374407582939,"w":85.12820512820512,"h":5.450236966824645}]},"tel-equipiers":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":31.507331161137444,"w":80.51282051282051,"h":5.924170616113744},{"x":9.743589743589745,"y":45.43098341232227,"w":80.51282051282051,"h":6.709123222748816},{"x":9.743589743589745,"y":58.96771327014218,"w":80.51282051282051,"h":6.82760663507109}]},"tel-equipiers-duree":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":28.66558056872038,"w":80.51282051282051,"h":21.993483412322277},{"x":9.743589743589745,"y":51.369964454976305,"w":80.51282051282051,"h":7.731042654028436},{"x":66.55048076923077,"y":70.77162322274881,"w":23.705929487179485,"h":4.774511255924171}]},"tel-equipiers-carte":{"ratio":0.46208530805687204,"marks":[{"x":3.076923076923077,"y":9.24170616113744,"w":74.42307692307692,"h":6.161137440758294},{"x":59.743589743589745,"y":36.96682464454976,"w":11.282051282051283,"h":5.213270142180095},{"x":62.30769230769231,"y":81.87203791469194,"w":11.282051282051283,"h":5.213270142180095},{"x":8.974358974358974,"y":57.725488744075825,"w":53.07692307692308,"h":10.639440165876778}]},"tel-sentier-public":{"ratio":0.46208530805687204,"marks":[{"x":5.384615384615385,"y":50.62759182464455,"w":89.23076923076924,"h":12.031620260663507},{"x":5.384615384615385,"y":70.76051540284361,"w":42.804487179487175,"h":4.739336492890995}]},"tel-reglage-public":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":22.50259182464455,"w":80.51282051282051,"h":2.5770142180094786},{"x":9.743589743589745,"y":26.027473341232227,"w":39.23076923076923,"h":5.213270142180095},{"x":9.743589743589745,"y":47.18787026066351,"w":80.51282051282051,"h":5.687203791469194},{"x":9.743589743589745,"y":52.875074052132696,"w":80.51282051282051,"h":6.873889218009478},{"x":62.27163461538462,"y":86.32257109004739,"w":27.98477564102564,"h":4.774511255924171}]},"tel-a-valider":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":31.151880924170616,"w":80.51282051282051,"h":8.708530805687204},{"x":9.743589743589745,"y":39.86041172985782,"w":80.51282051282051,"h":6.82760663507109},{"x":9.743589743589745,"y":53.58967713270142,"w":80.51282051282051,"h":12.562944312796208}]},"tel-a-valider-fiche":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":30.12440758293839,"w":80.51282051282051,"h":22.511848341232227},{"x":9.743589743589745,"y":60.426540284360186,"w":80.51282051282051,"h":5.687203791469194},{"x":9.743589743589745,"y":67.06161137440758,"w":80.51282051282051,"h":5.687203791469194},{"x":9.743589743589745,"y":73.69668246445498,"w":80.51282051282051,"h":5.687203791469194}]},"tel-reglages":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":14.590121445497632,"w":80.51282051282051,"h":6.709123222748816},{"x":9.743589743589745,"y":25.96638033175355,"w":80.51282051282051,"h":6.709123222748816},{"x":9.743589743589745,"y":52.99726007109005,"w":80.51282051282051,"h":6.4129146919431275},{"x":9.743589743589745,"y":64.07731042654028,"w":80.51282051282051,"h":6.709123222748816},{"x":9.743589743589745,"y":70.78643364928911,"w":80.51282051282051,"h":6.82760663507109}]},"tel-reglages-2":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":55.14847452606635,"w":80.51282051282051,"h":6.709123222748816},{"x":9.743589743589745,"y":61.85759774881517,"w":80.51282051282051,"h":6.82760663507109},{"x":9.743589743589745,"y":68.68520438388626,"w":80.51282051282051,"h":8.827014218009479},{"x":9.743589743589745,"y":77.51221860189574,"w":80.51282051282051,"h":6.82760663507109},{"x":9.743589743589745,"y":86.23555983412322,"w":80.51282051282051,"h":8.708530805687204}]},"tel-utilisateurs":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":11.81872037914692,"w":80.51282051282051,"h":8.019845971563981},{"x":9.743589743589745,"y":21.02340047393365,"w":80.51282051282051,"h":5.213270142180095},{"x":9.743589743589745,"y":36.130035545023695,"w":80.51282051282051,"h":10.826421800947868},{"x":9.743589743589745,"y":57.78287914691943,"w":80.51282051282051,"h":14.825236966824646},{"x":9.743589743589745,"y":84.85633886255924,"w":80.51282051282051,"h":4.774511255924171}]},"tel-lecture-seule":{"ratio":0.46208530805687204,"marks":[{"x":5.384615384615385,"y":34.59715639810427,"w":89.23076923076924,"h":8.83441943127962},{"x":5.384615384615385,"y":72.99318720379146,"w":89.23076923076924,"h":12.848045023696683}]},"tel-connexion":{"ratio":0.6964285714285714,"marks":[{"x":30,"y":45.535714285714285,"w":64.61538461538461,"h":7.857142857142857}]},"tel-chasse-equipe":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":20.214380924170616,"w":80.51282051282051,"h":9.98593009478673},{"x":9.743589743589745,"y":35.91713566350711,"w":80.51282051282051,"h":6.709123222748816},{"x":9.743589743589745,"y":42.626258886255926,"w":80.51282051282051,"h":6.82760663507109},{"x":9.743589743589745,"y":49.45386552132701,"w":80.51282051282051,"h":6.82760663507109},{"x":9.743589743589745,"y":56.2814721563981,"w":80.51282051282051,"h":6.82760663507109}]},"tel-chasse-form":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":14.880776066350712,"w":80.51282051282051,"h":5.590936018957346},{"x":9.743589743589745,"y":24.955568720379148,"w":80.51282051282051,"h":16.5728672985782},{"x":9.743589743589745,"y":52.55850118483413,"w":80.51282051282051,"h":5.213270142180095},{"x":9.743589743589745,"y":62.2556279620853,"w":43.84615384615385,"h":5.827902843601896},{"x":9.743589743589745,"y":72.5673874407583,"w":43.84615384615385,"h":5.827902843601896}]},"tel-chasse-cadeaux":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":15.59537914691943,"w":80.51282051282051,"h":5.687203791469194},{"x":9.743589743589745,"y":22.230450236966824,"w":80.51282051282051,"h":5.687203791469194},{"x":9.743589743589745,"y":40.861966824644554,"w":80.51282051282051,"h":6.709123222748816}]},"pc-chasse-etiquettes":{"ratio":1.6,"marks":[]},"tel-maintenance":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":38.720008886255926,"w":38.97435897435898,"h":5.827902843601896},{"x":9.743589743589745,"y":55.69646030805687,"w":38.97435897435898,"h":5.827902843601896},{"x":9.743589743589745,"y":67.6669875592417,"w":80.51282051282051,"h":5.590936018957346},{"x":69.50320512820512,"y":75.390625,"w":20.753205128205128,"h":4.774511255924171}]},"tel-partager":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":27.295616113744074,"w":80.51282051282051,"h":26.74763033175355},{"x":9.743589743589745,"y":55.702014218009474,"w":80.51282051282051,"h":5.687203791469194},{"x":9.743589743589745,"y":62.81101895734598,"w":80.51282051282051,"h":6.709123222748816},{"x":9.743589743589745,"y":69.5201421800948,"w":80.51282051282051,"h":6.82760663507109}]},"tel-public-marquer":{"ratio":0.46208530805687204,"marks":[{"x":45.8974358974359,"y":45.97156398104265,"w":8.205128205128204,"h":3.7914691943127963},{"x":7.948717948717948,"y":73.13018364928911,"w":84.1025641025641,"h":5.687203791469194},{"x":7.948717948717948,"y":79.88373815165876,"w":84.1025641025641,"h":5.687203791469194},{"x":7.948717948717948,"y":87.22970971563981,"w":84.1025641025641,"h":9.334271327014218}]},"tel-public-suivi":{"ratio":0.46208530805687204,"marks":[{"x":8.205128205128204,"y":10.774585308056873,"w":83.58974358974359,"h":9.10470971563981},{"x":8.205128205128204,"y":19.879295023696685,"w":83.58974358974359,"h":9.223193127962086},{"x":8.205128205128204,"y":29.10248815165877,"w":83.58974358974359,"h":9.223193127962086},{"x":8.205128205128204,"y":38.32568127962085,"w":83.58974358974359,"h":9.223193127962086}]},"tel-chasse-public":{"ratio":0.46208530805687204,"marks":[{"x":3.076923076923077,"y":17.298578199052134,"w":49.61939102564102,"h":5.213270142180095},{"x":29.230769230769234,"y":53.43601895734598,"w":9.743589743589745,"h":4.502369668246446},{"x":55.64102564102564,"y":65.75829383886256,"w":9.743589743589745,"h":4.502369668246446}]},"tel-chasse-tresor":{"ratio":0.46208530805687204,"marks":[{"x":45.12820512820513,"y":48.1042654028436,"w":9.743589743589745,"h":4.502369668246446},{"x":7.948717948717948,"y":90.87677725118483,"w":40.8974358974359,"h":5.687203791469194},{"x":51.153846153846146,"y":90.87677725118483,"w":40.8974358974359,"h":5.687203791469194}]},"tel-chasse-bravo":{"ratio":0.46208530805687204,"marks":[{"x":7.948717948717948,"y":90.87677725118483,"w":40.8974358974359,"h":5.687203791469194},{"x":81.7948717948718,"y":63.75333234597157,"w":11.282051282051283,"h":5.213270142180095}]},"tel-public-sentier":{"ratio":0.46208530805687204,"marks":[{"x":7.948717948717948,"y":50.4739336492891,"w":84.1025641025641,"h":11.374407582938389},{"x":7.948717948717948,"y":63.270142180094794,"w":84.1025641025641,"h":7.13492298578199},{"x":7.948717948717948,"y":79.88373815165876,"w":84.1025641025641,"h":9.334271327014218},{"x":7.948717948717948,"y":90.87677725118483,"w":40.8974358974359,"h":5.687203791469194},{"x":51.153846153846146,"y":90.87677725118483,"w":40.8974358974359,"h":5.687203791469194}]},"tel-public-liste":{"ratio":0.46208530805687204,"marks":[{"x":4.102564102564102,"y":9.115817535545023,"w":91.7948717948718,"h":5.924170616113744},{"x":4.358974358974359,"y":30.987114928909953,"w":91.28205128205128,"h":7.144179502369669},{"x":75.67307692307692,"y":41.14336492890995,"w":16.378205128205128,"h":3.3175355450236967}]},"tel-public-bienvenue":{"ratio":0.46208530805687204,"marks":[{"x":7.948717948717948,"y":84.12322274881517,"w":84.1025641025641,"h":5.687203791469194},{"x":7.948717948717948,"y":90.87677725118483,"w":84.1025641025641,"h":5.687203791469194}]},"tel-public":{"ratio":0.46208530805687204,"marks":[{"x":84.61538461538461,"y":1.4218009478672986,"w":12.307692307692308,"h":5.687203791469194},{"x":3.076923076923077,"y":10.189573459715639,"w":46.57852564102564,"h":5.213270142180095},{"x":37.17948717948718,"y":28.554502369668246,"w":7.179487179487179,"h":3.3175355450236967},{"x":40,"y":38.862559241706165,"w":7.179487179487179,"h":3.3175355450236967},{"x":3.076923076923077,"y":81.75355450236967,"w":93.84615384615384,"h":7.5829383886255926},{"x":9.609375,"y":91.58767772511848,"w":23.77003205128205,"h":5.924170616113744},{"x":35.4306891025641,"y":91.58767772511848,"w":39.0625,"h":5.924170616113744},{"x":76.54447115384615,"y":91.58767772511848,"w":13.846153846153847,"h":5.924170616113744}]},"pc-accueil":{"ratio":1.6,"marks":[{"x":1.1111111111111112,"y":1.7777777777777777,"w":29.166666666666668,"h":6.444444444444445},{"x":1.1111111111111112,"y":9.777777777777779,"w":25,"h":88.44444444444444},{"x":95.55555555555556,"y":1.7777777777777777,"w":3.3333333333333335,"h":5.333333333333334},{"x":95.55555555555556,"y":10,"w":3.3333333333333335,"h":6.444444444444445},{"x":49.07172309027778,"y":90,"w":27.967664930555557,"h":7.555555555555555}]},"pc-calendrier":{"ratio":0.4666666666666667,"marks":[]},"tel-ajouter":{"ratio":0.46208530805687204,"marks":[{"x":27.876602564102566,"y":57.70142180094787,"w":44.24679487179487,"h":5.924170616113744},{"x":27.876602564102566,"y":63.862559241706165,"w":44.24679487179487,"h":5.924170616113744},{"x":27.876602564102566,"y":70.02369668246445,"w":44.24679487179487,"h":5.924170616113744},{"x":27.876602564102566,"y":76.18483412322274,"w":44.24679487179487,"h":5.924170616113744},{"x":27.876602564102566,"y":82.34597156398105,"w":44.24679487179487,"h":5.924170616113744}]},"tel-liste":{"ratio":0.46208530805687204,"marks":[{"x":4.358974358974359,"y":36.807612559241704,"w":21.28205128205128,"h":12.035322867298579},{"x":4.358974358974359,"y":63.010959715639814,"w":91.28205128205128,"h":22.745112559241708},{"x":4.358974358974359,"y":86.94090639810426,"w":91.28205128205128,"h":60.980079976303315}]},"tel-fichiers":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":33.167950236966824,"w":80.51282051282051,"h":6.709123222748816},{"x":9.743589743589745,"y":44.54420912322275,"w":80.51282051282051,"h":8.708530805687204},{"x":9.743589743589745,"y":53.25273992890995,"w":80.51282051282051,"h":6.82760663507109},{"x":9.743589743589745,"y":60.080346563981045,"w":80.51282051282051,"h":6.82760663507109}]},"tel-placer":{"ratio":0.46208530805687204,"marks":[{"x":3.076923076923077,"y":1.4218009478672986,"w":93.84615384615384,"h":16.28221267772512}]},"pc-rapport":{"ratio":1.6,"marks":[]},"tel-point-reduit":{"ratio":0.46208530805687204,"marks":[{"x":0.2564102564102564,"y":79.97630331753555,"w":99.48717948717949,"h":2.843601895734597},{"x":0.2564102564102564,"y":82.81990521327015,"w":99.48717948717949,"h":6.872037914691943},{"x":0.2564102564102564,"y":89.69194312796208,"w":99.48717948717949,"h":10.224748222748815},{"x":76.57852564102564,"y":93.28162026066352,"w":19.0625,"h":5.213270142180095}]},"tel-point-fiche":{"ratio":0.46208530805687204,"marks":[{"x":5.384615384615385,"y":62.26303317535545,"w":89.23076923076924,"h":12.848045023696683},{"x":5.384615384615385,"y":77.00681279620854,"w":89.23076923076924,"h":8.652991706161139},{"x":5.384615384615385,"y":100.02776954976302,"w":89.23076923076924,"h":8.275325829383887},{"x":5.384615384615385,"y":110.19882997630333,"w":89.23076923076924,"h":7.599600118483413}]},"tel-point-fiche-2":{"ratio":0.46208530805687204,"marks":[{"x":5.384615384615385,"y":33.91217417061612,"w":89.23076923076924,"h":8.889958530805687},{"x":5.384615384615385,"y":44.697867298578196,"w":89.23076923076924,"h":8.275325829383887},{"x":9.230769230769232,"y":66.58027251184834,"w":81.53846153846153,"h":5.046652843601896},{"x":67.65625,"y":93.68520438388626,"w":27.98477564102564,"h":4.774511255924171}]},"tel-point-fiche-3":{"ratio":0.46208530805687204,"marks":[{"x":5.384615384615385,"y":33.91772808056872,"w":89.23076923076924,"h":16.17483708530806},{"x":5.384615384615385,"y":51.988299763033176,"w":89.23076923076924,"h":16.17298578199052},{"x":5.384615384615385,"y":73.11907582938389,"w":56.17788461538461,"h":5.213270142180095}]},"tel-photo":{"ratio":0.46208530805687204,"marks":[{"x":3.076923076923077,"y":1.1848341232227488,"w":20.620993589743588,"h":5.213270142180095},{"x":49.46314102564103,"y":1.1848341232227488,"w":23.30128205128205,"h":5.213270142180095},{"x":74.81570512820512,"y":1.1848341232227488,"w":22.107371794871796,"h":5.213270142180095}]},"tel-annoter":{"ratio":0.46208530805687204,"marks":[{"x":6.153846153846154,"y":85.93935130331754,"w":15.897435897435896,"h":6.240743483412322},{"x":16.490384615384617,"y":93.36492890995261,"w":11.282051282051283,"h":5.213270142180095},{"x":58.79807692307693,"y":93.36492890995261,"w":24.711538461538463,"h":5.213270142180095},{"x":73.30929487179488,"y":1.1848341232227488,"w":23.61378205128205,"h":5.213270142180095}]},"tel-sentier-reduit":{"ratio":0.46208530805687204,"marks":[{"x":8.974358974358974,"y":45.497630331753555,"w":8.717948717948717,"h":4.028436018957346},{"x":4.358974358974359,"y":93.28162026066352,"w":25.248397435897434,"h":5.213270142180095},{"x":31.145833333333332,"y":93.28162026066352,"w":22.8125,"h":5.213270142180095},{"x":55.496794871794876,"y":93.28162026066352,"w":19.234775641025642,"h":5.213270142180095},{"x":76.27003205128206,"y":93.28162026066352,"w":19.37099358974359,"h":5.213270142180095}]},"tel-sentier-profil":{"ratio":0.46208530805687204,"marks":[{"x":5.384615384615385,"y":63.662618483412324,"w":89.23076923076924,"h":18.851821682464458},{"x":5.384615384615385,"y":84.05472452606635,"w":89.23076923076924,"h":4.295023696682464}]},"tel-sentier-trace":{"ratio":0.46208530805687204,"marks":[{"x":3.076923076923077,"y":1.4218009478672986,"w":93.84615384615384,"h":23.796652843601894},{"x":57.38782051282051,"y":13.418246445497632,"w":29.691506410256412,"h":4.774511255924171},{"x":6.41025641025641,"y":18.90365817535545,"w":28.485576923076923,"h":4.774511255924171},{"x":36.43429487179487,"y":18.90365817535545,"w":24.847756410256412,"h":4.774511255924171}]},"pc-sentier":{"ratio":1.6,"marks":[{"x":70.48611111111111,"y":1.8888888888888888,"w":28.333333333333332,"h":8},{"x":71.875,"y":54.99131944444444,"w":25.555555555555554,"h":7.126736111111111},{"x":71.875,"y":63.89583333333333,"w":25.555555555555554,"h":7.126736111111111},{"x":71.875,"y":81.70486111111111,"w":25.555555555555554,"h":12.381944444444445}]},"tel-ouvrage":{"ratio":0.46208530805687204,"marks":[{"x":5.384615384615385,"y":34.59715639810427,"w":89.23076923076924,"h":8.275325829383887},{"x":5.384615384615385,"y":67.78917357819904,"w":89.23076923076924,"h":12.848045023696683},{"x":5.384615384615385,"y":92.70401362559242,"w":89.23076923076924,"h":43.453791469194314}]},"tel-ouvrage-2":{"ratio":0.46208530805687204,"marks":[{"x":9.230769230769232,"y":38.29050651658768,"w":81.53846153846153,"h":2.2326718009478674},{"x":9.230769230769232,"y":44.770068127962084,"w":81.53846153846153,"h":5.213270142180095},{"x":9.230769230769232,"y":49.98333827014218,"w":47.09535256410257,"h":4.774511255924171},{"x":9.230769230769232,"y":55.46875,"w":41.31410256410256,"h":4.774511255924171},{"x":9.230769230769232,"y":61.42809537914692,"w":81.53846153846153,"h":14.421652843601896}]},"tel-parking":{"ratio":0.46208530805687204,"marks":[{"x":14.615384615384617,"y":27.014218009478675,"w":51.53846153846153,"h":17.535545023696685},{"x":14.615384615384617,"y":45.497630331753555,"w":51.53846153846153,"h":5.213270142180095},{"x":58.20512820512821,"y":21.445497630331754,"w":11.282051282051283,"h":5.213270142180095}]},"tel-projet":{"ratio":0.46208530805687204,"marks":[]},"tel-checklist":{"ratio":0.46208530805687204,"marks":[{"x":68.19711538461539,"y":37.62403732227489,"w":23.59775641025641,"h":4.365373222748816}]},"tel-tournee":{"ratio":0.46208530805687204,"marks":[{"x":5.384615384615385,"y":43.668542654028435,"w":76.41025641025641,"h":5.213270142180095},{"x":83.33333333333334,"y":43.668542654028435,"w":11.282051282051283,"h":5.213270142180095},{"x":71.51442307692307,"y":93.68520438388626,"w":24.126602564102566,"h":4.774511255924171}]},"tel-dessin-outils":{"ratio":0.46208530805687204,"marks":[{"x":3.076923076923077,"y":1.4218009478672986,"w":93.84615384615384,"h":29.87077902843602}]},"tel-dessin":{"ratio":0.46208530805687204,"marks":[]},"tel-region":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":23.785545023696685,"w":80.51282051282051,"h":7.523696682464455},{"x":11.538461538461538,"y":43.69075829383886,"w":76.92307692307693,"h":7.523696682464455},{"x":11.538461538461538,"y":51.925355450236964,"w":76.92307692307693,"h":7.523696682464455},{"x":25.68108974358974,"y":75.65165876777252,"w":41.39022435897436,"h":4.774511255924171}]},"tel-regions-gerer":{"ratio":0.46208530805687204,"marks":[{"x":64.52323717948718,"y":28.250888625592417,"w":22.399839743589745,"h":4.265402843601896},{"x":13.076923076923078,"y":35.62648104265403,"w":16.36217948717949,"h":4.265402843601896},{"x":30.464743589743588,"y":35.62648104265403,"w":20.504807692307693,"h":4.265402843601896},{"x":78.2051282051282,"y":35.62648104265403,"w":8.717948717948717,"h":4.265402843601896},{"x":42.07532051282051,"y":80.3539691943128,"w":24.99599358974359,"h":4.774511255924171}]},"tel-sentier-pratiques":{"ratio":0.46208530805687204,"marks":[{"x":5.384615384615385,"y":33.93068720379147,"w":89.23076923076924,"h":20.430983412322277},{"x":5.384615384615385,"y":56.25740521327014,"w":89.23076923076924,"h":15.82494075829384},{"x":5.384615384615385,"y":73.97808056872039,"w":89.23076923076924,"h":10.576495853080567},{"x":5.384615384615385,"y":86.45031101895735,"w":89.23076923076924,"h":8.275325829383887}]},"tel-contour":{"ratio":0.46208530805687204,"marks":[{"x":6.41025641025641,"y":3.080568720379147,"w":42.52403846153846,"h":1.8957345971563981},{"x":6.41025641025641,"y":11.100414691943127,"w":24.447115384615383,"h":4.774511255924171},{"x":32.395833333333336,"y":11.100414691943127,"w":28.217147435897438,"h":4.774511255924171}]},"pc-par-region":{"ratio":0.4666666666666667,"marks":[{"x":13.095238095238097,"y":43.80555555555555,"w":67.14285714285714,"h":8.838541666666666},{"x":13.095238095238097,"y":53.31076388888889,"w":67.14285714285714,"h":8.838541666666666},{"x":15.95238095238095,"y":38.125,"w":17.161458333333332,"h":2.013888888888889}]},"tel-fermeture-carte":{"ratio":0.46208530805687204,"marks":[{"x":22.05128205128205,"y":33.53080568720379,"w":70.51282051282051,"h":18.12796208530806},{"x":30.76923076923077,"y":36.72985781990521,"w":59.559294871794876,"h":4.798578199052133}]},"tel-fermetures-liste":{"ratio":0.46208530805687204,"marks":[{"x":64.5713141025641,"y":60.86715047393365,"w":31.069711538461537,"h":4.774511255924171},{"x":4.358974358974359,"y":66.99866706161137,"w":91.28205128205128,"h":5.213270142180095},{"x":75.08814102564104,"y":84.2343009478673,"w":17.21955128205128,"h":2.686241113744076},{"x":77.5400641025641,"y":92.51332938388626,"w":14.767628205128206,"h":2.686241113744076}]},"tel-fermeture":{"ratio":0.46208530805687204,"marks":[{"x":5.384615384615385,"y":33.360485781990526,"w":89.23076923076924,"h":18.096489928909953},{"x":5.384615384615385,"y":53.35271030805687,"w":89.23076923076924,"h":14.871519549763033},{"x":5.384615384615385,"y":70.1199644549763,"w":89.23076923076924,"h":25.359152843601894},{"x":5.384615384615385,"y":97.3748518957346,"w":89.23076923076924,"h":37.74807464454976},{"x":5.384615384615385,"y":137.01866113744077,"w":89.23076923076924,"h":33.615965639810426}]},"tel-secteur-ferme":{"ratio":0.6964285714285714,"marks":[{"x":19.230769230769234,"y":7.594866071428571,"w":24.96794871794872,"h":2.667410714285714},{"x":23.589743589743588,"y":63.21428571428571,"w":59.559294871794876,"h":7.232142857142858},{"x":14.871794871794872,"y":58.392857142857146,"w":70.51282051282051,"h":27.32142857142857}]},"tel-fermeture-alerte":{"ratio":0.75,"marks":[{"x":17.94871794871795,"y":16.923076923076923,"w":45.45673076923077,"h":16.22596153846154},{"x":65.45673076923076,"y":20.805288461538463,"w":15.568910256410257,"h":8.461538461538462},{"x":-10,"y":65.1923076923077,"w":110.00000000000001,"h":59.23076923076923}]},"tel-alerte":{"ratio":0.46208530805687204,"marks":[{"x":17.94871794871795,"y":10.42654028436019,"w":45.45673076923077,"h":7.775473933649289},{"x":65.45673076923076,"y":11.707642180094787,"w":15.568910256410257,"h":5.213270142180095},{"x":83.07692307692308,"y":11.707642180094787,"w":11.282051282051283,"h":5.213270142180095},{"x":42.05128205128205,"y":47.6303317535545,"w":16.41025641025641,"h":7.5829383886255926}]},"tel-alertes-reglages":{"ratio":0.46208530805687204,"marks":[{"x":13.076923076923078,"y":22.42298578199052,"w":5.641025641025641,"h":2.6066350710900474},{"x":9.743589743589745,"y":30.81679502369668,"w":80.51282051282051,"h":5.213270142180095},{"x":9.743589743589745,"y":37.451866113744074,"w":80.51282051282051,"h":34.34167654028436},{"x":13.076923076923078,"y":74.51866113744076,"w":5.641025641025641,"h":2.6066350710900474}]},"tel-notifications":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":29.23763329383886,"w":80.51282051282051,"h":7.286729857819905},{"x":9.743589743589745,"y":37.946164099526065,"w":80.51282051282051,"h":32.268216824644554},{"x":62.27163461538462,"y":77.35300651658767,"w":27.98477564102564,"h":4.774511255924171}]},"tel-resolu":{"ratio":0.9285714285714286,"marks":[{"x":17.94871794871795,"y":20.952380952380953,"w":45.45673076923077,"h":16.36904761904762},{"x":65.45673076923076,"y":23.898809523809526,"w":15.568910256410257,"h":10.476190476190476},{"x":83.07692307692308,"y":23.898809523809526,"w":11.282051282051283,"h":10.476190476190476}]},"tel-equipe":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":25.96638033175355,"w":80.51282051282051,"h":6.709123222748816},{"x":9.743589743589745,"y":32.67550355450237,"w":80.51282051282051,"h":6.82760663507109},{"x":9.743589743589745,"y":39.50311018957346,"w":80.51282051282051,"h":8.827014218009479}]},"tel-utilisateur":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":20.597600710900473,"w":80.51282051282051,"h":5.590936018957346},{"x":9.743589743589745,"y":32.33116113744076,"w":80.51282051282051,"h":9.785989336492891},{"x":9.743589743589745,"y":45.197719194312796,"w":80.51282051282051,"h":19.32390402843602},{"x":9.743589743589745,"y":66.65432464454977,"w":80.51282051282051,"h":6.709123222748816},{"x":9.743589743589745,"y":73.36344786729858,"w":80.51282051282051,"h":8.827014218009479},{"x":9.743589743589745,"y":82.19046208530806,"w":80.51282051282051,"h":5.687203791469194}]},"tel-inviter":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":22.591454383886255,"w":80.51282051282051,"h":5.590936018957346},{"x":9.743589743589745,"y":34.32501481042654,"w":80.51282051282051,"h":5.590936018957346},{"x":9.743589743589745,"y":46.058575236966824,"w":80.51282051282051,"h":9.785989336492891},{"x":9.743589743589745,"y":58.92513329383886,"w":80.51282051282051,"h":19.32390402843602},{"x":60.86939102564103,"y":80.38173874407583,"w":29.38701923076923,"h":4.774511255924171}]},"tel-invitation":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":44.23133886255924,"w":80.51282051282051,"h":5.590936018957346},{"x":9.743589743589745,"y":51.007109004739334,"w":39.48717948717949,"h":4.774511255924171},{"x":50.76923076923077,"y":51.007109004739334,"w":39.48717948717949,"h":4.774511255924171}]},"tel-droits":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":11.81872037914692,"w":80.51282051282051,"h":4.5375444312796205},{"x":9.743589743589745,"y":28.887736966824644,"w":80.51282051282051,"h":36.34478672985782},{"x":62.27163461538462,"y":169.99037322274881,"w":27.98477564102564,"h":4.774511255924171}]},"tel-bienvenue":{"ratio":0.46208530805687204,"marks":[{"x":9.743589743589745,"y":38.94216528436019,"w":80.51282051282051,"h":5.590936018957346},{"x":9.743589743589745,"y":50.67572571090048,"w":80.51282051282051,"h":5.590936018957346},{"x":9.743589743589745,"y":62.40928613744076,"w":80.51282051282051,"h":5.590936018957346},{"x":49.42307692307693,"y":70.13292357819904,"w":40.833333333333336,"h":4.774511255924171}]},"tel-apropos":{"ratio":0.46208530805687204,"marks":[]},"theme-foret":{"ratio":0.609375,"marks":[]},"theme-citron":{"ratio":0.609375,"marks":[]},"theme-blason":{"ratio":0.609375,"marks":[]},"tel-parcours":{"ratio":0.46208530805687204,"marks":[{"x":7.948717948717948,"y":10.382109004739338,"w":34.84775641025641,"h":4.591232227488152},{"x":44.3349358974359,"y":10.071090047393366,"w":11.282051282051283,"h":5.213270142180095},{"x":57.15544871794872,"y":10.071090047393366,"w":23.10096153846154,"h":5.213270142180095}]},"tel-parcours-fin":{"ratio":0.46208530805687204,"marks":[{"x":54.97195512820513,"y":54.93372334123223,"w":35.284455128205124,"h":4.774511255924171}]},"tel-public-completer":{"ratio":0.46208530805687204,"marks":[{"x":7.948717948717948,"y":13.233116113744076,"w":84.1025641025641,"h":22.748815165876778},{"x":7.948717948717948,"y":37.40373222748815,"w":84.1025641025641,"h":6.161137440758294},{"x":7.948717948717948,"y":53.47674763033176,"w":84.1025641025641,"h":5.687203791469194},{"x":38.26522435897436,"y":90.87677725118483,"w":53.786057692307686,"h":5.687203791469194}]}};
 // Images et repères numérotés
 document.querySelectorAll('figure.shot[data-shot]').forEach((fig) => {
   const name = fig.dataset.shot, info = SHOTS[name] || { marks: [] };
@@ -1348,7 +1747,7 @@ document.querySelectorAll('figure.shot[data-shot]').forEach((fig) => {
   if (info.ratio) { img.style.aspectRatio = String(info.ratio); fig.style.setProperty('--r', String(info.ratio)); }
   box.append(img);
   if (fig.dataset.marks !== 'off') (info.marks || []).forEach((m, i) => {
-    if (!m || !m.w || m.y >= 98 || m.x >= 98) return;
+    if (!m || !m.w || m.y >= 97 || m.x >= 98) return;
     // petits éléments : encadrés ; grands blocs : seulement la pastille
     if (m.w < 60 && m.h < 45) {
       const b = document.createElement('span');

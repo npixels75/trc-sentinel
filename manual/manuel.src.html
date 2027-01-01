@@ -26,7 +26,7 @@
     <div class="logo"><img src="../icons/logo.png" alt="" /><img class="wm" src="../icons/wordmark.png" alt="VigiTrail" /></div>
     <div class="kicker">Guide de l'utilisateur</div>
     <h1>Vos sentiers, <em>du terrain au bureau</em>.</h1>
-    <p class="intro">Cartographier les sentiers, signaler ce qui ne va pas, suivre les travaux et les inspections, seul ou en équipe, même sans réseau.</p>
+    <p class="intro">Cartographier les sentiers, signaler ce qui ne va pas, suivre les travaux et les inspections en équipe, même sans réseau, et montrer au public les sentiers ouverts.</p>
     <ul class="facts"><li><b><!--CHAPTERS--></b>chapitres</li><li><b><!--SHOTCOUNT--></b>captures annotées</li><li><b>2</b>formats : téléphone et ordinateur</li><li><b>0</b>installation</li></ul>
     <div class="meta">Édition du <!--DATE--> · version <!--VERSION--> de l'app<span class="noprint"> · <a href="manuel-vigitrail.pdf" download>Version PDF</a> · <a href="../">Ouvrir VigiTrail</a></span></div>
   </div>
@@ -34,9 +34,8 @@
 </header>
 <div class="wrap">
 
-<!-- ───────────────────────── 1 -->
 <section class="ch" id="bienvenue">
-<h2><span class="n">01</span> Bienvenue</h2>
+<h2><span class="n">{{bienvenue}}</span> Bienvenue</h2>
 <p class="lead">Ce que fait VigiTrail, et ce qu'il vous faut pour commencer.</p>
 
 <p><b>VigiTrail</b> sert à gérer un réseau de sentiers. Sur le terrain, vous signalez un arbre tombé, une passerelle abîmée ou un balisage effacé, avec une photo et sa position exacte. Au bureau, vous voyez ce qui est à faire, en retard ou à inspecter, et vous organisez les travaux.</p>
@@ -46,14 +45,26 @@
   <li><b>Ouvrages</b> : passerelles, panneaux, escaliers… et leurs inspections régulières ; parkings, avec le guidage en voiture.</li>
   <li><b>Organisation</b> : calendrier des travaux, heures passées, projets, checklists de tournée, rapport imprimable.</li>
   <li><b>Régions et fermetures</b> : ranger le réseau par région et secteur, et fermer un sentier ou une zone pour une battue, des travaux ou un événement.</li>
-  <li><b>Sur le terrain</b> : position suivie, alertes à l'approche d'un problème, fonctionnement sans réseau.</li>
+  <li><b>Sur le terrain</b> : position suivie, alertes à l'approche d'un problème, chrono des heures, position des équipiers, fonctionnement sans réseau.</li>
+  <li><b>Pour le public</b> : une carte des sentiers ouverts ou fermés, le signalement d'un problème sans compte, et des chasses aux trésors.</li>
 </ul>
+
+<h3>Deux façons d'ouvrir VigiTrail</h3>
+<p>Il n'y a qu'une adresse. Ce qu'elle montre dépend de la connexion.</p>
+<div class="tbl"><table>
+  <tr><th></th><th>Carte publique</th><th>App de l'équipe</th></tr>
+  <tr><td>Pour qui</td><td>Tout le monde : marcheurs, vététistes, traileurs</td><td>Les membres de l'équipe</td></tr>
+  <tr><td>Compte</td><td>Aucun</td><td>Un compte, reçu par invitation</td></tr>
+  <tr><td>Ce qu'on y fait</td><td>Voir les sentiers, se guider, signaler un problème, chercher des trésors</td><td>Gérer le réseau : sentiers, travaux, ouvrages, fermetures</td></tr>
+  <tr><td>Dans ce guide</td><td>Chapitres {{carte-publique}}, {{signalements}} et {{chasse}}</td><td>Tous les autres chapitres</td></tr>
+</table></div>
+<p>Si personne n'est connecté sur l'appareil, l'adresse ouvre la <b>carte publique</b>. Les membres de l'équipe y touchent <span class="ui">⋯</span>, puis <span class="ui">Connexion équipe</span> ; ensuite, VigiTrail s'ouvre directement sur l'app de l'équipe.</p>
 
 <h3>Ce qu'il vous faut</h3>
 <ul>
   <li>Un <b>téléphone</b> (iPhone ou Android) ou un <b>ordinateur</b> avec un navigateur récent : Safari, Chrome, Edge ou Firefox.</li>
   <li>L'adresse de l'app : <a href="https://app.vigitrail.app/">app.vigitrail.app</a>. Ouvrez-la une première fois <b>avec du réseau</b>.</li>
-  <li>Pour travailler à plusieurs : un compte. Vous recevez un <b>lien d'invitation</b> d'un administrateur ou d'un gestionnaire (chapitre 13). Sans compte, tout fonctionne, mais les données restent sur l'appareil.</li>
+  <li>Pour faire partie de l'équipe : un compte. Vous recevez un <b>lien d'invitation</b> d'un administrateur ou d'un gestionnaire (chapitre {{equipe}}).</li>
 </ul>
 
 <h3>Installer l'app sur le téléphone</h3>
@@ -71,63 +82,79 @@
 <div class="call info"><b>Les exemples de ce guide</b>Les captures montrent un réseau fictif autour de La Roche-en-Ardenne. Les noms, les tracés et les photos sont inventés.</div>
 </section>
 
-<!-- ───────────────────────── 2 -->
 <section class="ch" id="ecran">
-<h2><span class="n">02</span> L'écran</h2>
+<h2><span class="n">{{ecran}}</span> L'écran</h2>
 <p class="lead">La carte occupe tout l'écran ; les boutons et les fiches s'affichent par-dessus.</p>
+
+<p>Ce chapitre présente l'app de l'équipe. L'écran de la carte publique est décrit au chapitre {{carte-publique}}.</p>
 
 <h3>Sur téléphone</h3>
 <div class="shot-row phone-row">
   <figure class="shot phone" data-shot="tel-accueil"><figcaption>L'écran d'accueil sur téléphone.</figcaption></figure>
   <ol class="legend one">
     <li><b class="n">1</b><span><b>Logo VigiTrail</b> : ouvre la fenêtre <b>À propos</b> (version, crédits, contact).</span></li>
-    <li><b class="n">2</b><span><b>Menu ⋯</b> : rapport, régions, import et export, réglages, ce guide.</span></li>
-    <li><b class="n">3</b><span><b>Calques</b> : fond de carte (topographique ou OpenStreetMap) et éléments affichés.</span></li>
-    <li><b class="n">4</b><span><b>＋ et −</b> : zoomer. Deux doigts fonctionnent aussi.</span></li>
-    <li><b class="n">5</b><span><b>Liste</b> : tableau de bord, calendrier et listes de tous les éléments.</span></li>
-    <li><b class="n">6</b><span><b>＋</b> : ajouter un point, un sentier, un parcours ou un dessin.</span></li>
-    <li><b class="n">7</b><span><b>Ma position</b> : la carte se centre sur vous et vous suit.</span></li>
+    <li><b class="n">2</b><span><b>Flèches tournantes</b> : synchroniser tout de suite (chapitre {{equipe}}).</span></li>
+    <li><b class="n">3</b><span><b>Nuage</b> : état de la synchronisation.</span></li>
+    <li><b class="n">4</b><span><b>Menu ⋯</b>, détaillé ci-dessous.</span></li>
+    <li><b class="n">5</b><span><b>Calques</b> : fond de carte (topographique ou OpenStreetMap) et éléments affichés.</span></li>
+    <li><b class="n">6</b><span><b>＋ et −</b> : zoomer. Deux doigts fonctionnent aussi.</span></li>
+    <li><b class="n">7</b><span><b>Liste</b> : tableau de bord, calendrier et listes de tous les éléments.</span></li>
+    <li><b class="n">8</b><span><b>＋</b> : ajouter un point, un sentier, un parcours ou un dessin, ou enregistrer la place de votre véhicule.</span></li>
+    <li><b class="n">9</b><span><b>Ma position</b> : la carte se centre sur vous et vous suit.</span></li>
   </ol>
 </div>
 
 <div class="grid two">
   <div>
-    <figure class="shot phone" data-shot="tel-ajouter"><figcaption>Le bouton ＋ déplie les quatre façons d'ajouter.</figcaption></figure>
+    <figure class="shot phone" data-shot="tel-ajouter"><figcaption>Le bouton ＋ déplie ce que vous pouvez ajouter.</figcaption></figure>
     <ol class="legend one">
-      <li><b class="n">1</b><span><b>Point</b> : problème, tâche, photo, point d'intérêt ou ouvrage (chapitres 04 et 08).</span></li>
-      <li><b class="n">2</b><span><b>Sentier</b> : dessiner un tracé sur la carte (chapitre 06).</span></li>
-      <li><b class="n">3</b><span><b>Mon parcours</b> : enregistrer un sentier en marchant (chapitre 07).</span></li>
-      <li><b class="n">4</b><span><b>Dessin</b> : zone, ligne, flèche ou texte (chapitre 11).</span></li>
+      <li><b class="n">1</b><span><b>Point</b> : problème, tâche, photo, point d'intérêt ou ouvrage (chapitres {{points}} et {{ouvrages}}).</span></li>
+      <li><b class="n">2</b><span><b>Sentier</b> : dessiner un tracé sur la carte (chapitre {{sentiers}}).</span></li>
+      <li><b class="n">3</b><span><b>Mon parcours</b> : enregistrer un sentier en marchant (chapitre {{parcours}}).</span></li>
+      <li><b class="n">4</b><span><b>Dessin</b> : zone, ligne, flèche ou texte (chapitre {{dessins}}).</span></li>
+      <li><b class="n">5</b><span><b>Mon véhicule</b> : retenir où vous êtes garé (chapitre {{ouvrages}}).</span></li>
     </ol>
   </div>
   <div>
     <figure class="shot phone" data-shot="tel-menu"><figcaption>Le menu ⋯.</figcaption></figure>
     <ol class="legend one">
-      <li><b class="n">1</b><span><b>Se connecter</b> (chapitre 13).</span></li>
-      <li><b class="n">2</b><span><b>Rapport</b> (chapitre 16).</span></li>
-      <li><b class="n">3</b><span><b>Régions et secteurs</b> (chapitre 18).</span></li>
-      <li><b class="n">4</b><span><b>Importer / exporter</b> (chapitre 16).</span></li>
-      <li><b class="n">5</b><span><b>Réglages</b>, ci-dessous.</span></li>
-      <li><b class="n">6</b><span><b>Guide de l'utilisateur</b>.</span></li>
+      <li><b class="n">1</b><span><b>À valider</b> : les signalements du public, avec leur nombre (chapitre {{signalements}}).</span></li>
+      <li><b class="n">2</b><span><b>Équipiers</b> : qui est sur le terrain (chapitre {{equipe}}).</span></li>
+      <li><b class="n">3</b><span><b>Rapport</b> (chapitre {{rapport}}).</span></li>
+      <li><b class="n">4</b><span><b>Régions et secteurs</b> (chapitre {{regions}}).</span></li>
+      <li><b class="n">5</b><span><b>Chasse aux trésors</b> (chapitre {{chasse}}).</span></li>
+      <li><b class="n">6</b><span><b>Importer / exporter</b> (chapitre {{rapport}}).</span></li>
+      <li><b class="n">7</b><span><b>Réglages</b>, ci-dessous.</span></li>
+      <li><b class="n">8</b><span><b>Carte publique</b> : voir ce que voit le public (chapitre {{carte-publique}}).</span></li>
+      <li><b class="n">9</b><span><b>Partager l'app</b> (chapitre {{carte-publique}}).</span></li>
+      <li><b class="n">10</b><span><b>Guide de l'utilisateur</b>.</span></li>
     </ol>
   </div>
 </div>
-<p>Avec un compte, l'app ne montre que les boutons utiles à votre rôle : un équipier n'a par exemple pas <b>Importer / exporter</b>, sauf si un administrateur lui en donne le droit (chapitre 14).</p>
+<p>L'app ne montre que les boutons utiles à votre rôle : un équipier n'a par exemple ni <b>À valider</b>, ni <b>Chasse aux trésors</b>, ni <b>Importer / exporter</b>, sauf si un administrateur lui en donne le droit (chapitre {{gerer-equipe}}).</p>
 
 <h3>Les réglages</h3>
-<div class="shot-row phone-row">
-  <figure class="shot phone" data-shot="tel-reglages"><figcaption>⋯ › Réglages.</figcaption></figure>
+<p>Touchez <span class="ui">⋯</span>, puis <span class="ui">Réglages</span>. Sous la plupart des réglages, une ligne indique leur état.</p>
+<div class="grid two">
   <div>
-    <p>Touchez <span class="ui">⋯</span>, puis <span class="ui">Réglages</span>. Sous la plupart des réglages, une ligne indique leur état.</p>
+    <figure class="shot phone" data-shot="tel-reglages"><figcaption>⋯ › Réglages, le haut de la fenêtre.</figcaption></figure>
     <ol class="legend one">
-      <li><b class="n">1</b><span><b>Compte</b> : se connecter, synchroniser ou se déconnecter (chapitre 13).</span></li>
-      <li><b class="n">2</b><span><b>Thème</b> : Forêt, Citron ou Blason (chapitre 17).</span></li>
-      <li><b class="n">3</b><span><b>Alertes de proximité</b> (chapitre 12).</span></li>
-      <li><b class="n">4</b><span><b>Notifications</b> (chapitre 13).</span></li>
-      <li><b class="n">5</b><span><b>Stockage et sauvegarde</b> : la place utilisée (chapitre 15).</span></li>
-      <li><b class="n">6</b><span><b>À propos</b> : version, contact et crédits (chapitre 17).</span></li>
+      <li><b class="n">1</b><span><b>Compte</b> : synchroniser ou se déconnecter (chapitre {{equipe}}).</span></li>
+      <li><b class="n">2</b><span><b>Équipe</b> : utilisateurs, invitations et droits, pour les administrateurs et les gestionnaires (chapitre {{gerer-equipe}}).</span></li>
+      <li><b class="n">3</b><span><b>Thème</b> : Forêt, Citron ou Blason (chapitre {{personnaliser}}).</span></li>
+      <li><b class="n">4</b><span><b>Alertes de proximité</b> (chapitre {{alertes}}).</span></li>
+      <li><b class="n">5</b><span><b>Notifications</b> (chapitre {{equipe}}).</span></li>
     </ol>
-    <p>Les administrateurs et les gestionnaires ont en plus un bloc <b>Équipe</b> (chapitre 14). Tout en bas, <b>Vider cet appareil…</b>, ou <b>Tout effacer…</b> si vous n'avez pas de compte (chapitre 15).</p>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-reglages-2"><figcaption>Le bas de la même fenêtre.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Stockage et sauvegarde</b> : la place utilisée (chapitre {{hors-ligne}}).</span></li>
+      <li><b class="n">2</b><span><b>Carte publique</b> : choisir les sentiers visibles, pour les administrateurs et les gestionnaires (chapitre {{carte-publique}}).</span></li>
+      <li><b class="n">3</b><span><b>Maintenance</b> : réservé au super-admin (chapitre {{gerer-equipe}}).</span></li>
+      <li><b class="n">4</b><span><b>À propos</b> : version, contact et crédits (chapitre {{personnaliser}}).</span></li>
+      <li><b class="n">5</b><span><b>Vider cet appareil…</b> (chapitre {{hors-ligne}}).</span></li>
+    </ol>
   </div>
 </div>
 
@@ -145,9 +172,8 @@
 </ol>
 </section>
 
-<!-- ───────────────────────── 3 -->
 <section class="ch" id="fiches">
-<h2><span class="n">03</span> Les fiches et les listes</h2>
+<h2><span class="n">{{fiches}}</span> Les fiches et les listes</h2>
 <p class="lead">Chaque élément a sa fiche. Sur téléphone, elle s'ouvre en bas et laisse la carte visible.</p>
 
 <h3>Trois hauteurs sur téléphone</h3>
@@ -173,7 +199,7 @@
     <ol class="legend one">
       <li><b class="n">1</b><span><b>Chiffres clés</b> : à faire, en retard, critiques, ouvrages à inspecter, checklists dues, projets, heures du mois, longueur du réseau. Touchez une case pour filtrer la liste.</span></li>
       <li><b class="n">2</b><span><b>Signalements</b> : nombre de problèmes signalés, par semaine (<b>S</b>) ou par mois (<b>M</b>).</span></li>
-      <li><b class="n">3</b><span><b>Calendrier des travaux</b> (chapitre 09).</span></li>
+      <li><b class="n">3</b><span><b>Calendrier des travaux</b> (chapitre {{travaux}}).</span></li>
     </ol>
     <p>Plus bas, <b>Plus de statistiques</b> détaille les points par priorité et par catégorie, et les heures passées.</p>
     <h4>Retrouver un élément</h4>
@@ -184,9 +210,8 @@
 </div>
 </section>
 
-<!-- ───────────────────────── 4 -->
 <section class="ch" id="points">
-<h2><span class="n">04</span> Signaler un problème ou une tâche</h2>
+<h2><span class="n">{{points}}</span> Signaler un problème ou une tâche</h2>
 <p class="lead">Un point marque un endroit précis : un problème, une tâche, une photo ou un point d'intérêt.</p>
 
 <h3>Placer le point</h3>
@@ -196,7 +221,7 @@
     <ol class="steps">
       <li>Touchez <span class="ui">＋</span>, puis <span class="ui">Point</span>.</li>
       <li>Touchez la carte à l'endroit voulu, ou <span class="ui">Ma position</span> si vous y êtes.</li>
-      <li>Pour un équipement à surveiller, choisissez d'abord <span class="ui">Ouvrage</span> dans la barre (chapitre 08).</li>
+      <li>Pour un équipement à surveiller, choisissez d'abord <span class="ui">Ouvrage</span> dans la barre (chapitre {{ouvrages}}).</li>
     </ol>
     <ol class="legend one"><li><b class="n">1</b><span>La barre de pose : <b>Point</b> ou <b>Ouvrage</b>, <b>Ma position</b>, <b>Annuler</b>.</span></li></ol>
     <p>Le sentier le plus proche est proposé s'il passe à moins de 60 m. Pour corriger l'endroit plus tard, faites glisser le marqueur, puis enregistrez.</p>
@@ -215,10 +240,10 @@
   <tr><td>Titre</td><td>Court et parlant, par exemple « Arbre en travers ».</td></tr>
   <tr><td>Catégorie</td><td>Arbre tombé, Érosion, Eau / drainage, Boue, Balisage / panneau, Passerelle / structure, Végétation, Déchets, Autre.</td></tr>
   <tr><td>Priorité</td><td><b>Critique</b>, <b>Haute</b>, <b>Moyenne</b> ou <b>Basse</b>. Elle donne la couleur du point sur la carte.</td></tr>
-  <tr><td>Date prévue</td><td>Place la tâche dans le calendrier (chapitre 09).</td></tr>
-  <tr><td>Statut</td><td><b>Nouveau</b>, <b>En cours</b>, <b>En attente</b>, <b>Terminé</b>. Un point terminé quitte la carte après 15 jours (chapitre 03).</td></tr>
-  <tr><td>Projet</td><td>Range la tâche dans un projet (chapitre 09).</td></tr>
-  <tr><td>Heures passées</td><td><span class="ui">＋ Ajouter du temps</span> : date, durée, nombre de personnes, qui a travaillé.</td></tr>
+  <tr><td>Date prévue</td><td>Place la tâche dans le calendrier (chapitre {{travaux}}).</td></tr>
+  <tr><td>Statut</td><td><b>Nouveau</b>, <b>En cours</b>, <b>En attente</b>, <b>Terminé</b>. Un point terminé quitte la carte après 15 jours (chapitre {{fiches}}).</td></tr>
+  <tr><td>Projet</td><td>Range la tâche dans un projet (chapitre {{travaux}}).</td></tr>
+  <tr><td>Heures passées</td><td>Un chrono à lancer sur place, ou un temps saisi à la main, avec les personnes présentes (chapitre {{travaux}}).</td></tr>
   <tr><td>Sentier, description</td><td>Le sentier concerné et les détails utiles.</td></tr>
 </table></div>
 
@@ -233,9 +258,8 @@
 </ol>
 </section>
 
-<!-- ───────────────────────── 5 -->
 <section class="ch" id="photos">
-<h2><span class="n">05</span> Photos et annotations</h2>
+<h2><span class="n">{{photos}}</span> Photos et annotations</h2>
 <p class="lead">Une flèche ou un cercle sur la photo vaut mieux qu'un long texte.</p>
 
 <div class="grid two">
@@ -265,12 +289,11 @@
 <div class="call tip"><b>La photo d'origine reste intacte</b>Les annotations sont posées par-dessus. Vous pouvez les reprendre, les masquer ou les effacer plus tard.</div>
 </section>
 
-<!-- ───────────────────────── 6 -->
 <section class="ch" id="sentiers">
-<h2><span class="n">06</span> Sentiers</h2>
+<h2><span class="n">{{sentiers}}</span> Sentiers</h2>
 <p class="lead">Dessiner un tracé, le corriger, lui donner un sens et lire son profil d'altitude.</p>
 
-<p>Un sentier se crée de deux façons : en le <b>dessinant</b> sur la carte, ou en <b>marchant</b> avec Mon parcours (chapitre 07). Vous pouvez aussi importer un fichier GPX ou KML (chapitre 16).</p>
+<p>Un sentier se crée de deux façons : en le <b>dessinant</b> sur la carte, ou en <b>marchant</b> avec Mon parcours (chapitre {{parcours}}). Vous pouvez aussi importer un fichier GPX ou KML (chapitre {{rapport}}).</p>
 
 <h3>Dessiner un sentier sur la carte</h3>
 <ol class="steps">
@@ -311,9 +334,22 @@
       <li><b>Pratiques autorisées</b> : cochez tout ce qui est permis (VTT descente / enduro, VTT, vélo électrique, randonnée, trail). Dans l'onglet <b>Sentiers</b>, la liste <span class="ui">Toutes les pratiques</span> ne garde que les sentiers ouverts à une pratique.</li>
       <li><b>Niveau technique</b> : l'échelle VTT, de <b>S0</b> (roulant, sans obstacle) à <b>S5</b> (extrême). Le texte sous les boutons décrit le niveau choisi.</li>
       <li><b>Niveau physique</b> : l'effort demandé, de <b>1</b> (très facile) à <b>5</b> (très exigeant).</li>
-      <li><b>Région ou secteur</b> : où ranger le sentier (chapitre 18).</li>
+      <li><b>Région ou secteur</b> : où ranger le sentier (chapitre {{regions}}).</li>
     </ul>
     <p>Les deux niveaux complètent la <b>Difficulté</b>, qui garde son rôle : donner la couleur du trait. <span class="ui">—</span> laisse un niveau vide.</p>
+  </div>
+</div>
+
+<h3>Montrer un sentier au public</h3>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-sentier-public"><figcaption>Plus bas dans la fiche d'un sentier partagé.</figcaption></figure>
+  <div>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Visible sur la carte publique</b> : coupé au départ. Activez-le quand le propriétaire autorise le passage, puis enregistrez.</span></li>
+      <li><b class="n">2</b><span><b>Voir la carte publique</b> ouvre le sentier comme le public le voit.</span></li>
+    </ol>
+    <p>Le public voit le nom, le tracé, la difficulté, la distance, le dénivelé, les pratiques, l'état et les fermetures, ainsi que la catégorie des problèmes en cours. Il ne voit ni vos notes, ni vos photos, ni les noms de l'équipe.</p>
+    <p>Le sentier doit être <b>partagé</b> et rangé dans une <b>région</b>. Ce choix revient aux administrateurs, et aux gestionnaires dans leurs régions. Pour régler tous les sentiers d'un coup, voyez le chapitre {{carte-publique}}.</p>
   </div>
 </div>
 
@@ -326,7 +362,7 @@
   <tr><td><span class="swatch" style="background:#111827"></span>Noir</td><td>Très difficile</td></tr>
   <tr><td><span class="swatch dash" style="--c:#ea7a0c"></span>Orange, en pointillés</td><td>Liaison</td></tr>
   <tr><td><span class="swatch dash" style="--c:#dc2626"></span>Couleur de la difficulté, en pointillés</td><td>Sentier fermé</td></tr>
-  <tr><td><span class="swatch dash" style="--c:#6b7280"></span>Gris, en petits pointillés</td><td>Fermeture datée en cours : battue, travaux… (chapitre 19)</td></tr>
+  <tr><td><span class="swatch dash" style="--c:#6b7280"></span>Gris, en petits pointillés</td><td>Fermeture datée en cours : battue, travaux… (chapitre {{fermetures}})</td></tr>
 </table></div>
 <p>Un sentier à <b>sens unique</b> porte des flèches sur la carte. L'état <b>Travaux</b> se lit dans la fiche et dans la liste.</p>
 
@@ -353,9 +389,8 @@
 <div class="call warn"><b>Des estimations</b>Les altitudes viennent d'un modèle de terrain. Elles conviennent pour comparer des sentiers, pas pour une décision de sécurité.</div>
 </section>
 
-<!-- ───────────────────────── 7 -->
 <section class="ch" id="parcours">
-<h2><span class="n">07</span> Mon parcours</h2>
+<h2><span class="n">{{parcours}}</span> Mon parcours</h2>
 <p class="lead">Enregistrer un sentier en le parcourant, du départ à l'arrivée.</p>
 
 <div class="grid two">
@@ -390,9 +425,8 @@
 </table></div>
 </section>
 
-<!-- ───────────────────────── 8 -->
 <section class="ch" id="ouvrages">
-<h2><span class="n">08</span> Ouvrages et inspections</h2>
+<h2><span class="n">{{ouvrages}}</span> Ouvrages et inspections</h2>
 <p class="lead">Les équipements à surveiller, et le rythme de leurs contrôles.</p>
 
 <p>Un <b>ouvrage</b> est une passerelle, un panneau, un escalier, une barrière, un caillebotis, une buse, un banc, un abri, un parking… Pour en ajouter un : <span class="ui">＋</span> › <span class="ui">Point</span> › <span class="ui">Ouvrage</span> dans la barre du haut, puis touchez la carte.</p>
@@ -445,11 +479,40 @@
     <p>La fiche contient les mêmes boutons, dans l'encadré <b>Me guider</b>. Depuis l'onglet <b>Ouvrages</b>, c'est elle qui s'ouvre directement. Il faut du réseau pour l'itinéraire.</p>
   </div>
 </div>
+
+<h3>Retrouver mon véhicule</h3>
+<p>En arrivant, enregistrez la place où vous êtes garé ; au retour, l'app vous y ramène. Ce n'est pas un ouvrage : la place reste <b>sur votre appareil</b>, et personne d'autre ne la voit.</p>
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-vehicule-pose"><figcaption>La place vient d'être enregistrée.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Le repère rose</b> : votre véhicule.</span></li>
+      <li><b class="n">2</b><span><b>Photo</b> et <b>Note</b> facultatives ; <b>Déplacer</b> corrige l'endroit.</span></li>
+      <li><b class="n">3</b><span><b>Durée</b> : la place s'efface d'elle-même après 24 heures.</span></li>
+      <li><b class="n">4</b><span>Elle reste sur cet appareil.</span></li>
+    </ol>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-vehicule"><figcaption>Au retour.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Le bouton voiture</b> rouvre cette fenêtre à tout moment.</span></li>
+      <li><b class="n">2</b><span><b>Distance et direction</b> jusqu'au véhicule.</span></li>
+      <li><b class="n">3</b><span><b>Me guider à pied</b> avec Google Maps ou Plans (sur Android, Google Maps seulement).</span></li>
+      <li><b class="n">4</b><span><b>Partager</b>, <b>Déplacer</b>, ou garder la place <b>24 heures</b> de plus.</span></li>
+      <li><b class="n">5</b><span><b>J'ai retrouvé mon véhicule</b> efface la place.</span></li>
+    </ol>
+  </div>
+</div>
+<ol class="steps">
+  <li>Près du véhicule, touchez <span class="ui">＋</span>, puis <span class="ui">Mon véhicule</span>. Sur la carte publique, le bouton <span class="ui">Mon véhicule</span> est en bas de l'écran.</li>
+  <li>Ajoutez une photo ou une note si besoin, puis fermez la fenêtre.</li>
+  <li>Au retour, touchez le bouton voiture, en haut à droite de la carte.</li>
+</ol>
+<div class="call warn"><b>Partager la place</b><span class="ui">Partager…</span> envoie un lien vers l'endroit, sans la photo. Un lien envoyé ne peut pas être repris : ne l'envoyez qu'à une personne de confiance.</div>
 </section>
 
-<!-- ───────────────────────── 9 -->
 <section class="ch" id="travaux">
-<h2><span class="n">09</span> Organiser les travaux</h2>
+<h2><span class="n">{{travaux}}</span> Organiser les travaux</h2>
 <p class="lead">Calendrier, heures passées et projets.</p>
 
 <h3>Le calendrier des travaux</h3>
@@ -461,14 +524,45 @@
       <li><b>P</b> colore les pastilles selon la <b>priorité</b>, <b>C</b> selon la <b>catégorie</b>.</li>
       <li>Touchez un jour pour voir ses travaux ou en ajouter un.</li>
       <li><span class="ui">‹</span> <span class="ui">›</span> changent de mois, <span class="ui">Aujourd'hui</span> y revient.</li>
-      <li>Les jours d'une <b>fermeture</b> sont hachurés ; la fermeture figure dans le détail du jour (chapitre 19).</li>
+      <li>Les jours d'une <b>fermeture</b> sont hachurés ; la fermeture figure dans le détail du jour (chapitre {{fermetures}}).</li>
     </ul>
     <p>Pour retrouver ces dates dans l'agenda du téléphone : <span class="ui">⋯</span> › <span class="ui">Importer / exporter</span>, puis <span class="ui">Calendrier des travaux (.ics)</span>. C'est une copie à un moment donné : exportez de nouveau après des changements.</p>
   </div>
 </div>
 
 <h3>Heures passées</h3>
-<p>Dans la fiche d'une tâche, <span class="ui">＋ Ajouter du temps</span> enregistre la date, la durée, le nombre de personnes et qui a travaillé. Le total du mois est sur le tableau de bord ; le détail par mois et par sentier est dans <b>Plus de statistiques</b>.</p>
+<p>Dans la fiche d'un problème ou d'une tâche, lancez un <b>chrono</b> en arrivant, ou notez le temps après coup.</p>
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-chrono"><figcaption>Un chrono en cours.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Le temps écoulé</b> et la tâche. Touchez la barre pour ouvrir la fiche.</span></li>
+      <li><b class="n">2</b><span><b>❚❚</b> pause, <b>▶</b> reprise.</span></li>
+      <li><b class="n">3</b><span><b>Terminer</b> : vérifier, puis enregistrer le temps.</span></li>
+    </ol>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-temps"><figcaption>La fenêtre Temps passé.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Durée</b>, arrondie à 5 minutes et modifiable : « 1,5 », « 1 h 30 » ou « 45 min ».</span></li>
+      <li><b class="n">2</b><span><b>Qui était là ?</b> Cochez les membres présents ; vous l'êtes déjà.</span></li>
+      <li><b class="n">3</b><span><b>Autres, sans compte</b> : un nom ou une équipe, et combien ils étaient.</span></li>
+      <li><b class="n">4</b><span><b>Le total</b> : durée × nombre de personnes.</span></li>
+      <li><b class="n">5</b><span><b>Enregistrer</b> range le temps dans la fiche.</span></li>
+    </ol>
+  </div>
+</div>
+<ol class="steps">
+  <li>Ouvrez la fiche et touchez <span class="ui">Démarrer le chrono</span>. Une fiche toute neuve doit d'abord être enregistrée.</li>
+  <li>Travaillez. Le chrono compte aussi <b>écran éteint ou app fermée</b>.</li>
+  <li>Touchez <span class="ui">Terminer</span>, vérifiez la durée et les personnes, puis enregistrez.</li>
+</ol>
+<ul>
+  <li>Un seul chrono à la fois par appareil. Rien n'est partagé avec l'équipe avant l'enregistrement.</li>
+  <li>Après 8 heures, l'app demande si le chrono tourne toujours : vous pouvez alors indiquer l'heure de fin réelle.</li>
+  <li><span class="ui">＋ Saisir un temps à la main</span> ouvre la même fenêtre, pour un travail déjà fait.</li>
+</ul>
+<p>Le total du mois est sur le tableau de bord ; le détail par mois et par sentier est dans <b>Plus de statistiques</b>.</p>
 
 <h3>Projets</h3>
 <div class="shot-row phone-row">
@@ -484,9 +578,8 @@
 </div>
 </section>
 
-<!-- ───────────────────────── 10 -->
 <section class="ch" id="checklists">
-<h2><span class="n">10</span> Checklists et tournées</h2>
+<h2><span class="n">{{checklists}}</span> Checklists et tournées</h2>
 <p class="lead">Une liste de contrôles à refaire régulièrement, sur un sentier ou sur tout le réseau.</p>
 
 <div class="grid two">
@@ -512,9 +605,8 @@
 <p>Une checklist due compte dans la case <b>Checklists</b> du tableau de bord, et son échéance apparaît dans le calendrier.</p>
 </section>
 
-<!-- ───────────────────────── 11 -->
 <section class="ch" id="dessins">
-<h2><span class="n">11</span> Dessins</h2>
+<h2><span class="n">{{dessins}}</span> Dessins</h2>
 <p class="lead">Montrer une zone ou une consigne sur la carte : coupe de bois, déviation, stationnement.</p>
 
 <div class="grid two">
@@ -532,9 +624,8 @@
 <p>Une zone reçoit aussi une <b>catégorie</b> (Chantier, Fermeture, Coupe de bois, Danger, Stationnement, Autre), et sa surface est calculée. Pour changer un dessin, ouvrez-le puis touchez <span class="ui">✏️ Modifier la forme</span> ; un texte se déplace en le faisant glisser.</p>
 </section>
 
-<!-- ───────────────────────── 12 -->
 <section class="ch" id="alertes">
-<h2><span class="n">12</span> Alertes de proximité</h2>
+<h2><span class="n">{{alertes}}</span> Alertes de proximité</h2>
 <p class="lead">Sur le terrain, l'app vous prévient quand vous approchez d'un problème.</p>
 
 <div class="grid two">
@@ -561,16 +652,15 @@
 <ul>
   <li>les <b>problèmes et tâches non terminés</b>, ou seulement ceux de priorité haute et critique ;</li>
   <li>les <b>ouvrages à inspecter</b> : en retard ou jamais inspectés ;</li>
-  <li>les <b>sentiers, zones et secteurs fermés</b> en ce moment : l'alerte vient à la distance propre à chaque fermeture (500 m par défaut pour une battue, 100 m sinon), quelle que soit la distance choisie ici, et dit jusqu'à quand (chapitre 19).</li>
+  <li>les <b>sentiers, zones et secteurs fermés</b> en ce moment : l'alerte vient à la distance propre à chaque fermeture (500 m par défaut pour une battue, 100 m sinon), quelle que soit la distance choisie ici, et dit jusqu'à quand (chapitre {{fermetures}}).</li>
 </ul>
-<p>Pour être prévenu même app fermée et écran verrouillé d'un nouveau problème, d'un problème résolu ou d'une nouvelle fermeture, activez les <b>notifications</b> (chapitre 13). Elles ne dépendent pas de votre position.</p>
+<p>Pour être prévenu même app fermée et écran verrouillé d'un nouveau problème, d'un problème résolu ou d'une nouvelle fermeture, activez les <b>notifications</b> (chapitre {{equipe}}). Elles ne dépendent pas de votre position.</p>
 <div class="call info"><b>Pas d'alertes inutiles</b>Une même alerte ne revient qu'après vous être éloigné d'au moins 50 m. Un point créé il y a moins de 15 minutes, la fiche déjà ouverte et une position trop imprécise (plus de 40 m) ne déclenchent rien. Plusieurs problèmes proches donnent un seul bandeau.</div>
 <p>Le téléphone vibre aussi sur Android. Sur iPhone, l'alerte est visuelle, et sonore si vous avez activé le son.</p>
 </section>
 
-<!-- ───────────────────────── 13 -->
 <section class="ch" id="equipe">
-<h2><span class="n">13</span> Travailler à plusieurs</h2>
+<h2><span class="n">{{equipe}}</span> Travailler à plusieurs</h2>
 <p class="lead">Chaque personne a son compte. Tout le monde voit le réseau partagé ; chacun le modifie selon son rôle.</p>
 
 <h3>Accepter une invitation</h3>
@@ -584,33 +674,37 @@
       <li><b class="n">3</b><span><b>Le même</b>, une deuxième fois.</span></li>
       <li><b class="n">4</b><span><b>Créer mon compte</b> : vous êtes connecté et le réseau arrive.</span></li>
     </ol>
-    <p>Installez ensuite l'app sur le téléphone (chapitre 01), ouvrez-la depuis son icône et connectez-vous avec la même adresse.</p>
+    <p>Installez ensuite l'app sur le téléphone (chapitre {{bienvenue}}), ouvrez-la depuis son icône et connectez-vous avec la même adresse.</p>
   </div>
 </div>
 
 <h3>Se connecter</h3>
 <div class="shot-row phone-row">
-  <figure class="shot phone" data-shot="tel-connexion"><figcaption>⋯ › Se connecter.</figcaption></figure>
+  <figure class="shot phone" data-shot="tel-connexion"><figcaption>Le menu ⋯ de la carte publique.</figcaption></figure>
   <div>
     <ol class="steps">
-      <li>Touchez <span class="ui">⋯</span>, puis <span class="ui">Se connecter</span>.</li>
+      <li>Ouvrez <b>app.vigitrail.app</b>. Sans connexion, c'est la carte publique qui s'affiche.</li>
+      <li>Touchez <span class="ui">⋯</span>, puis <span class="ui">Connexion équipe</span>. À la toute première ouverture, ce bouton figure aussi dans la fenêtre de bienvenue.</li>
       <li>Saisissez votre e-mail et votre mot de passe.</li>
       <li>Si l'appareil contient déjà des fiches, l'app propose de les <b>Partager</b> avec le réseau commun.</li>
     </ol>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Connexion équipe</b>.</span></li>
+    </ol>
     <p>Mot de passe oublié ? Demandez à un <b>administrateur</b> un lien pour en choisir un nouveau.</p>
-    <p>Chaque fiche indique qui l'a ajoutée. Une fois connecté, retrouvez votre compte, votre rôle et vos régions dans <span class="ui">⋯</span> › <span class="ui">Réglages</span> › <span class="ui">Compte et synchronisation</span>.</p>
   </div>
 </div>
+<p>Vous restez connecté : aux ouvertures suivantes, l'app de l'équipe s'affiche directement. Chaque fiche indique qui l'a ajoutée. Retrouvez votre compte, votre rôle et vos régions dans <span class="ui">⋯</span> › <span class="ui">Réglages</span> › <span class="ui">Compte et synchronisation</span>. <span class="ui">Se déconnecter</span> ramène à la carte publique.</p>
 
 <h3>Votre rôle et vos régions</h3>
 <p>Le <b>rôle</b> dit ce que vous pouvez faire, les <b>régions</b> disent où.</p>
 <div class="tbl"><table>
   <tr><th>Rôle</th><th>Où</th><th>Ce qu'il fait</th></tr>
-  <tr><td>Administrateur</td><td>Tout le réseau</td><td>Tout, y compris créer les régions et gérer les comptes.</td></tr>
-  <tr><td>Gestionnaire</td><td>Ses régions</td><td>Gère les sentiers, les ouvrages, les fermetures et les projets ; invite des équipiers.</td></tr>
+  <tr><td>Administrateur</td><td>Tout le réseau</td><td>Tout, y compris créer les régions et gérer les comptes. L'un d'eux est <b>super-admin</b> (chapitre {{gerer-equipe}}).</td></tr>
+  <tr><td>Gestionnaire</td><td>Ses régions</td><td>Gère les sentiers, les ouvrages, les fermetures et les projets ; valide les signalements du public ; prépare les chasses aux trésors ; invite des équipiers.</td></tr>
   <tr><td>Équipier</td><td>Ses régions</td><td>Signale, fait avancer les tâches, contrôle les ouvrages et change l'état d'un sentier.</td></tr>
 </table></div>
-<p>Ce sont les droits de départ : un administrateur peut les ajuster (chapitre 14).</p>
+<p>Ce sont les droits de départ : un administrateur peut les ajuster (chapitre {{gerer-equipe}}).</p>
 <div class="shot-row phone-row">
   <figure class="shot phone" data-shot="tel-lecture-seule"><figcaption>Un problème signalé par quelqu'un d'autre, vu par un équipier.</figcaption></figure>
   <div>
@@ -628,7 +722,7 @@
 </div>
 
 <h3>Synchroniser</h3>
-<p>L'échange se fait seul, environ une fois par minute, quand l'app est ouverte avec du réseau. Une fois connecté, deux boutons apparaissent en haut : les <b>flèches tournantes</b> lancent l'échange tout de suite, et le <b>nuage</b> montre son état.</p>
+<p>L'échange se fait seul, environ une fois par minute, quand l'app est ouverte avec du réseau. En haut de l'écran, les <b>flèches tournantes</b> lancent l'échange tout de suite, et le <b>nuage</b> montre son état.</p>
 <div class="tbl"><table>
   <tr><th>Point sur le nuage</th><th>Signification</th><th>Que faire</th></tr>
   <tr><td>Vert</td><td>À jour</td><td>Rien</td></tr>
@@ -637,7 +731,47 @@
   <tr><td>Rouge</td><td>Échec ou connexion à refaire</td><td>Toucher le nuage et lire le message</td></tr>
 </table></div>
 <p>Le chiffre sur le nuage est le nombre de changements pas encore envoyés.</p>
+<div class="call info"><b>Pendant une maintenance</b>Un bandeau annonce l'heure de début et de fin. Continuez à travailler : vos changements restent sur l'appareil et partent d'eux-mêmes après la maintenance.</div>
 <div class="call warn"><b>Une fiche, une personne à la fois</b>Si deux personnes modifient la même fiche, la version la plus récente est gardée. Prévenez l'autre avant de retravailler une fiche à deux.</div>
+
+<h3>Voir les équipiers sur le terrain</h3>
+<p>Chacun peut partager sa position avec l'équipe, <b>s'il le veut</b> et pour la durée qu'il choisit. Touchez <span class="ui">⋯</span>, puis <span class="ui">Équipiers</span>.</p>
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-equipiers"><figcaption>⋯ › Équipiers.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Partager ma position</b>.</span></li>
+      <li><b class="n">2</b><span><b>Une personne</b> : distance et heure de sa dernière position. Touchez-la pour la voir sur la carte.</span></li>
+      <li><b class="n">3</b><span><b>En gris</b> : pas de nouvelles depuis plus de 15 minutes.</span></li>
+    </ol>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-equipiers-duree"><figcaption>Le choix de la durée.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Durée</b> : 1 heure, jusqu'à ce soir, ou jusqu'à ce que vous l'arrêtiez. Dans ce dernier cas, l'app vous demande chaque jour si vous voulez continuer.</span></li>
+      <li><b class="n">2</b><span><b>Qui la voit</b>.</span></li>
+      <li><b class="n">3</b><span><b>Partager</b>.</span></li>
+    </ol>
+  </div>
+</div>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-equipiers-carte"><figcaption>Les équipiers sur la carte.</figcaption></figure>
+  <div>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>La barre</b> rappelle que vous partagez votre position, et jusqu'à quand. <b>Arrêter</b> l'efface tout de suite.</span></li>
+      <li><b class="n">2</b><span><b>Un équipier</b>, avec ses initiales et l'heure de sa position.</span></li>
+      <li><b class="n">3</b><span><b>Une position ancienne</b>, en gris.</span></li>
+      <li><b class="n">4</b><span><b>La bulle</b> : nom, distance et précision.</span></li>
+    </ol>
+    <p>Votre position part toutes les 30 secondes environ, <b>app ouverte et écran allumé</b>. Téléphone verrouillé, les autres voient votre dernière position, avec son heure.</p>
+  </div>
+</div>
+<ul>
+  <li>Vous êtes vu des membres qui ont une région en commun avec vous, et des administrateurs. Un administrateur est vu de toute l'équipe. Le public ne voit jamais rien.</li>
+  <li>Seule la <b>dernière position</b> est gardée, sans trajet. Elle est effacée à l'arrêt, à la fin de la durée, ou après 24 heures sans nouvelles.</li>
+  <li>Quand vous démarrez un chrono (chapitre {{travaux}}), l'app propose aussi de partager votre position.</li>
+</ul>
+<div class="call warn"><b>Ce n'est pas un système de secours</b>Sans réseau, aucune position ne part. En cas d'accident, appelez le <b style="display:inline;font:inherit;font-weight:700">112</b>.</div>
 
 <h3>Partagé ou privé</h3>
 <p>Un point, un sentier, un ouvrage ou un dessin est <b>Partagé</b> par défaut : visible par tous les membres, et modifiable selon leurs droits. La personne qui l'a créé peut le rendre <b>Privé</b> dans la fiche, sous « Visibilité » : elle seule le voit alors, sur tous ses appareils. Un cadenas le signale. Les projets, les checklists, les régions et les fermetures sont toujours partagés.</p>
@@ -669,17 +803,16 @@
   </div>
 </div>
 <ol class="steps">
-  <li><b>Sur iPhone et iPad</b>, installez d'abord l'app sur l'écran d'accueil (chapitre 01) et ouvrez-la depuis son icône : dans Safari, les notifications ne sont pas proposées. Il faut iOS 16.4 ou plus récent.</li>
+  <li><b>Sur iPhone et iPad</b>, installez d'abord l'app sur l'écran d'accueil (chapitre {{bienvenue}}) et ouvrez-la depuis son icône : dans Safari, les notifications ne sont pas proposées. Il faut iOS 16.4 ou plus récent.</li>
   <li>Touchez <span class="ui">⋯</span> › <span class="ui">Réglages</span> › <span class="ui">Notifications</span>, cochez ce qui vous intéresse et touchez <span class="ui">Enregistrer</span>.</li>
   <li>Touchez une notification : l'app s'ouvre sur la fiche du problème, de la tâche ou de la fermeture.</li>
 </ol>
 <p>Vos propres changements ne vous sont pas notifiés. Un même point ne sonne pas deux fois en 10 minutes, sauf s'il devient critique. Les fiches <b>privées</b> ne déclenchent rien. Le réglage est propre à chaque appareil ; <span class="ui">Se déconnecter</span> coupe les notifications de cet appareil.</p>
-<div class="call info"><b>Notifications ou alertes de proximité ?</b>Les <b>notifications</b> signalent ce que l'équipe change, où que vous soyez. Les <b>alertes de proximité</b> (chapitre 12) signalent ce qui est près de vous, sur le terrain, avec l'app ouverte.</div>
+<div class="call info"><b>Notifications ou alertes de proximité ?</b>Les <b>notifications</b> signalent ce que l'équipe change, où que vous soyez. Les <b>alertes de proximité</b> (chapitre {{alertes}}) signalent ce qui est près de vous, sur le terrain, avec l'app ouverte.</div>
 </section>
 
-<!-- ───────────────────────── 14 -->
 <section class="ch" id="gerer-equipe">
-<h2><span class="n">14</span> Gérer l'équipe</h2>
+<h2><span class="n">{{gerer-equipe}}</span> Gérer l'équipe</h2>
 <p class="lead">Pour les administrateurs et les gestionnaires : inviter, suivre les comptes et régler les droits.</p>
 
 <div class="shot-row phone-row">
@@ -719,7 +852,7 @@
   </div>
 </div>
 <div class="call warn"><b>Un lien, une personne</b>Ce lien donne accès au compte. Envoyez-le à la personne concernée seulement, jamais dans un groupe. Il sert une fois et reste valable 24 heures.</div>
-<p>Une région doit exister avant d'y inviter quelqu'un (chapitre 18). Gardez au moins <b>deux administrateurs</b> : si l'un oublie son mot de passe, l'autre peut l'aider.</p>
+<p>Une région doit exister avant d'y inviter quelqu'un (chapitre {{regions}}). Gardez au moins <b>deux administrateurs</b> : si l'un oublie son mot de passe, l'autre peut l'aider.</p>
 
 <h3>Suivre et modifier les comptes</h3>
 <div class="shot-row phone-row">
@@ -767,14 +900,37 @@
       <li><b class="n">3</b><span><b>Enregistrer</b> : le changement vaut pour toutes les personnes de ce rôle, dès leur prochaine synchronisation.</span></li>
     </ol>
     <p>Un équipier n'a jamais plus de droits qu'un gestionnaire : un droit retiré au gestionnaire l'est aussi à l'équipier.</p>
+    <p>Deux droits concernent le public : <b>Valider les signalements du public</b> (chapitre {{signalements}}) et <b>Organiser une chasse aux trésors</b> (chapitre {{chasse}}). Au départ, le gestionnaire les a, l'équipier non.</p>
     <p>Restent toujours réservés aux administrateurs : créer une région, nommer un gestionnaire, modifier ces droits, créer un lien de mot de passe et supprimer un compte.</p>
+  </div>
+</div>
+
+<h3>Le super-admin</h3>
+<p>Un des administrateurs est <b>super-admin</b> : la liste des utilisateurs l'indique. Il fait tout ce que fait un administrateur, et lui seul peut :</p>
+<ul>
+  <li>annoncer une <b>maintenance</b> (ci-dessous) ;</li>
+  <li>nommer un autre administrateur, modifier son rôle, suspendre ou supprimer son compte.</li>
+</ul>
+<p>Pour transmettre ce rôle, il ouvre la fiche d'un autre administrateur dans <b>Utilisateurs</b> et touche <span class="ui">Nommer super-admin…</span>. Il redevient alors administrateur : il n'y a jamais qu'un seul super-admin.</p>
+
+<h3>Annoncer une maintenance</h3>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-maintenance"><figcaption>⋯ › Réglages › Maintenance, pour le super-admin.</figcaption></figure>
+  <div>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Début</b> : jour et heure. Vide, la maintenance commence tout de suite.</span></li>
+      <li><b class="n">2</b><span><b>Fin</b> : 7 jours au plus après le début.</span></li>
+      <li><b class="n">3</b><span><b>Message</b> montré à l'équipe.</span></li>
+      <li><b class="n">4</b><span><b>Valider</b>.</span></li>
+    </ol>
+    <p>L'équipe voit un bandeau avant et pendant la maintenance. Entre le début et la fin, l'envoi des changements est suspendu : ils restent sur chaque appareil et partent ensuite. La carte publique reste consultable.</p>
+    <p>La même fenêtre sert ensuite à <b>modifier</b> la maintenance, à la <b>supprimer</b> ou à la <b>terminer</b> plus tôt.</p>
   </div>
 </div>
 </section>
 
-<!-- ───────────────────────── 15 -->
 <section class="ch" id="hors-ligne">
-<h2><span class="n">15</span> Sans réseau et sauvegardes</h2>
+<h2><span class="n">{{hors-ligne}}</span> Sans réseau et sauvegardes</h2>
 <p class="lead">Tout fonctionne sans réseau ; vos changements partent quand il revient.</p>
 
 <p>Sans réseau, vous pouvez tout consulter, créer et modifier. Les changements sont gardés sur l'appareil et envoyés au retour du réseau, quand l'app est ouverte.</p>
@@ -786,13 +942,12 @@
   <li>Chargez le téléphone et prenez une batterie externe.</li>
 </ol>
 <h3>Sauvegarder</h3>
-<p><span class="ui">⋯</span> › <span class="ui">Importer / exporter</span>, puis <span class="ui">Sauvegarde complète (.json)</span>, crée un fichier avec toutes les fiches, les photos et les notes vocales. Faites-le régulièrement, surtout si vous n'avez pas de compte. <span class="ui">⋯</span> › <span class="ui">Réglages</span> › <span class="ui">Stockage et sauvegarde</span> indique la place utilisée et la date de la dernière sauvegarde.</p>
-<div class="call warn"><b>Vider cet appareil…</b>Ce choix, en bas des Réglages, retire tout de cet appareil et vous déconnecte. Le réseau partagé n'est pas touché : vous le retrouvez en vous reconnectant. L'app vous prévient si des changements pas encore envoyés seraient perdus. <b style="display:inline;font:inherit;font-weight:700">Sans compte</b>, le bouton s'appelle <b style="display:inline;font:inherit;font-weight:700">Tout effacer…</b> et la suppression est définitive : faites d'abord une sauvegarde.</div>
+<p><span class="ui">⋯</span> › <span class="ui">Importer / exporter</span>, puis <span class="ui">Sauvegarde complète (.json)</span>, crée un fichier avec toutes les fiches, les photos et les notes vocales. Faites-le régulièrement. Les chasses aux trésors et la place de votre véhicule n'y figurent pas. <span class="ui">⋯</span> › <span class="ui">Réglages</span> › <span class="ui">Stockage et sauvegarde</span> indique la place utilisée et la date de la dernière sauvegarde.</p>
+<div class="call warn"><b>Vider cet appareil…</b>Ce choix, en bas des Réglages, retire tout de cet appareil et vous déconnecte. Le réseau partagé n'est pas touché : vous le retrouvez en vous reconnectant. L'app vous prévient si des changements pas encore envoyés seraient perdus.</div>
 </section>
 
-<!-- ───────────────────────── 16 -->
 <section class="ch" id="rapport">
-<h2><span class="n">16</span> Rapport, import et export</h2>
+<h2><span class="n">{{rapport}}</span> Rapport, import et export</h2>
 <p class="lead">Un bilan à imprimer, et des fichiers à échanger avec d'autres outils.</p>
 
 <h3>Créer un rapport</h3>
@@ -828,9 +983,8 @@
 </table></div>
 </section>
 
-<!-- ───────────────────────── 17 -->
 <section class="ch" id="personnaliser">
-<h2><span class="n">17</span> Thèmes et À propos</h2>
+<h2><span class="n">{{personnaliser}}</span> Thèmes et À propos</h2>
 <p class="lead">Choisir l'apparence, retrouver la version de l'app et recevoir les nouveautés.</p>
 
 <h3>Trois thèmes</h3>
@@ -859,9 +1013,8 @@
 <p>Il n'y a rien à télécharger. Ouverte avec du réseau, l'app installe la nouvelle version, puis se recharge d'elle-même si vous n'avez rien commencé. Sinon, le message « Nouvelle version prête » s'affiche et elle s'ouvrira au prochain lancement. Vos données ne changent pas.</p>
 </section>
 
-<!-- ───────────────────────── 18 -->
 <section class="ch" id="regions">
-<h2><span class="n">18</span> Régions et secteurs</h2>
+<h2><span class="n">{{regions}}</span> Régions et secteurs</h2>
 <p class="lead">Ranger un grand réseau, et n'afficher que la partie qui vous concerne.</p>
 
 <p>Le réseau se range sur <b>deux niveaux</b> : la <b>région</b> (par exemple « Vallée de l'Ourthe »), puis ses <b>secteurs</b> (« Rive nord », « Rive sud »). Chaque sentier se range dans une région ou dans un secteur. Les points, ouvrages et dessins suivent leur sentier, ou le contour dans lequel ils sont posés, ou à défaut le sentier le plus proche (3 km au plus).</p>
@@ -880,7 +1033,7 @@
     <figure class="shot phone" data-shot="tel-regions-gerer"><figcaption>⋯ › Régions et secteurs.</figcaption></figure>
     <ol class="legend one">
       <li><b class="n">1</b><span><b>＋ Secteur</b> ajoute un secteur à la région.</span></li>
-      <li><b class="n">2</b><span><b>Fermer…</b> crée une fermeture datée (chapitre 19). Pendant une fermeture, la ligne dit « fermé jusqu'au … » et le bouton devient <b>Rouvrir</b>.</span></li>
+      <li><b class="n">2</b><span><b>Fermer…</b> crée une fermeture datée (chapitre {{fermetures}}). Pendant une fermeture, la ligne dit « fermé jusqu'au … » et le bouton devient <b>Rouvrir</b>.</span></li>
       <li><b class="n">3</b><span><b>Contour…</b> dessine les limites de la région ou du secteur (voir plus bas).</span></li>
       <li><b class="n">4</b><span><b>✎</b> renomme. <b>✕</b> supprime : les sentiers rangés dedans restent, sans région.</span></li>
       <li><b class="n">5</b><span><b>＋ Région</b> en crée une nouvelle.</span></li>
@@ -888,17 +1041,20 @@
   </div>
 </div>
 
+<p>Chaque région a sa <b>couleur</b> : un cadre l'entoure avec ses secteurs, dans ces deux fenêtres et dans les chiffres par région.</p>
+
 <h3>Créer les régions et y ranger les sentiers</h3>
 <ol class="steps">
   <li>Touchez <span class="ui">⋯</span>, puis <span class="ui">Régions et secteurs</span>.</li>
   <li>Touchez <span class="ui">＋ Région</span>, donnez un nom, puis ajoutez ses secteurs avec <span class="ui">＋ Secteur</span>.</li>
-  <li>Ouvrez chaque sentier et choisissez sa <b>Région ou secteur</b> dans la fiche (chapitre 06), puis enregistrez.</li>
+  <li>Ouvrez chaque sentier et choisissez sa <b>Région ou secteur</b> dans la fiche (chapitre {{sentiers}}), puis enregistrez.</li>
 </ol>
-<p>Avec un compte, seul un <b>administrateur</b> crée ou supprime une région. Un gestionnaire peut modifier les siennes et leurs secteurs, et doit choisir une de ses régions pour chaque nouveau sentier.</p>
+<p>Seul un <b>administrateur</b> crée ou supprime une région. Un gestionnaire peut modifier les siennes et leurs secteurs, et doit choisir une de ses régions pour chaque nouveau sentier.</p>
 <p>Un nouveau sentier, dessiné, enregistré en marchant ou importé, est rangé d'office dans la région affichée. Vous pouvez le changer ensuite dans sa fiche.</p>
 
 <h3>N'afficher qu'une région</h3>
-<p>En haut du tableau de bord, touchez <span class="ui">Région</span>. Choisissez une région ou un secteur : la <b>carte</b>, les <b>chiffres</b>, le <b>calendrier</b>, les <b>listes</b> et le <b>rapport</b> ne montrent plus que cette partie du réseau, et la carte s'y centre. Son nom s'affiche sous « VigiTrail », en haut à gauche, pour rappeler le filtre : <b style="color:#15803d">en vert</b> s'il est ouvert, <b style="color:#c81e1e">en rouge</b> s'il est fermé en ce moment (chapitre 19). Sur ordinateur, survolez le nom pour lire jusqu'à quand et pourquoi. Si la région a un contour, il s'affiche en fins pointillés verts. Le choix est gardé sur chaque appareil ; <span class="ui">Tout le réseau</span> retire le filtre.</p>
+<p>En haut du tableau de bord, touchez <span class="ui">Région</span>. Choisissez une région ou un secteur : la <b>carte</b>, les <b>chiffres</b>, le <b>calendrier</b>, les <b>listes</b> et le <b>rapport</b> ne montrent plus que cette partie du réseau, et la carte s'y centre. Son nom s'affiche sous « VigiTrail », en haut à gauche, pour rappeler le filtre : <b style="color:#15803d">en vert</b> s'il est ouvert, <b style="color:#c81e1e">en rouge</b> s'il est fermé en ce moment (chapitre {{fermetures}}). Sur ordinateur, survolez le nom pour lire jusqu'à quand et pourquoi. Si la région a un contour, il s'affiche en fins pointillés verts. Le choix est gardé sur chaque appareil ; <span class="ui">Tout le réseau</span> retire le filtre.</p>
+<div class="call info"><b>« …, mais hors de la région affichée »</b>Ce message apparaît quand vous enregistrez une fiche que le filtre cache. Elle est bien enregistrée : touchez <span class="ui">Tout afficher</span> pour la voir.</div>
 
 <h3>Dessiner le contour d'un secteur</h3>
 <div class="shot-row phone-row">
@@ -920,7 +1076,7 @@
 </div>
 <p>Avec un contour :</p>
 <ul>
-  <li>quand le secteur est <b>fermé</b>, le contour est hachuré sur la carte et l'alerte de proximité prévient <b>aussi hors des sentiers</b>, à l'approche du bord et à l'intérieur (chapitre 19) ;</li>
+  <li>quand le secteur est <b>fermé</b>, le contour est hachuré sur la carte et l'alerte de proximité prévient <b>aussi hors des sentiers</b>, à l'approche du bord et à l'intérieur (chapitre {{fermetures}}) ;</li>
   <li>un point, un ouvrage ou un dessin posé <b>à l'intérieur</b> est rangé dans ce secteur, même loin de ses sentiers ;</li>
   <li>une fermeture de toute une région utilise aussi les contours de ses secteurs.</li>
 </ul>
@@ -940,9 +1096,8 @@
 </div>
 </section>
 
-<!-- ───────────────────────── 19 -->
 <section class="ch" id="fermetures">
-<h2><span class="n">19</span> Fermetures datées</h2>
+<h2><span class="n">{{fermetures}}</span> Fermetures datées</h2>
 <p class="lead">Battue de chasse, travaux, coupe de bois, événement : fermer un sentier ou une zone pour une période.</p>
 
 <div class="grid two">
@@ -959,8 +1114,8 @@
       <li><b class="n">1</b><span><b>Motif</b> : battue de chasse, travaux, coupe de bois, événement, danger ou autre.</span></li>
       <li><b class="n">2</b><span><b>Alerte à l'approche</b> : 100 m, 300 m, 500 m ou 1 km.</span></li>
       <li><b class="n">3</b><span><b>Période</b> : premier et dernier jour, et si besoin les heures.</span></li>
-      <li><b class="n">4</b><span><b>Secteurs ou régions fermés</b> : tous leurs sentiers sont fermés, même ceux ajoutés plus tard.</span></li>
-      <li><b class="n">5</b><span><b>Sentiers fermés</b> : cochez-en d'autres, un par un. Plus bas, la <b>zone fermée</b>.</span></li>
+      <li><b class="n">4</b><span>Plus bas, <b>Secteurs ou régions fermés</b> : tous leurs sentiers sont fermés, même ceux ajoutés plus tard.</span></li>
+      <li><b class="n">5</b><span><b>Sentiers fermés</b> : cochez-en d'autres, un par un. Ensuite vient la <b>zone fermée</b>.</span></li>
     </ol>
   </div>
 </div>
@@ -981,7 +1136,7 @@
     <p>Pour une battue, fermez plutôt le <b>secteur</b> que ses sentiers un par un : cochez-le dans la fiche, ou touchez <span class="ui">Fermer…</span> dans <span class="ui">⋯</span> › <span class="ui">Régions et secteurs</span>.</p>
     <ol class="legend one">
       <li><b class="n">1</b><span>Le <b>nom du secteur</b> passe en rouge en haut de l'écran.</span></li>
-      <li><b class="n">2</b><span>Son <b>contour</b>, s'il est dessiné (chapitre 18), est hachuré, avec la fin et le motif.</span></li>
+      <li><b class="n">2</b><span>Son <b>contour</b>, s'il est dessiné (chapitre {{regions}}), est hachuré, avec la fin et le motif.</span></li>
       <li><b class="n">3</b><span>Tous ses <b>sentiers</b> passent en pointillés gris.</span></li>
     </ol>
     <p>Sans contour, l'alerte ne prévient qu'à l'approche des sentiers : la fiche de fermeture le rappelle.</p>
@@ -999,10 +1154,10 @@
     </ol>
     <ul>
       <li>La <b>carte</b> change d'elle-même au début et à la fin de la période.</li>
-      <li>Le <b>calendrier</b> hachure les jours de fermeture (chapitre 09).</li>
-      <li>L'<b>alerte de proximité</b> prévient à la distance choisie dans la fiche, mesurée depuis le point le plus proche de n'importe quel sentier fermé, du bord de la zone ou du contour du secteur, quel que soit l'accès que vous prenez (chapitre 12).</li>
-      <li>Les membres qui ont activé les <b>notifications</b> sont prévenus de la nouvelle fermeture (chapitre 13).</li>
-      <li>Le <b>rapport</b> liste les fermetures (chapitre 16).</li>
+      <li>Le <b>calendrier</b> hachure les jours de fermeture (chapitre {{travaux}}).</li>
+      <li>L'<b>alerte de proximité</b> prévient à la distance choisie dans la fiche, mesurée depuis le point le plus proche de n'importe quel sentier fermé, du bord de la zone ou du contour du secteur, quel que soit l'accès que vous prenez (chapitre {{alertes}}).</li>
+      <li>Les membres qui ont activé les <b>notifications</b> sont prévenus de la nouvelle fermeture (chapitre {{equipe}}).</li>
+      <li>Le <b>rapport</b> liste les fermetures (chapitre {{rapport}}).</li>
       <li>La fiche du sentier montre ses fermetures en cours et à venir.</li>
     </ul>
   </div>
@@ -1024,13 +1179,245 @@
 <div class="call info"><b>Fermeture datée ou état « Fermé »</b>L'état <b>Fermé</b> de la fiche d'un sentier sert à une fermeture sans date de fin, par exemple après une tempête. Pour une période connue, préférez une fermeture datée : elle s'arrête d'elle-même.</div>
 </section>
 
-<!-- ───────────────────────── 20 -->
+<section class="ch" id="carte-publique">
+<h2><span class="n">{{carte-publique}}</span> La carte publique</h2>
+<p class="lead">Les sentiers ouverts ou fermés, pour tout le monde, sans compte.</p>
+
+<p>La carte publique s'ouvre à l'adresse <a href="https://app.vigitrail.app/carte/">app.vigitrail.app/carte</a>. Elle ne montre que les sentiers que l'équipe a choisi de rendre visibles.</p>
+
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-public-bienvenue"><figcaption>La première ouverture.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Voir les sentiers</b> : pour le public.</span></li>
+      <li><b class="n">2</b><span><b>Connexion équipe</b> : pour les membres (chapitre {{equipe}}).</span></li>
+    </ol>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-public"><figcaption>L'écran de la carte publique.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Menu ⋯</b> : vos signalements, la légende de la carte, le partage, la connexion équipe.</span></li>
+      <li><b class="n">2</b><span><b>Région</b> : n'afficher qu'une région.</span></li>
+      <li><b class="n">3</b><span><b>Sentier fermé</b>.</span></li>
+      <li><b class="n">4</b><span><b>Problème</b> connu sur le sentier. Les problèmes et les parkings apparaissent en zoomant.</span></li>
+      <li><b class="n">5</b><span><b>Marquer un problème ici</b> (chapitre {{signalements}}).</span></li>
+      <li><b class="n">6</b><span><b>Liste</b> des sentiers, des fermetures et des parkings.</span></li>
+      <li><b class="n">7</b><span><b>Mon véhicule</b> : retrouver sa place (chapitre {{ouvrages}}).</span></li>
+      <li><b class="n">8</b><span><b>Ma position</b>.</span></li>
+    </ol>
+  </div>
+</div>
+
+<h3>Choisir un sentier</h3>
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-public-sentier"><figcaption>La fiche publique d'un sentier.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>État</b>, difficulté et pratiques.</span></li>
+      <li><b class="n">2</b><span><b>Distance</b>, montée et descente.</span></li>
+      <li><b class="n">3</b><span><b>Ce qu'il faut savoir</b> : problème en cours ou fermeture.</span></li>
+      <li><b class="n">4</b><span><b>Partager</b> : un lien qui ouvre directement ce sentier.</span></li>
+      <li><b class="n">5</b><span><b>Y aller</b> : l'itinéraire vers le parking le plus proche du départ, à 2 km au plus, sinon vers le départ lui-même.</span></li>
+    </ol>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-public-liste"><figcaption>La liste.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Sentiers</b>, <b>Fermetures</b> ou <b>Parkings</b>.</span></li>
+      <li><b class="n">2</b><span><b>Un sentier</b> : touchez-le pour le voir sur la carte.</span></li>
+      <li><b class="n">3</b><span><b>Son état</b> : ouvert, travaux ou fermé.</span></li>
+    </ol>
+  </div>
+</div>
+<p>Une carte déjà ouverte reste lisible sans réseau, avec la mention « Sans réseau ». L'état des sentiers est alors celui de la dernière visite.</p>
+
+<h3>Pour l'équipe : choisir les sentiers visibles</h3>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-reglage-public"><figcaption>⋯ › Réglages › Carte publique.</figcaption></figure>
+  <div>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Le nombre</b> de sentiers visibles.</span></li>
+      <li><b class="n">2</b><span><b>Tout activer</b> ou <b>Tout masquer</b>.</span></li>
+      <li><b class="n">3</b><span><b>Toute la région</b> d'un coup.</span></li>
+      <li><b class="n">4</b><span><b>Un sentier</b> à la fois.</span></li>
+      <li><b class="n">5</b><span><b>Enregistrer</b> : rien ne change avant.</span></li>
+    </ol>
+    <p>Un gestionnaire ne voit que ses régions. Un nouveau sentier reste masqué tant que personne ne l'active, ici ou dans sa fiche (chapitre {{sentiers}}).</p>
+  </div>
+</div>
+<div class="call warn"><b>L'accord du propriétaire d'abord</b>N'activez un sentier que si le passage y est autorisé : une fois visible, tout le monde peut s'y rendre.</div>
+
+<h3>Partager l'app</h3>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-partager"><figcaption>⋯ › Partager l'app.</figcaption></figure>
+  <div>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>QR code</b> à faire scanner sur place.</span></li>
+      <li><b class="n">2</b><span><b>Envoyer le lien</b> par message, e-mail ou réseau social.</span></li>
+      <li><b class="n">3</b><span><b>Copier le lien</b>.</span></li>
+      <li><b class="n">4</b><span><b>Image pour Instagram</b>, en story ou en publication.</span></li>
+    </ol>
+    <p>Le lien et le QR code mènent toujours à la <b>carte publique</b>, même partagés depuis l'app de l'équipe. Ce bouton existe aussi dans le menu de la carte publique.</p>
+  </div>
+</div>
+</section>
+
+<section class="ch" id="signalements">
+<h2><span class="n">{{signalements}}</span> Signalements du public</h2>
+<p class="lead">Un promeneur marque un problème sur place ; l'équipe décide de ce qu'elle en fait.</p>
+
+<h3>Signaler un problème, sans compte</h3>
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-public-marquer"><figcaption>Sur place : l'endroit est retenu.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>L'endroit</b> enregistré.</span></li>
+      <li><b class="n">2</b><span><b>Compléter maintenant</b>.</span></li>
+      <li><b class="n">3</b><span><b>Plus tard</b> : à la pause ou à la maison.</span></li>
+      <li><b class="n">4</b><span><b>Danger ou blessé</b> : appelez le 112.</span></li>
+    </ol>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-public-completer"><figcaption>Décrire le problème.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Quel problème ?</b> Un seul choix suffit.</span></li>
+      <li><b class="n">2</b><span><b>Ajouter une photo</b>.</span></li>
+      <li><b class="n">3</b><span><b>Un mot de plus</b>, facultatif.</span></li>
+      <li><b class="n">4</b><span><b>Envoyer</b>.</span></li>
+    </ol>
+  </div>
+</div>
+<ol class="steps">
+  <li>Devant le problème, touchez <span class="ui">Marquer un problème ici</span>.</li>
+  <li>Choisissez la catégorie et ajoutez une photo si possible.</li>
+  <li>Touchez <span class="ui">Envoyer</span>. Sans réseau, le signalement attend et part à la prochaine ouverture avec du réseau.</li>
+</ol>
+<p>Il faut être à moins de 300 m d'un sentier visible. Un téléphone peut envoyer 10 signalements par 24 heures. Si le problème est déjà connu à cet endroit, la page le dit et demande si c'est le même.</p>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-public-suivi"><figcaption>⋯ › Mes signalements.</figcaption></figure>
+  <div>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Compléter</b> : l'endroit est retenu, rien n'est encore envoyé.</span></li>
+      <li><b class="n">2</b><span><b>À valider</b> : reçu, l'équipe ne l'a pas encore traité.</span></li>
+      <li><b class="n">3</b><span><b>Accepté</b> : le problème est sur la carte.</span></li>
+      <li><b class="n">4</b><span><b>Réparé</b>.</span></li>
+    </ol>
+    <p>Un signalement peut aussi être <b>refusé</b>, avec le motif donné par l'équipe, ou <b>clos</b>, s'il a été effacé sans réponse.</p>
+  </div>
+</div>
+
+<h3>Pour l'équipe : valider</h3>
+<p>Rien n'apparaît sur la carte avant votre accord. Les administrateurs et les gestionnaires trouvent les signalements dans <span class="ui">⋯</span> › <span class="ui">À valider</span> ; le chiffre indique combien attendent. Un gestionnaire voit ceux de ses régions. Il faut du réseau.</p>
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-a-valider"><figcaption>Les signalements en attente.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Plusieurs fois le même</b> : les signalements de même catégorie au même endroit sont regroupés.</span></li>
+      <li><b class="n">2</b><span><b>Un signalement</b> : catégorie, sentier et heure.</span></li>
+      <li><b class="n">3</b><span><b>Recevoir les signalements du public</b> : éteint, le bouton disparaît de la carte publique. Réservé aux administrateurs.</span></li>
+    </ol>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-a-valider-fiche"><figcaption>Un signalement ouvert.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>La photo</b> envoyée.</span></li>
+      <li><b class="n">2</b><span><b>Accepter</b> : crée un problème ordinaire, à traiter comme les autres (chapitre {{points}}).</span></li>
+      <li><b class="n">3</b><span><b>Voir sur la carte</b>.</span></li>
+      <li><b class="n">4</b><span><b>Refuser…</b>, avec un motif que la personne verra.</span></li>
+    </ol>
+  </div>
+</div>
+<p>Si un problème est déjà sur la carte à cet endroit, un bouton de plus apparaît : <span class="ui">Joindre à un problème connu…</span> évite de le créer deux fois.</p>
+<p>Quand le problème accepté passe à <b>Terminé</b>, la personne voit « Réparé » dans ses signalements. Un signalement refusé est effacé après 30 jours, et un signalement resté sans réponse après 90 jours.</p>
+</section>
+
+<section class="ch" id="chasse">
+<h2><span class="n">{{chasse}}</span> Chasse aux trésors</h2>
+<p class="lead">Cacher des objets le long des sentiers et laisser le public les trouver avec la carte.</p>
+
+<h3>Deux formules</h3>
+<div class="tbl"><table>
+  <tr><th></th><th>Sans code</th><th>Avec QR code</th></tr>
+  <tr><td>Ce qu'on cache</td><td>L'objet, avec une étiquette simple si vous le souhaitez</td><td>L'objet, avec son étiquette à QR code, imprimée depuis l'app</td></tr>
+  <tr><td>Comment on le marque trouvé</td><td><b>Je l'ai trouvé</b>, à moins de 50 m</td><td>En scannant l'étiquette, ou en tapant son code de 5 signes</td></tr>
+  <tr><td>Ce qu'on gagne</td><td>L'objet trouvé</td><td>L'objet, ou un lot à retirer avec un numéro</td></tr>
+  <tr><td>À choisir pour</td><td>Une chasse simple, vite préparée</td><td>Des lots de valeur, ou un retrait à un stand</td></tr>
+</table></div>
+
+<h3>Préparer une chasse</h3>
+<p>Dans l'app de l'équipe, touchez <span class="ui">⋯</span>, puis <span class="ui">Chasse aux trésors</span>. Les administrateurs et les gestionnaires y ont accès.</p>
+<div class="grid two">
+  <div>
+    <figure class="shot phone" data-shot="tel-chasse-form"><figcaption>Formule, dates et secteur.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Nom</b>, montré au public.</span></li>
+      <li><b class="n">2</b><span><b>Formule</b>. Elle ne change plus dès qu'un trésor est trouvé.</span></li>
+      <li><b class="n">3</b><span><b>Secteur</b> ou région.</span></li>
+      <li><b class="n">4</b><span><b>Début</b> : les trésors apparaissent à cette heure, pas avant.</span></li>
+      <li><b class="n">5</b><span><b>Fin</b>.</span></li>
+    </ol>
+  </div>
+  <div>
+    <figure class="shot phone" data-shot="tel-chasse-equipe"><figcaption>La fenêtre d'une chasse.</figcaption></figure>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Montrer la chasse au public</b>.</span></li>
+      <li><b class="n">2</b><span><b>Formule, dates et secteur</b>.</span></li>
+      <li><b class="n">3</b><span><b>Trésors</b> : les placer, les déplacer, les marquer trouvés.</span></li>
+      <li><b class="n">4</b><span><b>Suivi</b> : ce qui est trouvé, et quand.</span></li>
+      <li><b class="n">5</b><span><b>Imprimer</b>.</span></li>
+    </ol>
+  </div>
+</div>
+<ol class="steps">
+  <li>Touchez <span class="ui">Préparer une chasse</span>, remplissez les champs et enregistrez. Vous pouvez aussi fixer le jour de l'annonce et un nombre maximal de trésors par personne.</li>
+  <li><b>Sans code</b> : dans <b>Trésors</b>, touchez <span class="ui">Placer un trésor</span>, puis la carte. Ajoutez un <b>indice</b> pour le public et une <b>note</b> réservée à l'équipe.</li>
+  <li><b>Avec QR code</b> : préparez les cadeaux, imprimez et collez les étiquettes. Sur le terrain, scannez chaque étiquette à l'endroit où vous la cachez ; cela marche aussi sans réseau.</li>
+  <li>Lisez la partie <b>À vérifier</b> : elle signale un trésor sur un sentier fermé, trop loin d'un sentier, ou un cadeau pas encore placé.</li>
+  <li>Activez <b>Montrer la chasse au public</b>.</li>
+</ol>
+<div class="shot-row phone-row">
+  <figure class="shot phone" data-shot="tel-chasse-cadeaux"><figcaption>Les cadeaux d'une chasse avec QR code.</figcaption></figure>
+  <div>
+    <ol class="legend one">
+      <li><b class="n">1</b><span><b>Placer un cadeau en le scannant</b>.</span></li>
+      <li><b class="n">2</b><span><b>Préparer des cadeaux</b> : en ajouter.</span></li>
+      <li><b class="n">3</b><span><b>Chaque cadeau</b>, placé ou non. Touchez-le pour corriger l'endroit, le remettre à trouver ou noter que le lot est remis.</span></li>
+    </ol>
+  </div>
+</div>
+<figure class="shot chrome" data-shot="pc-chasse-etiquettes"><figcaption>Les étiquettes à imprimer et à coller sur les cadeaux.</figcaption></figure>
+<p>Une chasse compte 200 trésors au plus. Elle ne figure pas dans la sauvegarde ni dans les exports.</p>
+
+<h3>Participer</h3>
+<div class="grid three">
+  <figure class="shot phone" data-shot="tel-chasse-public"><figcaption>La chasse en cours sur la carte publique.</figcaption></figure>
+  <figure class="shot phone" data-shot="tel-chasse-tresor" data-marks="off"><figcaption>Un trésor touché : l'indice et le chemin.</figcaption></figure>
+  <figure class="shot phone" data-shot="tel-chasse-bravo" data-marks="off"><figcaption>Trouvé !</figcaption></figure>
+</div>
+<ol class="legend">
+  <li><b class="n">1</b><span><b>La chasse</b> : l'heure de début, puis le nombre de trésors trouvés.</span></li>
+  <li><b class="n">2</b><span><b>Un trésor</b> à trouver.</span></li>
+  <li><b class="n">3</b><span><b>Un trésor</b> déjà trouvé.</span></li>
+</ol>
+<ol class="steps">
+  <li>Sur la carte publique, touchez la chasse, puis un trésor. <span class="ui">Y aller</span> guide jusqu'à l'endroit.</li>
+  <li>Sur place, touchez <span class="ui">Je l'ai trouvé</span>, ou scannez l'étiquette selon la formule.</li>
+  <li><b>Gardez l'objet</b>. Avec un lot à retirer, montrez le numéro affiché, à l'endroit indiqué.</li>
+</ol>
+<ul>
+  <li>Le premier enregistré gagne. Sans réseau, la trouvaille est gardée sur le téléphone et envoyée dès que possible ; elle compte jusqu'à 30 minutes après la fin, si elle a été marquée avant la fin.</li>
+  <li><b>Remettre en jeu</b> : dans la formule sans code, la personne encore sur place peut laisser l'objet aux suivants.</li>
+</ul>
+<div class="call warn"><b>Rester sur les sentiers ouverts</b>Aucun trésor ne demande de quitter un sentier ni d'entrer dans une zone fermée. En cas d'accident, appelez le <b style="display:inline;font:inherit;font-weight:700">112</b>.</div>
+</section>
+
 <section class="ch" id="problemes">
-<h2><span class="n">20</span> En cas de problème</h2>
+<h2><span class="n">{{problemes}}</span> En cas de problème</h2>
 <p class="lead">Les situations les plus courantes, et quoi faire.</p>
 
 <div class="faq-list">
   <div><h4>Une nouveauté manque</h4><p>Ouvrez l'app avec du réseau et attendez quelques secondes, puis fermez-la complètement et rouvrez-la. Vérifiez la version dans À propos. Si elle reste à 0.58 ou moins, l'app vient de l'ancienne adresse : attendez le point vert sur le nuage, ouvrez <a href="https://app.vigitrail.app/">app.vigitrail.app</a>, connectez-vous, installez-la de nouveau, puis supprimez l'ancienne icône.</p></div>
+  <div><h4>L'app s'ouvre sur la carte publique</h4><p>Vous n'êtes pas connecté sur cet appareil : touchez <span class="ui">⋯</span>, puis <span class="ui">Connexion équipe</span>.</p></div>
   <div><h4>« Localisation refusée »</h4><p>Suivez les étapes affichées pour autoriser la localisation, puis rechargez l'app.</p></div>
   <div><h4>« GPS faible » ou « GPS perdu »</h4><p>Attendez à découvert, loin des parois rocheuses et des arbres serrés.</p></div>
   <div><h4>La carte ne vous suit plus</h4><p>Touchez ◎ en bas : le suivi reprend.</p></div>
@@ -1041,8 +1428,12 @@
   <div><h4>Les fiches de l'autre personne n'apparaissent pas</h4><p>Vérifiez que les deux appareils ont un point vert, et que la fiche n'est pas privée.</p></div>
   <div><h4>« VigiTrail est ouvert ailleurs »</h4><p>Fermez les autres fenêtres ou onglets de VigiTrail, puis rouvrez l'app.</p></div>
   <div><h4>Des sentiers ou des points ont disparu</h4><p>Une région est peut-être choisie : son nom s'affiche sous « VigiTrail ». Touchez <span class="ui">Région</span> en haut du tableau de bord, puis <span class="ui">Tout le réseau</span>.</p></div>
+  <div><h4>Une fiche enregistrée n'apparaît pas</h4><p>Elle est sans doute hors de la région affichée : choisissez <span class="ui">Tout le réseau</span> (chapitre {{regions}}).</p></div>
+  <div><h4>Un sentier manque sur la carte publique</h4><p>Vérifiez dans sa fiche qu'il est partagé, rangé dans une région et <b>visible sur la carte publique</b>, puis synchronisez.</p></div>
+  <div><h4>Un équipier n'apparaît pas sur la carte</h4><p>Il ne partage pas sa position, son partage est terminé, ou vous n'avez aucune région en commun.</p></div>
+  <div><h4>Un bandeau annonce une maintenance</h4><p>Continuez à travailler : vos changements partiront d'eux-mêmes après l'heure de fin.</p></div>
   <div><h4>Un problème terminé a disparu</h4><p>Il est masqué 15 jours après sa fin. Touchez <span class="ui">Afficher</span> en bas de l'onglet <b>Points</b>, ou cherchez son titre.</p></div>
-  <div><h4>Une fiche est grisée</h4><p>Elle est dans une autre région, ou votre rôle ne permet pas de la modifier : lisez le bandeau en haut de la fiche (chapitre 13).</p></div>
+  <div><h4>Une fiche est grisée</h4><p>Elle est dans une autre région, ou votre rôle ne permet pas de la modifier : lisez le bandeau en haut de la fiche (chapitre {{equipe}}).</p></div>
   <div><h4>« Ce lien n'est plus valable »</h4><p>Il a déjà servi ou a plus de 24 heures. Demandez-en un nouveau à la personne qui vous a invité.</p></div>
   <div><h4>Mot de passe oublié, ou accès suspendu</h4><p>Contactez un administrateur de votre réseau.</p></div>
   <div><h4>Aucune alerte de proximité</h4><p>Vérifiez qu'elles sont activées, que ◎ est allumé et que l'écran reste allumé. Un GPS de plus de 40 m de précision ne déclenche rien.</p></div>
@@ -1053,7 +1444,7 @@
 </section>
 
 </div>
-<footer class="end"><div class="wrap"><span>VigiTrail · Guide de l'utilisateur · <!--DATE--></span><span>© 2026 Benoit Jacoby · NPIXELS</span></div></footer>
+<footer class="end"><div class="wrap"><span>VigiTrail · Guide de l'utilisateur · <!--DATE--></span><span>© 2026-2027 Benoit Jacoby · NPIXELS</span></div></footer>
 </main>
 
 <script>
@@ -1072,7 +1463,7 @@ document.querySelectorAll('figure.shot[data-shot]').forEach((fig) => {
   if (info.ratio) { img.style.aspectRatio = String(info.ratio); fig.style.setProperty('--r', String(info.ratio)); }
   box.append(img);
   if (fig.dataset.marks !== 'off') (info.marks || []).forEach((m, i) => {
-    if (!m || !m.w || m.y >= 98 || m.x >= 98) return;
+    if (!m || !m.w || m.y >= 97 || m.x >= 98) return;
     // petits éléments : encadrés ; grands blocs : seulement la pastille
     if (m.w < 60 && m.h < 45) {
       const b = document.createElement('span');

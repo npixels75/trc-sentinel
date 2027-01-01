@@ -241,7 +241,7 @@ footer.end .wrap { position: relative; padding-top: 46px; padding-bottom: 46px; 
   h2, h3, .ch-head { break-after: avoid; }
   .ch-head { break-inside: avoid; }
   .grid.two > div { break-inside: avoid; }
-  figure.shot .frame { box-shadow: 0 0 0 1px rgba(15,17,21,.9); }
+  figure.shot .frame { box-shadow: none; }
   .mk, .box-mk { box-shadow: none !important; filter: none !important; } /* ombre rendue en carré noir dans le PDF */
   footer.end { display: none; }
   a { color: inherit; text-decoration: none; }
@@ -270,6 +270,14 @@ figure.shot.phone .mk { transform: translate(-50%, -50%); }
 @media print {
   figure.shot.phone { max-width: 230px; }
   .shot-row.phone-row { grid-template-columns: 230px 1fr; }
-  figure.shot.phone .frame { box-shadow: 0 0 0 1px rgba(0,0,0,.6); }
+  figure.shot.phone .frame { box-shadow: none; } /* une ombre déborderait en trait au bas de la page précédente */
   .grid.three figure.shot.phone { max-width: none; }
+  /* Deux téléphones côte à côte avec leurs légendes : assez petits pour tenir ensemble sur une page */
+  .grid.two figure.shot.phone { max-width: 205px; }
+  .grid.two { break-inside: avoid; }
+  .cover { padding-top: 20mm; }
+  .cover h1 { font-size: 50pt; margin: 14px 0 16px; }
+  .cover .facts { margin-top: 20px; }
+  .cover .facts li { padding: 5px 11px; font-size: 12px; }
+  .cover .meta { margin-top: 14px; }
 }
